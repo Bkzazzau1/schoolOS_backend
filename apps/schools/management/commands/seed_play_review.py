@@ -18,7 +18,7 @@ account". Each run sets fresh passwords and prints them once; pass
 
 import secrets
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
@@ -229,6 +229,136 @@ class Command(BaseCommand):
                 if outcome.disposition != ACCEPTED:
                     raise CommandError(f"teaching handover was {outcome.disposition}: {outcome.message}")
 
+    def _step(self, user, membership, entity_type, entity_id, payload):
+        """One action on a record through the app's own sync path: a create the first
+        time, an update against the current version after that."""
+        school = membership.school
+        record = SyncRecord.objects.filter(
+            school=school, entity_type=entity_type, entity_id=entity_id, deleted=False
+        ).first()
+        mutation = {
+            "id": str(uuid.uuid4()), "tenantId": school.id, "membershipId": membership.id,
+            "entityType": entity_type, "entityId": entity_id,
+            "operation": "create" if record is None else "update", "payload": payload,
+        }
+        if record is not None:
+            mutation["baseVersion"] = record.version
+        outcome = apply_mutation(user, mutation)
+        if outcome.disposition != ACCEPTED:
+            raise CommandError(
+                f"{entity_type} {entity_id} ({payload.get('action', 'write')}) was "
+                f"{outcome.disposition}: {outcome.message}"
+            )
+
+    def _state(self, school, entity_type, entity_id):
+        record = SyncRecord.objects.filter(
+            school=school, entity_type=entity_type, entity_id=entity_id, deleted=False
+        ).first()
+        return None if record is None else record.payload.get("state")
+
+    def _classwork(self, admin, admin_membership, owner, owner_membership, teacher,
+                   session_id, class_id, term_id, term_end):
+        """Homework, a short CBT, a released test score and a community notice - each made
+        the way the app makes it - so the Teacher, Student and Parent workspaces show real
+        work instead of "nothing published yet"."""
+        school = owner_membership.school
+        teacher_membership = Membership.objects.get(
+            user=teacher, school=school, role=Role.TEACHER, is_active=True
+        )
+
+        def class_subject(code):
+            return str(ClassSubject.objects.get(
+                session_id=session_id, academic_class_id=class_id, subject_id=_id(f"subject-{code}")
+            ).id)
+
+        # Homework in English, due in a week (never past the end of the term).
+        homework_id = _id("homework-eng-1")
+        if self._state(school, "academic_assignment", homework_id) in (None, "draft"):
+            now = timezone.now()
+            last_moment = timezone.make_aware(datetime.combine(term_end, time(15, 0)))
+            due = min(now + timedelta(days=7), last_moment)
+            if due > now + timedelta(hours=1):
+                homework = {
+                    "id": homework_id, "classSubjectId": class_subject("ENG"), "termId": term_id,
+                    "topicId": "", "type": "homework", "title": "My family",
+                    "instructions": "Write five sentences about the people in your family. "
+                                    "Use a capital letter at the start of each sentence and a full stop at the end.",
+                    "dueAt": due.isoformat(), "maximumScore": 10,
+                }
+                if self._state(school, "academic_assignment", homework_id) is None:
+                    self._step(teacher, teacher_membership, "academic_assignment", homework_id,
+                               {**homework, "action": "saveDraft"})
+                self._step(teacher, teacher_membership, "academic_assignment", homework_id,
+                           {**homework, "action": "publish"})
+
+        # A five-question Mathematics CBT the Student can open and take.
+        cbt_id = _id("cbt-mth-1")
+        if self._state(school, "academic_cbt_test", cbt_id) in (None, "draft"):
+            cbt = {
+                "id": cbt_id, "classSubjectId": class_subject("MTH"), "termId": term_id,
+                "title": "Numbers to 20", "durationMinutes": 15,
+                "instructions": "Choose the correct answer for each question.",
+                "resultMode": "score_and_answers",
+                "questions": [
+                    {"prompt": "What is 7 + 5?", "options": ["10", "11", "12", "13"],
+                     "correctIndex": 2, "explanation": "7 and 5 more make 12."},
+                    {"prompt": "What is 15 - 6?", "options": ["7", "8", "9", "10"],
+                     "correctIndex": 2, "explanation": "Take 6 away from 15 to leave 9."},
+                    {"prompt": "Which number comes after 18?", "options": ["17", "19", "20", "16"],
+                     "correctIndex": 1, "explanation": "19 comes straight after 18."},
+                    {"prompt": "Which number is the biggest?", "options": ["12", "9", "17", "14"],
+                     "correctIndex": 2, "explanation": "17 is bigger than 12, 9 and 14."},
+                    {"prompt": "How many tens are in 20?", "options": ["1", "2", "10", "20"],
+                     "correctIndex": 1, "explanation": "Two tens make 20."},
+                ],
+            }
+            if self._state(school, "academic_cbt_test", cbt_id) is None:
+                self._step(teacher, teacher_membership, "academic_cbt_test", cbt_id,
+                           {**cbt, "action": "saveDraft"})
+            self._step(teacher, teacher_membership, "academic_cbt_test", cbt_id,
+                       {**cbt, "action": "publish"})
+
+        # A Mathematics test taken all the way through: scored by the Teacher, then
+        # locked and released by the Administrator, so results are there to read.
+        test_id = _id("assessment-mth-1")
+        base = {
+            "id": test_id, "classSubjectId": class_subject("MTH"), "termId": term_id,
+            "type": "test", "title": "First Mathematics test", "maximumScore": 20, "weight": 10,
+        }
+        if self._state(school, "academic_assessment", test_id) is None:
+            self._step(teacher, teacher_membership, "academic_assessment", test_id,
+                       {**base, "action": "saveDraft"})
+        if self._state(school, "academic_assessment", test_id) == "draft":
+            self._step(teacher, teacher_membership, "academic_assessment", test_id,
+                       {**base, "action": "publish"})
+        if self._state(school, "academic_assessment", test_id) == "published":
+            record = SyncRecord.objects.get(
+                school=school, entity_type="academic_assessment", entity_id=test_id
+            )
+            marks = (17, 14, 18, 15, 16)
+            entries = [
+                {"studentId": entry["studentId"], "score": marks[index % len(marks)]}
+                for index, entry in enumerate(record.payload.get("entries") or [])
+            ]
+            self._step(teacher, teacher_membership, "academic_assessment", test_id,
+                       {"id": test_id, "action": "saveScores", "entries": entries})
+            self._step(teacher, teacher_membership, "academic_assessment", test_id,
+                       {"id": test_id, "action": "submit", "entries": []})
+        if self._state(school, "academic_assessment", test_id) == "submitted":
+            self._step(admin, admin_membership, "academic_assessment", test_id,
+                       {"id": test_id, "action": "lock", "comment": ""})
+        if self._state(school, "academic_assessment", test_id) == "locked":
+            self._step(admin, admin_membership, "academic_assessment", test_id,
+                       {"id": test_id, "action": "release", "comment": ""})
+
+        notice_id = _id("community-welcome")
+        self._push(owner, owner_membership, "community_post", notice_id, {
+            "id": notice_id, "title": "Welcome to the new term",
+            "body": "Welcome back, everyone. Homework, tests and results for each class now "
+                    "appear here in the app, so please check it every school day.",
+            "audience": "wholeSchool", "visibility": "schoolOnly",
+        })
+
     def _set_password(self, user, created, keep):
         # An account still on its temporary first-login password always gets a real one.
         if keep and not created and user.has_usable_password() and not user.must_change_password:
@@ -320,6 +450,8 @@ class Command(BaseCommand):
 
         teacher, teacher_created = self._teacher(owner, owner_membership, session_id, first_class_id)
         self._teaching(admin, admin_membership, owner, owner_membership, teacher, session_id, first_class_id)
+        self._classwork(admin, admin_membership, owner, owner_membership, teacher,
+                        session_id, first_class_id, term_id, term_end)
 
         parent_identity = LoginIdentity.objects.select_related("user").filter(
             kind=LoginIdentityKind.PARENT_PHONE, normalized_identifier=normalize_parent_phone(PARENT_PHONE),

@@ -132,3 +132,51 @@ class SeedPlayReviewTests(APITestCase):
         self.assertNotIn("(unchanged)", logins.values())
         for login, password in logins.items():
             self.assertEqual(self.sign_in(login, password).status_code, 200, login)
+
+    def _pulled(self, login, password):
+        """What this login's own device is sent by the real pull endpoint."""
+        tokens = self.sign_in(login, password).json()
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
+        membership = self.client.get(ME_URL).json()["memberships"][0]
+        response = self.client.get(
+            "/api/v1/sync/pull/",
+            {"school": membership["schoolId"], "membership": membership["id"], "since": 0, "limit": 500},
+        )
+        self.client.credentials()
+        self.assertEqual(response.status_code, 200)
+        records = {}
+        for record in response.json()["records"]:
+            records.setdefault(record["entityType"], []).append(record["payload"])
+        return records
+
+    def test_the_student_receives_homework_a_cbt_a_released_score_and_the_notice(self):
+        logins, _ = seed()
+        seed("--keep-passwords")  # safe to run twice
+        student_login = next(login for login in logins if login.startswith("PRA/"))
+        records = self._pulled(student_login, logins[student_login])
+
+        homework = records["academic_assignment"]
+        self.assertEqual([(item["title"], item["state"]) for item in homework], [("My family", "published")])
+        self.assertEqual(homework[0]["className"], "Primary 1")
+
+        self.assertEqual([item["title"] for item in records["academic_cbt_test"]], ["Numbers to 20"])
+        attempts = records["academic_cbt_attempt"]
+        self.assertEqual([item["studentId"] for item in attempts], ["PRA-STU-001"])
+
+        results = records["academic_assessment"]
+        self.assertEqual([item["state"] for item in results], ["released"])
+        mine = [entry for entry in results[0]["entries"] if entry["studentId"] == "PRA-STU-001"]
+        self.assertEqual(len(mine), 1)
+        self.assertIsNotNone(mine[0]["score"])
+        # Never a classmate's score.
+        self.assertEqual({entry["studentId"] for entry in results[0]["entries"]}, {"PRA-STU-001"})
+
+        self.assertEqual([item["title"] for item in records["community_post"]], ["Welcome to the new term"])
+
+    def test_the_teacher_receives_the_work_they_set(self):
+        logins, _ = seed()
+        teacher = "playreview-teacher@skulgen.com"
+        records = self._pulled(teacher, logins[teacher])
+        self.assertEqual(len(records["academic_assignment"]), 1)
+        self.assertEqual(len(records["academic_cbt_test"]), 1)
+        self.assertEqual(len(records["academic_assessment"]), 1)
