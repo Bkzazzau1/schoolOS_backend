@@ -10,7 +10,10 @@ class ClassTeachersConfig(AppConfig):
     def ready(self):
         from apps.sync import registry
 
+        from . import signals  # noqa: F401
         from .handlers import HANDLERS
+        from .roster import TeacherClassRosterHandler
 
         for handler in HANDLERS:
             registry.register(handler)
+        registry.register(TeacherClassRosterHandler())
