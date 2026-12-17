@@ -1,0 +1,34 @@
+{% extends "accounts/base.html" %}
+{% block title %}Delete your SkulGen account{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Delete your SkulGen account</h1>
+  <p>Sign in below to delete your account. This cannot be undone.</p>
+
+  <h2>What is deleted</h2>
+  <ul>
+    <li>Your login: your email address or other login ID, your name on the account, and your password.</li>
+    <li>Your access to every school and organization on SkulGen.</li>
+    <li>Your signed-in devices and push notification tokens.</li>
+  </ul>
+
+  <h2>What a school keeps</h2>
+  <p class="hint">Records a school holds about you as its staff member, student or parent (for example a staff file,
+     results, attendance or fee history) belong to that school and stay with it. To ask for those to be corrected or
+     removed, contact the school. An organization you alone own that runs no school is closed with your account.</p>
+
+  {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" autocomplete="off">
+    {% csrf_token %}
+    <label for="identifier">Email, admission ID or parent phone number</label>
+    <input id="identifier" name="identifier" type="text" value="{{ identifier }}" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" required>
+    <label class="check"><input type="checkbox" name="confirm" value="yes" required>
+      <span>I understand that my SkulGen account will be permanently deleted.</span></label>
+    <button type="submit">Delete my account</button>
+  </form>
+  <p class="hint">Cannot sign in, or need help? Email <a href="mailto:{{ support_email }}">{{ support_email }}</a>
+     from the address on your account.</p>
+</div>
+{% endblock %}

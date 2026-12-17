@@ -58,3 +58,10 @@ class EmailVerificationConfirmThrottle(UserRateThrottle):
     """Bound online guessing independently of the per-code attempt counter."""
 
     rate = "10/min"
+
+
+class AccountDeletionThrottle(UserRateThrottle):
+    """Bound password guessing against the delete-account confirmation."""
+
+    scope = "account_deletion"
+    rate = "10/min"

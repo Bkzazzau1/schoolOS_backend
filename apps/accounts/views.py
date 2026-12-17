@@ -8,11 +8,13 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.organizations.services import serialize_organization_membership
 
+from .deletion import delete_account
 from .authentication import SchoolOSTokenSerializer, complete_initial_password
 from .email_verification import confirm_email_verification, issue_email_verification
 from .models import DevicePlatform, DeviceToken
 from .onboarding import register_proprietor_account
 from .throttles import (
+    AccountDeletionThrottle,
     EmailVerificationConfirmThrottle,
     EmailVerificationSendThrottle,
     LoginIdentifierThrottle,
@@ -177,3 +179,18 @@ class EmailVerificationConfirmView(APIView):
             confirm_email_verification(request.user, request.data.get("code")),
             status=status.HTTP_200_OK,
         )
+
+
+class AccountDeleteView(APIView):
+    """POST auth/account/delete/ {"password": "..."}
+
+    Deletes the signed-in person's own account (apps.accounts.deletion says
+    exactly what that removes and what a school keeps). The password is asked
+    for again so an unlocked phone alone is not enough.
+    """
+
+    throttle_classes = (AccountDeletionThrottle,)
+
+    def post(self, request):
+        delete_account(request.user, request.data.get("password"))
+        return Response({"deleted": True}, status=status.HTTP_200_OK)

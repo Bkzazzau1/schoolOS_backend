@@ -11,6 +11,9 @@ just a separate nginx server block with nothing dynamic behind it).
 - `index.html` — the main site (`skulgen.com`, `www.skulgen.com`)
 - `app/index.html` — a placeholder at `app.skulgen.com` until the app has a
   real public store listing to send people to
+- `privacy/index.html` — the privacy policy (`skulgen.com/privacy/`); the app and the store listings link to it
+- `delete-account/index.html` — how to delete an account (`skulgen.com/delete-account/`), required by Google Play;
+  its button goes to the working form the backend serves at `api.skulgen.com/account/delete/`
 - `assets/` — logo, icon and favicon, derived from the brand kit
 
 ## Changing it
@@ -19,7 +22,7 @@ Edit the HTML/CSS directly (everything is inlined in each page, on purpose —
 there's nothing here that needs a build step). To publish a change:
 
 ```
-scp -i ~/.ssh/tgcg_claude_ed25519 -r index.html app assets root@159.198.75.103:/var/www/skulgen-site/
+scp -i ~/.ssh/tgcg_claude_ed25519 -r index.html app assets privacy delete-account root@159.198.75.103:/var/www/skulgen-site/
 ```
 
 No restart needed — nginx serves these files directly from disk.

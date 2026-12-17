@@ -69,6 +69,11 @@ class User(AbstractUser):
     password_reset_sent_at = models.DateTimeField(null=True, blank=True)
     password_reset_attempts = models.PositiveSmallIntegerField(default=0)
 
+    # Set when the account holder deleted their own account
+    # (apps.accounts.deletion). The row that remains is an unnamed, unusable
+    # placeholder kept only so a school's history still has something to point at.
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS: list[str] = []
 

@@ -1,0 +1,9 @@
+{% extends "accounts/base.html" %}
+{% block title %}Account deleted{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Your account has been deleted</h1>
+  <p>Your SkulGen login no longer exists and you have been signed out everywhere. You can close this page.</p>
+  <p class="hint">Questions? Email <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+</div>
+{% endblock %}
