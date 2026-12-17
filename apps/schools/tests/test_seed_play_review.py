@@ -11,6 +11,7 @@ from apps.class_teachers.models import ClassTeacherAssignment
 from apps.organizations.models import OrganizationMembership, OrganizationRole
 from apps.schools.models import Membership, School
 from apps.students.models import Student
+from apps.sync.models import SyncRecord
 
 User = get_user_model()
 TOKEN_URL = "/api/v1/auth/token/"
@@ -94,6 +95,23 @@ class SeedPlayReviewTests(APITestCase):
         self.assertTrue(hasattr(membership, "staff_link"))
         assignment = ClassTeacherAssignment.objects.get(teacher_membership=membership, ended_at__isnull=True)
         self.assertEqual(assignment.academic_class.name, "Primary 1")
+
+    def test_the_teacher_teaches_primary_one_subjects_and_receives_them(self):
+        from apps.academics.models import TeachingAssignment
+
+        call_command("seed_play_review", stdout=StringIO())
+        call_command("seed_play_review", "--keep-passwords", stdout=StringIO())  # safe to run twice
+        membership = Membership.objects.get(
+            user__email="playreview-teacher@skulgen.com", role="teacher", is_active=True
+        )
+        active = TeachingAssignment.objects.filter(teacher_membership=membership, ended_at__isnull=True)
+        self.assertEqual(active.count(), 3)
+        self.assertEqual({a.class_subject.academic_class.name for a in active}, {"Primary 1"})
+        # What the teacher's own device is sent: one private record listing the classes they teach.
+        link = SyncRecord.objects.get(
+            school=membership.school, entity_type="teacher_class_assignment", entity_id=str(membership.id)
+        )
+        self.assertIn("Mathematics", str(link.payload))
 
     def test_a_deleted_teacher_account_is_put_back_with_its_class(self):
         logins, _ = seed()

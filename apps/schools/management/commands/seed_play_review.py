@@ -25,6 +25,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
+from apps.academics.models import ClassSubject
 from apps.accounts.identity import normalize_parent_phone, normalize_student_admission
 from apps.accounts.models import LoginIdentity, LoginIdentityKind
 from apps.organizations.models import Organization, OrganizationMembership, OrganizationRole
@@ -62,6 +63,8 @@ STUDENTS = (
     ("Sample", "Pupil-Three", "Male", "Primary 2", "2018-11-30"),
     ("Sample", "Pupil-Four", "Female", "Primary 3", "2017-04-17"),
 )
+#: (code, name, periods a week) - what Primary 1 takes, all taught by the review teacher.
+SUBJECTS = (("ENG", "English Language", 5), ("MTH", "Mathematics", 5), ("BSC", "Basic Science", 3))
 #: The first two are the reviewer parent's own children; the rest have another guardian.
 OTHER_GUARDIAN = ("Sample Guardian", "08000000102")
 
@@ -184,6 +187,48 @@ class Command(BaseCommand):
                 raise CommandError(f"class teacher handover was {outcome.disposition}: {outcome.message}")
         return membership.user, created
 
+    def _teaching(self, admin, admin_membership, owner, owner_membership, teacher, session_id, class_id):
+        """The subjects Primary 1 takes, each taught by the review teacher, so the teacher's
+        dashboard shows real classes and pupils instead of "no assignment yet"."""
+        school = owner_membership.school
+        teacher_membership = Membership.objects.get(
+            user=teacher, school=school, role=Role.TEACHER, is_active=True
+        )
+        for code, name, periods in SUBJECTS:
+            subject_id = _id(f"subject-{code}")
+            self._push(admin, admin_membership, "academic_subject", subject_id, {
+                "id": subject_id, "code": code, "name": name, "shortName": code,
+                "section": SECTION, "isActive": True,
+            })
+            class_subject_id = _id(f"class-1-subject-{code}")
+            self._push(admin, admin_membership, "academic_class_subject", class_subject_id, {
+                "id": class_subject_id, "sessionId": session_id, "classId": class_id,
+                "subjectId": subject_id, "requirement": "compulsory",
+                "periodsPerWeek": periods, "isActive": True,
+            })
+            # The server gives the class-subject its own id; assignments refer to that one.
+            class_subject = ClassSubject.objects.get(
+                session_id=session_id, academic_class_id=class_id, subject_id=subject_id
+            )
+            entity_id = _id(f"teaching-{code}")
+            payload = {"id": entity_id, "classSubjectId": str(class_subject.id),
+                       "teacherId": str(teacher_membership.id), "periodsPerWeek": periods,
+                       "handoverReason": ""}
+            record = SyncRecord.objects.filter(
+                school=school, entity_type="principal_teaching_assignment", entity_id=entity_id, deleted=False
+            ).first()
+            if record is None:
+                self._push(owner, owner_membership, "principal_teaching_assignment", entity_id, payload)
+            elif record.payload.get("teacherId") != str(teacher_membership.id):
+                outcome = apply_mutation(owner, {
+                    "id": str(uuid.uuid4()), "tenantId": school.id, "membershipId": owner_membership.id,
+                    "entityType": "principal_teaching_assignment", "entityId": entity_id,
+                    "operation": "update", "baseVersion": record.version,
+                    "payload": {**payload, "handoverReason": "The review teacher account was recreated."},
+                })
+                if outcome.disposition != ACCEPTED:
+                    raise CommandError(f"teaching handover was {outcome.disposition}: {outcome.message}")
+
     def _set_password(self, user, created, keep):
         # An account still on its temporary first-login password always gets a real one.
         if keep and not created and user.has_usable_password() and not user.must_change_password:
@@ -274,6 +319,7 @@ class Command(BaseCommand):
             })
 
         teacher, teacher_created = self._teacher(owner, owner_membership, session_id, first_class_id)
+        self._teaching(admin, admin_membership, owner, owner_membership, teacher, session_id, first_class_id)
 
         parent_identity = LoginIdentity.objects.select_related("user").filter(
             kind=LoginIdentityKind.PARENT_PHONE, normalized_identifier=normalize_parent_phone(PARENT_PHONE),
@@ -292,7 +338,7 @@ class Command(BaseCommand):
         rows = [
             ("School owner (full access)", OWNER_EMAIL, self._set_password(owner, owner_created, keep_passwords)),
             ("School administrator", ADMIN_EMAIL, self._set_password(admin, admin_created, keep_passwords)),
-            ("Teacher (class teacher of Primary 1)", TEACHER_EMAIL,
+            ("Teacher (class teacher of Primary 1, teaches its subjects)", TEACHER_EMAIL,
              self._set_password(teacher, teacher_created, keep_passwords)),
             ("Parent", PARENT_PHONE, self._set_password(parent_identity.user, False, keep_passwords)),
             ("Student", student_login, self._set_password(student_identity.user, False, keep_passwords)),
