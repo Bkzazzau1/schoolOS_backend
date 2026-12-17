@@ -223,12 +223,6 @@ PAYSTACK_CALLBACK_URL = env("PAYSTACK_CALLBACK_URL", default="")
 # checkout session lifetime before relying on this in production.
 PAYMENT_ATTEMPT_REUSE_WINDOW_MINUTES = env.int("PAYMENT_ATTEMPT_REUSE_WINDOW_MINUTES", default=30)
 
-# Push notifications (apps.notifications.push_delivery), via Firebase Cloud Messaging. Both
-# unset until a real Firebase project exists; until then every push send honestly refuses
-# rather than pretending to have reached a device.
-FIREBASE_PROJECT_ID = env("FIREBASE_PROJECT_ID", default="")
-FIREBASE_CREDENTIALS_JSON = env("FIREBASE_CREDENTIALS_JSON", default="")
-
 # Bank / collection-provider connections (apps.bankconnect). Provider credentials are sealed
 # with these keys before they reach the database: newest key first, older keys stay listed
 # until every record has been re-sealed. With no key the app refuses to store a credential.

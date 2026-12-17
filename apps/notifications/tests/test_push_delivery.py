@@ -1,6 +1,5 @@
 """The push-provider abstraction itself: honestly refuses when no real provider is
-configured (this server genuinely has none until FIREBASE_* settings are set - no
-vendor contract is faked here), and use_push_provider swaps it the same way
+configured (this server has none, by decision - no vendor contract is faked here), and use_push_provider swaps it the same way
 apps/administration/communication_delivery.py's own use_sms_provider/use_email_provider do.
 """
 

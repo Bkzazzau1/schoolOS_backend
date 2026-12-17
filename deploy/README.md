@@ -53,7 +53,7 @@ skulgen-api.service` for logs.
 
 `/etc/nginx/conf.d/skulgen.conf` has the HTTP (port 80) block serving the
 ACME challenge and redirecting everything else to HTTPS, followed by the
-HTTPS server blocks for `api.skulgen.com`, `admin.skulgen.com` and
+HTTPS server blocks for `api.skulgen.com`, `admin.skulgen.com`, `privacy.skulgen.com` (static, the privacy policy) and
 `console.skulgen.com` (all proxying to `127.0.0.1:8001` — `console.skulgen.com`
 redirects `/` to `/console/`, same pattern as `admin.skulgen.com` and `/admin/`)
 — also kept here as `deploy/nginx-skulgen-https.conf`, the exact text appended

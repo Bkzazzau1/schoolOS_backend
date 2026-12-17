@@ -11,7 +11,8 @@ just a separate nginx server block with nothing dynamic behind it).
 - `index.html` — the main site (`skulgen.com`, `www.skulgen.com`)
 - `app/index.html` — a placeholder at `app.skulgen.com` until the app has a
   real public store listing to send people to
-- `privacy/index.html` — the privacy policy (`skulgen.com/privacy/`); the app and the store listings link to it
+- `privacy/index.html` — the privacy policy, served at `privacy.skulgen.com` (its own nginx server block) and
+  also at `skulgen.com/privacy/`; the app and the store listings link to `https://privacy.skulgen.com/`
 - `delete-account/index.html` — how to delete an account (`skulgen.com/delete-account/`), required by Google Play;
   its button goes to the working form the backend serves at `api.skulgen.com/account/delete/`
 - `assets/` — logo, icon and favicon, derived from the brand kit
