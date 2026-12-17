@@ -268,3 +268,23 @@ class SeedPlayReviewTests(APITestCase):
         self.assertEqual(len(topics["Mathematics"]), 4)
         self.assertEqual(len(topics["Basic Science"]), 3)
         self.assertTrue(all(item["sessionName"] for item in link["classes"]))
+
+    def test_topics_added_after_the_timetable_reach_the_teachers_schedule(self):
+        from apps.academics.models import ClassSubject, CurriculumTopic
+
+        logins, _ = seed()
+        teacher = "playreview-teacher@skulgen.com"
+        schedule = self._pulled(teacher, logins[teacher])["teacher_timetable_schedule"][0]
+        self.assertTrue(schedule["entries"])
+        self.assertTrue(all(entry["topics"] for entry in schedule["entries"]))
+
+        science = ClassSubject.objects.get(subject__code="BSC")
+        CurriculumTopic.objects.create(
+            class_subject=science, term=science.session.terms.get(), sequence=9, title="Weather",
+        )
+        schedule = self._pulled(teacher, logins[teacher])["teacher_timetable_schedule"][0]
+        titles = {
+            topic["title"] for entry in schedule["entries"]
+            if entry["subject"] == "Basic Science" for topic in entry["topics"]
+        }
+        self.assertIn("Weather", titles)

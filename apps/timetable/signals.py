@@ -1,8 +1,8 @@
 from django.db.models import Count
-from django.db.models.signals import post_save, pre_save
+from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 
-from apps.academics.models import AcademicTerm, ClassSubject, TeachingAssignment
+from apps.academics.models import AcademicTerm, ClassSubject, CurriculumTopic, TeachingAssignment
 from apps.core.errors import Rejected
 from apps.schools.models import Membership, Role
 
@@ -70,3 +70,15 @@ def refresh_timetable_when_teacher_membership_changes(sender, instance, **kwargs
     # Publish even after deactivation so a previously authorized device receives
     # an empty private schedule rather than retaining cached lessons indefinitely.
     publish_teacher_timetable_link(instance)
+
+
+@receiver(post_save, sender=CurriculumTopic)
+@receiver(post_delete, sender=CurriculumTopic)
+def refresh_teacher_timetable_when_a_topic_changes(sender, instance, **kwargs):
+    """A teacher's private schedule carries each lesson's topics, and Lesson Plans can only
+    plan a lesson that has one - so a scheme of work entered after the timetable was
+    published has to reach the teachers who teach that class-subject."""
+    for assignment in TeachingAssignment.objects.filter(
+        class_subject_id=instance.class_subject_id, ended_at__isnull=True
+    ).select_related("teacher_membership__school", "teacher_membership__user"):
+        publish_teacher_timetable_link(assignment.teacher_membership)
