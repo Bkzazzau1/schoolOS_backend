@@ -256,3 +256,15 @@ class SeedPlayReviewTests(APITestCase):
         self.assertEqual(sorted(item["amount"] for item in payments), [20000, 50000, 50000])
         self.assertEqual({item["term"] for item in payments}, {fees[0]["term"]})
         self.assertEqual({item["studentId"] for item in payments}, {"PRA-STU-001", "PRA-STU-002", "PRA-STU-003"})
+
+    def test_the_teacher_receives_their_name_and_the_terms_topics(self):
+        logins, _ = seed()
+        seed("--keep-passwords")  # safe to run twice
+        teacher = "playreview-teacher@skulgen.com"
+        link = self._pulled(teacher, logins[teacher])["teacher_class_assignment"][0]
+        self.assertEqual(link["teacherName"], "Review Teacher")
+        topics = {item["subject"]: [topic["title"] for topic in item["topics"]] for item in link["classes"]}
+        self.assertEqual(len(topics["English Language"]), 4)
+        self.assertEqual(len(topics["Mathematics"]), 4)
+        self.assertEqual(len(topics["Basic Science"]), 3)
+        self.assertTrue(all(item["sessionName"] for item in link["classes"]))

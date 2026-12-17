@@ -485,6 +485,25 @@ class Command(BaseCommand):
                 "amount": amount, "method": method, "reference": reference, "note": "",
             })
 
+    def _scheme_of_work(self, admin, admin_membership, session_id, class_id, term_id):
+        """The term's topics for each Primary 1 subject, entered by the office, so the
+        teacher has a scheme to plan lessons from and report coverage against."""
+        scheme = {
+            "ENG": ("Letters and their sounds", "Naming words", "Simple sentences", "Reading short stories"),
+            "MTH": ("Counting to 20", "Adding within 10", "Taking away within 10", "Shapes around us"),
+            "BSC": ("Living and non-living things", "Parts of the body", "Keeping clean"),
+        }
+        for code, titles in scheme.items():
+            class_subject = ClassSubject.objects.get(
+                session_id=session_id, academic_class_id=class_id, subject_id=_id(f"subject-{code}")
+            )
+            for sequence, title in enumerate(titles, start=1):
+                topic_id = _id(f"topic-{code}-{sequence}")
+                self._push(admin, admin_membership, "academic_curriculum_topic", topic_id, {
+                    "id": topic_id, "classSubjectId": str(class_subject.id), "termId": term_id,
+                    "sequence": sequence, "title": title, "description": "",
+                })
+
     def _set_password(self, user, created, keep):
         # An account still on its temporary first-login password always gets a real one.
         if keep and not created and user.has_usable_password() and not user.must_change_password:
@@ -576,6 +595,7 @@ class Command(BaseCommand):
 
         teacher, teacher_created = self._teacher(owner, owner_membership, session_id, first_class_id)
         self._teaching(admin, admin_membership, owner, owner_membership, teacher, session_id, first_class_id)
+        self._scheme_of_work(admin, admin_membership, session_id, first_class_id, term_id)
         self._classwork(admin, admin_membership, owner, owner_membership, teacher,
                         session_id, first_class_id, term_id, term_end)
         self._gate_attendance(admin, admin_membership, today)

@@ -292,6 +292,7 @@ def _teacher_assignment_payload(teacher: Membership) -> dict:
                 "room": "",
                 "time": "",
                 "sessionId": str(requirement.session_id),
+                "sessionName": requirement.session.name,
                 "classId": str(requirement.academic_class_id),
                 "subjectId": str(requirement.subject_id),
                 "classSubjectId": str(requirement.id),
@@ -304,6 +305,9 @@ def _teacher_assignment_payload(teacher: Membership) -> dict:
         )
     return {
         "teacherMembershipId": str(teacher.id),
+        # The teacher's own name, so their workspace can greet them by it: the staff
+        # directory that otherwise holds it is the office's, and a teacher is not sent it.
+        "teacherName": teacher.user.get_full_name().strip(),
         "classes": classes,
     }
 
