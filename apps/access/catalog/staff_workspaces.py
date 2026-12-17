@@ -68,6 +68,10 @@ ADMINISTRATOR = workspace(
         ("academics", "Academic Structure"),
         ("curriculum", "Subjects & Curriculum"),
         ("timetable", "Timetable"),
+        # Only the Administrator or Proprietor may lock and release results, so the
+        # screens that do it have to be reachable from the Administrator's menu.
+        ("assessment-release", "Assessment Release", "sensitive"),
+        ("report-cards", "Report Cards", "sensitive"),
         ("alumni", "Alumni Management", "sensitive"),
         ("staff", "Staff Records"),
         ("staff-profiles", "Staff Profiles", "sensitive"),

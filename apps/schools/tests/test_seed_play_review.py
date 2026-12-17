@@ -205,3 +205,34 @@ class SeedPlayReviewTests(APITestCase):
         self.assertNotIn(
             "administrator_attendance_event", self._pulled(student_login, logins[student_login])
         )
+
+    def test_the_administrator_receives_real_office_records_for_every_office_screen(self):
+        logins, _ = seed()
+        seed("--keep-passwords")  # safe to run twice
+        admin = "playreview-admin@skulgen.com"
+        records = self._pulled(admin, logins[admin])
+
+        lessons = records["academic_timetable_entry"]
+        self.assertEqual(len(lessons), 13)  # English 5, Mathematics 5, Basic Science 3
+        self.assertEqual({lesson["className"] for lesson in lessons}, {"Primary 1"})
+        self.assertTrue(all(lesson["teacherId"] for lesson in lessons))
+
+        self.assertEqual(
+            [(item["reference"], item["stage"]) for item in records["admission_applicant"]],
+            [("PRA-ADM-1001", "documents")],
+        )
+        self.assertEqual(
+            sorted(item["status"] for item in records["administrator_document_record"]),
+            ["Missing", "Pending", "Verified"],
+        )
+        self.assertEqual([item["status"] for item in records["administrator_notice"]], ["Draft"])
+        homepage = records["public_website_settings"]
+        self.assertEqual(len(homepage), 1)
+        self.assertTrue(homepage[0]["admissionsOpen"])
+        self.assertTrue(homepage[0]["admissionSession"])
+
+    def test_the_teacher_receives_the_weeks_lessons(self):
+        logins, _ = seed()
+        teacher = "playreview-teacher@skulgen.com"
+        schedule = self._pulled(teacher, logins[teacher])["teacher_timetable_schedule"]
+        self.assertEqual(len(schedule), 1)

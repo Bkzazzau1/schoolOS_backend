@@ -374,6 +374,73 @@ class Command(BaseCommand):
                 "note": "Recorded at the school office.", "entityKey": entity_id,
             })
 
+    def _office(self, admin, admin_membership, session_id, class_id, term_id, label, today):
+        """What the school office keeps - the week's lessons, an applicant, tracked
+        documents, a notice and the homepage - each written the way the Administrator's
+        own screens write it, so those screens open on real records, not blanks."""
+        # Primary 1's week: every subject gets exactly its curriculum periods.
+        slots = (("08:00", "08:40"), ("08:40", "09:20"), ("09:20", "10:00"))
+        days = {"ENG": (1, 2, 3, 4, 5), "MTH": (1, 2, 3, 4, 5), "BSC": (1, 3, 5)}
+        for period, (code, _name, _periods) in enumerate(SUBJECTS, start=1):
+            class_subject = ClassSubject.objects.get(
+                session_id=session_id, academic_class_id=class_id, subject_id=_id(f"subject-{code}")
+            )
+            starts, ends = slots[period - 1]
+            for day in days[code]:
+                entry_id = _id(f"timetable-{code}-{day}")
+                self._push(admin, admin_membership, "academic_timetable_entry", entry_id, {
+                    "id": entry_id, "termId": term_id, "classSubjectId": str(class_subject.id),
+                    "dayOfWeek": day, "periodNumber": period, "startTime": starts,
+                    "endTime": ends, "room": "Primary 1 classroom", "isActive": True,
+                })
+
+        submitted = f"{today.day} {today.strftime('%b')}"
+        self._push(admin, admin_membership, "admission_applicant", "PRA-ADM-1001", {
+            "reference": "PRA-ADM-1001", "name": "Sample Applicant", "section": SECTION,
+            "className": CLASSES[0], "guardian": OTHER_GUARDIAN[0], "phone": OTHER_GUARDIAN[1],
+            "stage": "documents", "submitted": submitted, "source": "School office",
+            "birthCertificate": "received", "previousSchoolReport": "pending",
+            "guardianId": "received", "documentRequestQueued": False, "closedReason": "",
+        })
+
+        received = f"{today.day} {today.strftime('%b')} {today.year}"
+        stamp = datetime.combine(today, time(9, 0)).isoformat() + "Z"
+        by = str(admin_membership.id)
+
+        def history(*steps):
+            return [{"at": stamp, "action": action, "by": by, "note": note} for action, note in steps]
+
+        first, second = (f"{pupil[0]} {pupil[1]}" for pupil in STUDENTS[:2])
+        documents = (
+            ("PRA-REC-001", "Birth certificate", first, "Student", "Verified", received, by,
+             history(("Added", f"Expected from {first}"), ("Mark received", ""), ("Verify", ""))),
+            ("PRA-REC-002", "Previous school report", second, "Student", "Pending", received, "",
+             history(("Added", f"Expected from {second}"), ("Mark received", ""))),
+            ("PRA-REC-003", "Staff qualification", "Review Teacher", "Staff", "Missing", "\u2014", "",
+             history(("Added", "Expected from Review Teacher"))),
+        )
+        for record_id, document, owner, kind, status, when, verified_by, steps in documents:
+            self._push(admin, admin_membership, "administrator_document_record", record_id, {
+                "id": record_id, "document": document, "recordOwner": owner, "status": status,
+                "received": when, "visibility": "Restricted", "kind": kind,
+                "verifiedBy": verified_by, "history": steps,
+            })
+
+        self._push(admin, admin_membership, "administrator_notice", "NOTICE-PRA-001", {
+            "id": "NOTICE-PRA-001", "title": "Please send in any outstanding documents",
+            "audience": "Parents", "type": "Document request",
+            "message": "Please send in any outstanding documents for your child to the "
+                       "school office before the end of term.",
+            "status": "Draft", "createdLabel": received,
+        })
+
+        self._push(admin, admin_membership, "public_website_settings", "homepage", {
+            "heroHeadline": f"Welcome to {SCHOOL_NAME}",
+            "heroSupportingText": "A caring primary school where every child is known, "
+                                  "taught well and kept safe.",
+            "admissionsOpen": True, "admissionSession": label,
+        })
+
     def _set_password(self, user, created, keep):
         # An account still on its temporary first-login password always gets a real one.
         if keep and not created and user.has_usable_password() and not user.must_change_password:
@@ -468,6 +535,7 @@ class Command(BaseCommand):
         self._classwork(admin, admin_membership, owner, owner_membership, teacher,
                         session_id, first_class_id, term_id, term_end)
         self._gate_attendance(admin, admin_membership, today)
+        self._office(admin, admin_membership, session_id, first_class_id, term_id, label, today)
 
         parent_identity = LoginIdentity.objects.select_related("user").filter(
             kind=LoginIdentityKind.PARENT_PHONE, normalized_identifier=normalize_parent_phone(PARENT_PHONE),
