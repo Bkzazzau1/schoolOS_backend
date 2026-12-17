@@ -16,6 +16,7 @@ account". Each run sets fresh passwords and prints them once; pass
 --keep-passwords to leave the existing ones alone.
 """
 
+import re
 import secrets
 import uuid
 from datetime import date, datetime, time, timedelta
@@ -72,6 +73,11 @@ OTHER_GUARDIAN = ("Sample Guardian", "08000000102")
 def _id(name: str) -> str:
     """The same id on every run and every server (academic records are keyed by UUID)."""
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"https://skulgen.com/play-review/{name}"))
+
+
+def _safe_id(raw: str) -> str:
+    """The id the app itself gives a record named by free text (financeSyncSafeId)."""
+    return re.sub(r"[^A-Za-z0-9._:-]", "-", raw)
 
 
 def _password() -> str:
@@ -441,6 +447,44 @@ class Command(BaseCommand):
             "admissionsOpen": True, "admissionSession": label,
         })
 
+    def _owner_setup(self, owner, owner_membership, label, term_end):
+        """What only the owner decides - the school's sections and what a term costs - and
+        the payments the school has received so far, each written the way the Owner's own
+        screens write it. Without them the Owner's overview has nothing but zeros to show."""
+        self._push(owner, owner_membership, "campus", "main", {"id": "main", "name": "Main Campus"})
+        for section_id, name, stage, title, classes in (
+            ("nursery", "Nursery / Early Years", "Nursery", "Head Teacher", 0),
+            ("primary", "Primary School", "Primary", "Headmistress", len(CLASSES)),
+            ("secondary", "Secondary School", "Secondary", "Principal", 0),
+        ):
+            self._push(owner, owner_membership, "academic_section", section_id, {
+                "id": section_id, "name": name, "stage": stage, "campusId": "main",
+                "leaderTitle": title, "leaderName": "", "classes": classes,
+            })
+
+        # The app names the current term this way (financeCurrentTerm).
+        term = f"{label} \u00b7 Term 1"
+        self._push(owner, owner_membership, "finance_fee_structure", _safe_id(f"{term}|{SECTION}"), {
+            "term": term, "section": SECTION,
+            "items": [{"name": "Tuition", "amount": 45000}, {"name": "Development levy", "amount": 5000}],
+        })
+        self._push(owner, owner_membership, "finance_term_due", _safe_id(term), {
+            "term": term, "date": term_end.isoformat(),
+        })
+        receipts = (
+            (1, 50000, "Bank transfer", "PRA-TRF-0001"),
+            (2, 20000, "Cash", ""),
+            (3, 50000, "POS", "PRA-POS-0001"),
+        )
+        for number, amount, method, reference in receipts:
+            first, surname, _gender, class_name, _born = STUDENTS[number - 1]
+            payment_id = f"PAY-PRA-{number:03d}"
+            self._push(owner, owner_membership, "finance_payment", payment_id, {
+                "id": payment_id, "studentId": f"PRA-STU-{number:03d}",
+                "studentName": f"{first} {surname}", "className": class_name, "term": term,
+                "amount": amount, "method": method, "reference": reference, "note": "",
+            })
+
     def _set_password(self, user, created, keep):
         # An account still on its temporary first-login password always gets a real one.
         if keep and not created and user.has_usable_password() and not user.must_change_password:
@@ -536,6 +580,7 @@ class Command(BaseCommand):
                         session_id, first_class_id, term_id, term_end)
         self._gate_attendance(admin, admin_membership, today)
         self._office(admin, admin_membership, session_id, first_class_id, term_id, label, today)
+        self._owner_setup(owner, owner_membership, label, term_end)
 
         parent_identity = LoginIdentity.objects.select_related("user").filter(
             kind=LoginIdentityKind.PARENT_PHONE, normalized_identifier=normalize_parent_phone(PARENT_PHONE),

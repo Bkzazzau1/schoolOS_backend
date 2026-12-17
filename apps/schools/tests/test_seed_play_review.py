@@ -236,3 +236,23 @@ class SeedPlayReviewTests(APITestCase):
         teacher = "playreview-teacher@skulgen.com"
         schedule = self._pulled(teacher, logins[teacher])["teacher_timetable_schedule"]
         self.assertEqual(len(schedule), 1)
+
+    def test_the_owner_receives_the_structure_the_fees_and_the_payments(self):
+        logins, _ = seed()
+        seed("--keep-passwords")  # safe to run twice
+        owner = "playreview@skulgen.com"
+        records = self._pulled(owner, logins[owner])
+
+        self.assertEqual([item["name"] for item in records["campus"]], ["Main Campus"])
+        sections = {item["stage"]: item for item in records["academic_section"]}
+        self.assertEqual(set(sections), {"Nursery", "Primary", "Secondary"})
+        self.assertEqual(sections["Primary"]["classes"], 3)
+
+        fees = records["finance_fee_structure"]
+        self.assertEqual([(item["section"], sum(charge["amount"] for charge in item["items"])) for item in fees],
+                         [("Primary", 50000)])
+        self.assertEqual(len(records["finance_term_due"]), 1)
+        payments = records["finance_payment"]
+        self.assertEqual(sorted(item["amount"] for item in payments), [20000, 50000, 50000])
+        self.assertEqual({item["term"] for item in payments}, {fees[0]["term"]})
+        self.assertEqual({item["studentId"] for item in payments}, {"PRA-STU-001", "PRA-STU-002", "PRA-STU-003"})
