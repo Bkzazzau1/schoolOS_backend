@@ -1,0 +1,230 @@
+"""Create (or repair) the school Google Play's reviewers sign in to.
+
+    python manage.py seed_play_review
+
+Play reviews the app on every update using sign-in details kept in the Play
+Console, so those accounts must exist on the live server for good. This makes
+one clearly named organization and school with a little invented data - no real
+person's - and four logins: the owner, an administrator, a parent and a
+student. Everything inside the school goes through the same sync path the app
+uses (apps.sync.services.apply_mutation), so the same rules apply and the app
+sees the records exactly as it sees a real school's.
+
+It is safe to run again: nothing is duplicated, and anything missing is put
+back - including the owner account itself if a reviewer tested "Delete
+account". Each run sets fresh passwords and prints them once; pass
+--keep-passwords to leave the existing ones alone.
+"""
+
+import secrets
+import uuid
+from datetime import date, timedelta
+
+from django.contrib.auth import get_user_model
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
+from django.utils import timezone
+
+from apps.accounts.identity import normalize_parent_phone, normalize_student_admission
+from apps.accounts.models import LoginIdentity, LoginIdentityKind
+from apps.organizations.models import Organization, OrganizationMembership, OrganizationRole
+from apps.organizations.services import create_organization, provision_school
+from apps.schools.models import Membership, Role, School
+from apps.sync.models import SyncRecord
+from apps.sync.services import ACCEPTED, apply_mutation
+
+User = get_user_model()
+
+ORGANIZATION_NAME = "Play Review Academy (Google Play review)"
+SCHOOL_NAME = "Play Review Academy"
+OWNER_EMAIL = "playreview@skulgen.com"
+BACKUP_OWNER_EMAIL = "playreview-owner2@skulgen.com"
+ADMIN_EMAIL = "playreview-admin@skulgen.com"
+PARENT_PHONE = "08000000101"
+PARENT_NAME = "Grace Reviewer"
+SECTION = "Primary"
+CLASSES = ("Primary 1", "Primary 2", "Primary 3")
+#: (first name, surname, gender, class, born) - invented, nobody real.
+STUDENTS = (
+    ("Ada", "Reviewer", "Female", "Primary 1", "2019-03-14"),
+    ("Tobi", "Reviewer", "Male", "Primary 3", "2017-08-02"),
+    ("Sample", "Pupil-One", "Male", "Primary 1", "2019-06-21"),
+    ("Sample", "Pupil-Two", "Female", "Primary 2", "2018-01-09"),
+    ("Sample", "Pupil-Three", "Male", "Primary 2", "2018-11-30"),
+    ("Sample", "Pupil-Four", "Female", "Primary 3", "2017-04-17"),
+)
+#: The first two are the reviewer parent's own children; the rest have another guardian.
+OTHER_GUARDIAN = ("Sample Guardian", "08000000102")
+
+
+def _id(name: str) -> str:
+    """The same id on every run and every server (academic records are keyed by UUID)."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"https://skulgen.com/play-review/{name}"))
+
+
+def _password() -> str:
+    return f"Review-{secrets.token_urlsafe(9)}"
+
+
+class Command(BaseCommand):
+    help = "Create or repair the Google Play review school and its sign-in accounts."
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--keep-passwords", action="store_true",
+            help="Do not change the password of an account that already exists.",
+        )
+
+    def _user(self, email, first_name, last_name):
+        user = User.objects.filter(email__iexact=email).first()
+        created = user is None
+        if created:
+            user = User.objects.create_user(email, None, first_name=first_name, last_name=last_name)
+        if user.email_verified_at is None or not user.is_active or user.must_change_password:
+            user.email_verified_at = user.email_verified_at or timezone.now()
+            user.is_active = True
+            user.must_change_password = False
+            user.save(update_fields=["email_verified_at", "is_active", "must_change_password"])
+        return user, created
+
+    def _owner_of(self, user, organization):
+        OrganizationMembership.objects.update_or_create(
+            user=user, organization=organization,
+            defaults={"role": OrganizationRole.OWNER, "is_active": True},
+        )
+
+    def _member(self, user, school, role):
+        membership, _ = Membership.objects.update_or_create(
+            user=user, school=school, role=role, defaults={"is_active": True},
+        )
+        return membership
+
+    def _push(self, user, membership, entity_type, entity_id, payload):
+        """One record through the app's own sync path; a record already there is left alone."""
+        school = membership.school
+        if SyncRecord.objects.filter(
+            school=school, entity_type=entity_type, entity_id=entity_id, deleted=False
+        ).exists():
+            return
+        outcome = apply_mutation(user, {
+            "id": _id(f"mutation/{entity_type}/{entity_id}"),
+            "tenantId": school.id,
+            "membershipId": membership.id,
+            "entityType": entity_type,
+            "entityId": entity_id,
+            "operation": "create",
+            "payload": payload,
+        })
+        if outcome.disposition != ACCEPTED:
+            raise CommandError(f"{entity_type} {entity_id} was {outcome.disposition}: {outcome.message}")
+
+    def _set_password(self, user, created, keep):
+        if keep and not created and user.has_usable_password():
+            return "(unchanged)"
+        password = _password()
+        user.set_password(password)
+        user.must_change_password = False
+        user.is_active = True
+        user.save(update_fields=["password", "must_change_password", "is_active"])
+        return password
+
+    @transaction.atomic
+    def handle(self, *args, keep_passwords=False, **options):
+        owner, owner_created = self._user(OWNER_EMAIL, "Play", "Reviewer")
+        backup, _ = self._user(BACKUP_OWNER_EMAIL, "SkulGen", "Review Keeper")
+        admin, admin_created = self._user(ADMIN_EMAIL, "Review", "Administrator")
+        if not backup.has_usable_password():
+            # Never signed in to: it exists only so the organization always has a
+            # second owner, which is what lets a reviewer delete the first.
+            backup.set_unusable_password()
+            backup.save(update_fields=["password"])
+
+        organization = Organization.objects.filter(name=ORGANIZATION_NAME).first()
+        if organization is None:
+            organization, _ = create_organization(actor=owner, name=ORGANIZATION_NAME)
+        if not organization.is_active:
+            organization.is_active = True
+            organization.save(update_fields=["is_active", "updated_at"])
+        self._owner_of(owner, organization)
+        self._owner_of(backup, organization)
+
+        school = School.objects.filter(organization=organization, name=SCHOOL_NAME).first()
+        if school is None:
+            school, _ = provision_school(
+                actor=owner, organization_id=organization.id, name=SCHOOL_NAME,
+                school_type="primary",
+                location="Lagos, Nigeria (review tenant, no real students)",
+            )
+        if not school.is_active:
+            school.is_active = True
+            school.save(update_fields=["is_active"])
+        self._member(owner, school, Role.PROPRIETOR)
+        self._member(backup, school, Role.PROPRIETOR)
+        admin_membership = self._member(admin, school, Role.ADMINISTRATOR)
+
+        today = date.today()
+        start_year = today.year if today.month >= 9 else today.year - 1
+        session_start, session_end = date(start_year, 9, 1), date(start_year + 1, 8, 31)
+        term_start = max(session_start, today - timedelta(days=45))
+        term_end = min(session_end, today + timedelta(days=60))
+        label = f"{start_year}/{start_year + 1}"
+        session_id, term_id = _id("session-1"), _id("term-1")
+        self._push(admin, admin_membership, "academic_session", session_id, {
+            "id": session_id, "code": label, "name": f"{label} Session",
+            "startsOn": session_start.isoformat(), "endsOn": session_end.isoformat(), "status": "active",
+        })
+        self._push(admin, admin_membership, "academic_term", term_id, {
+            "id": term_id, "sessionId": session_id, "code": "T1", "name": "Current Term",
+            "sequence": 1, "startsOn": term_start.isoformat(), "endsOn": term_end.isoformat(),
+            "status": "active",
+        })
+        for order, name in enumerate(CLASSES, start=1):
+            class_id = _id(f"class-{order}")
+            self._push(admin, admin_membership, "academic_class", class_id, {
+                "id": class_id, "code": f"P{order}", "name": name, "section": SECTION,
+                "levelOrder": order, "stream": "", "nextClassId": "", "isTerminal": False, "isActive": True,
+            })
+
+        for number, (first, surname, gender, class_name, born) in enumerate(STUDENTS, start=1):
+            own_child = number <= 2
+            guardian, phone = (PARENT_NAME, PARENT_PHONE) if own_child else OTHER_GUARDIAN
+            self._push(admin, admin_membership, "student_registration", f"PRA-REG-{number:03d}", {
+                "registrationId": f"PRA-REG-{number:03d}",
+                "firstName": first, "surname": surname, "otherName": "",
+                "dateOfBirth": born, "gender": gender,
+                "academicSection": SECTION, "proposedClass": class_name,
+                "previousSchool": "", "address": "1 Review Close, Lagos",
+                "admissionNumber": f"PRA/{start_year}/{number:03d}",
+                "studentId": f"PRA-STU-{number:03d}",
+                "status": "Active",
+                "primaryGuardian": guardian, "relationship": "Mother" if own_child else "Guardian",
+                "guardianPhone": phone, "guardianEmail": "",
+                "familyAccount": "", "siblingLink": "",
+                "birthCertificateStatus": "", "previousSchoolRecordStatus": "",
+                "guardianIdentificationStatus": "", "financeSetupStatus": "", "transportMealStatus": "",
+                "sourceApplicantReference": "",
+            })
+
+        parent_identity = LoginIdentity.objects.select_related("user").filter(
+            kind=LoginIdentityKind.PARENT_PHONE, normalized_identifier=normalize_parent_phone(PARENT_PHONE),
+        ).first()
+        first_registration = SyncRecord.objects.get(
+            school=school, entity_type="student_registration", entity_id="PRA-REG-001"
+        ).payload
+        student_login = first_registration.get("studentLoginId") or first_registration["admissionNumber"]
+        student_identity = LoginIdentity.objects.select_related("user").filter(
+            kind=LoginIdentityKind.STUDENT_ADMISSION,
+            normalized_identifier=normalize_student_admission(student_login),
+        ).first()
+        if parent_identity is None or student_identity is None:
+            raise CommandError("The parent or student login was not provisioned; nothing was saved.")
+
+        rows = [
+            ("School owner (full access)", OWNER_EMAIL, self._set_password(owner, owner_created, keep_passwords)),
+            ("School administrator", ADMIN_EMAIL, self._set_password(admin, admin_created, keep_passwords)),
+            ("Parent", PARENT_PHONE, self._set_password(parent_identity.user, False, keep_passwords)),
+            ("Student", student_login, self._set_password(student_identity.user, False, keep_passwords)),
+        ]
+        self.stdout.write(self.style.SUCCESS(f"{school.name} is ready (school id {school.id})."))
+        for name, login, password in rows:
+            self.stdout.write(f"{name}\n  login:    {login}\n  password: {password}")
