@@ -5,8 +5,8 @@
 Play reviews the app on every update using sign-in details kept in the Play
 Console, so those accounts must exist on the live server for good. This makes
 one clearly named organization and school with a little invented data - no real
-person's - and four logins: the owner, an administrator, a parent and a
-student. Everything inside the school goes through the same sync path the app
+person's - and five logins: the owner, an administrator, a teacher, a parent
+and a student. Everything inside the school goes through the same sync path the app
 uses (apps.sync.services.apply_mutation), so the same rules apply and the app
 sees the records exactly as it sees a real school's.
 
@@ -30,6 +30,10 @@ from apps.accounts.models import LoginIdentity, LoginIdentityKind
 from apps.organizations.models import Organization, OrganizationMembership, OrganizationRole
 from apps.organizations.services import create_organization, provision_school
 from apps.schools.models import Membership, Role, School
+from apps.staff import registration as staff_registration
+from apps.staff.proposals import service as staff_proposals
+from apps.invitations.accept import provision_staff_login
+from apps.invitations.models import StaffLink
 from apps.sync.models import SyncRecord
 from apps.sync.services import ACCEPTED, apply_mutation
 
@@ -41,6 +45,11 @@ OWNER_EMAIL = "playreview@skulgen.com"
 BACKUP_OWNER_EMAIL = "playreview-owner2@skulgen.com"
 ADMIN_EMAIL = "playreview-admin@skulgen.com"
 PARENT_PHONE = "08000000101"
+TEACHER_EMAIL = "playreview-teacher@skulgen.com"
+TEACHER_NAME = "Review Teacher"
+TEACHER_PHONE = "08000000103"
+TEACHER_NIN = "00000000103"
+TEACHER_PROPOSAL = "PRA-PROPOSAL-TEACHER-1"
 PARENT_NAME = "Grace Reviewer"
 SECTION = "Primary"
 CLASSES = ("Primary 1", "Primary 2", "Primary 3")
@@ -118,8 +127,66 @@ class Command(BaseCommand):
         if outcome.disposition != ACCEPTED:
             raise CommandError(f"{entity_type} {entity_id} was {outcome.disposition}: {outcome.message}")
 
+    def _teacher(self, owner, owner_membership, session_id, class_id):
+        """A teacher made the way the app makes one - proposed, approved, given a login,
+        registered - and put in charge of one class, so the workspace has something in it."""
+        school = owner_membership.school
+        self._push(owner, owner_membership, "staff_proposal", TEACHER_PROPOSAL, {
+            "name": TEACHER_NAME, "roleTitle": "Class Teacher", "systemRole": "teacher",
+            "workArea": SECTION, "email": TEACHER_EMAIL, "phone": TEACHER_PHONE, "nin": TEACHER_NIN,
+            "gross": 150000, "deductions": 0,
+        })
+        staff_id = staff_proposals.approve(owner_membership, TEACHER_PROPOSAL)["staffId"]
+        link = StaffLink.objects.select_related("membership__user").filter(school=school, staff_id=staff_id).first()
+        created = False
+        if link is None:
+            # Approval normally provisions the login itself; this covers a rerun after a
+            # reviewer deleted the teacher account (the staff record stays, the login went).
+            first_name, _, last_name = TEACHER_NAME.partition(" ")
+            provision_staff_login(
+                school, staff_id, email=TEACHER_EMAIL, phone=TEACHER_PHONE, role="teacher",
+                first_name=first_name, last_name=last_name,
+            )
+            link = StaffLink.objects.select_related("membership__user").filter(school=school, staff_id=staff_id).first()
+            created = True
+        if link is None:
+            raise CommandError("The teacher login could not be provisioned; nothing was saved.")
+        membership = link.membership
+
+        if staff_registration.open_request(membership) is not None:
+            staff_registration.submit(
+                membership,
+                personal={
+                    "phone": TEACHER_PHONE, "nin": TEACHER_NIN, "email": TEACHER_EMAIL,
+                    "address": "1 Review Close, Lagos", "dateOfBirth": "1990-05-12", "gender": "Female",
+                    "stateOfOrigin": "Lagos", "nextOfKinName": "Sample Next Of Kin",
+                    "nextOfKinPhone": "08000000104",
+                },
+                payment={"bankName": "Sample Bank", "accountName": TEACHER_NAME, "accountNumber": "0000000000"},
+            )
+
+        entity_id = _id("class-teacher-1")
+        payload = {"id": entity_id, "classId": class_id, "sessionId": session_id,
+                   "teacherId": str(membership.id), "handoverReason": ""}
+        record = SyncRecord.objects.filter(
+            school=school, entity_type="class_teacher_assignment", entity_id=entity_id, deleted=False
+        ).first()
+        if record is None:
+            self._push(owner, owner_membership, "class_teacher_assignment", entity_id, payload)
+        elif record.payload.get("teacherId") != str(membership.id):
+            outcome = apply_mutation(owner, {
+                "id": str(uuid.uuid4()), "tenantId": school.id, "membershipId": owner_membership.id,
+                "entityType": "class_teacher_assignment", "entityId": entity_id, "operation": "update",
+                "baseVersion": record.version,
+                "payload": {**payload, "handoverReason": "The review teacher account was recreated."},
+            })
+            if outcome.disposition != ACCEPTED:
+                raise CommandError(f"class teacher handover was {outcome.disposition}: {outcome.message}")
+        return membership.user, created
+
     def _set_password(self, user, created, keep):
-        if keep and not created and user.has_usable_password():
+        # An account still on its temporary first-login password always gets a real one.
+        if keep and not created and user.has_usable_password() and not user.must_change_password:
             return "(unchanged)"
         password = _password()
         user.set_password(password)
@@ -158,7 +225,7 @@ class Command(BaseCommand):
         if not school.is_active:
             school.is_active = True
             school.save(update_fields=["is_active"])
-        self._member(owner, school, Role.PROPRIETOR)
+        owner_membership = self._member(owner, school, Role.PROPRIETOR)
         self._member(backup, school, Role.PROPRIETOR)
         admin_membership = self._member(admin, school, Role.ADMINISTRATOR)
 
@@ -178,6 +245,7 @@ class Command(BaseCommand):
             "sequence": 1, "startsOn": term_start.isoformat(), "endsOn": term_end.isoformat(),
             "status": "active",
         })
+        first_class_id = _id("class-1")
         for order, name in enumerate(CLASSES, start=1):
             class_id = _id(f"class-{order}")
             self._push(admin, admin_membership, "academic_class", class_id, {
@@ -205,6 +273,8 @@ class Command(BaseCommand):
                 "sourceApplicantReference": "",
             })
 
+        teacher, teacher_created = self._teacher(owner, owner_membership, session_id, first_class_id)
+
         parent_identity = LoginIdentity.objects.select_related("user").filter(
             kind=LoginIdentityKind.PARENT_PHONE, normalized_identifier=normalize_parent_phone(PARENT_PHONE),
         ).first()
@@ -222,6 +292,8 @@ class Command(BaseCommand):
         rows = [
             ("School owner (full access)", OWNER_EMAIL, self._set_password(owner, owner_created, keep_passwords)),
             ("School administrator", ADMIN_EMAIL, self._set_password(admin, admin_created, keep_passwords)),
+            ("Teacher (class teacher of Primary 1)", TEACHER_EMAIL,
+             self._set_password(teacher, teacher_created, keep_passwords)),
             ("Parent", PARENT_PHONE, self._set_password(parent_identity.user, False, keep_passwords)),
             ("Student", student_login, self._set_password(student_identity.user, False, keep_passwords)),
         ]

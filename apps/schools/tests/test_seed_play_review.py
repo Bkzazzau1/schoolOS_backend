@@ -7,6 +7,7 @@ from django.core.management import call_command
 from rest_framework.test import APITestCase
 
 from apps.academics.models import AcademicClass
+from apps.class_teachers.models import ClassTeacherAssignment
 from apps.organizations.models import OrganizationMembership, OrganizationRole
 from apps.schools.models import Membership, School
 from apps.students.models import Student
@@ -33,7 +34,7 @@ class SeedPlayReviewTests(APITestCase):
 
     def test_every_printed_login_signs_in_and_lands_in_the_review_school_without_a_first_login_step(self):
         logins, _ = seed()
-        self.assertEqual(len(logins), 4)
+        self.assertEqual(len(logins), 5)
         for login, password in logins.items():
             response = self.sign_in(login, password)
             self.assertEqual(response.status_code, 200, login)
@@ -85,3 +86,31 @@ class SeedPlayReviewTests(APITestCase):
         self.assertTrue(
             OrganizationMembership.objects.filter(user=owner, role=OrganizationRole.OWNER, is_active=True).exists()
         )
+
+    def test_the_teacher_is_real_staff_and_the_class_teacher_of_primary_one(self):
+        logins, _ = seed()
+        teacher = User.objects.get(email="playreview-teacher@skulgen.com")
+        membership = Membership.objects.get(user=teacher, role="teacher", is_active=True)
+        self.assertTrue(hasattr(membership, "staff_link"))
+        assignment = ClassTeacherAssignment.objects.get(teacher_membership=membership, ended_at__isnull=True)
+        self.assertEqual(assignment.academic_class.name, "Primary 1")
+
+    def test_a_deleted_teacher_account_is_put_back_with_its_class(self):
+        logins, _ = seed()
+        login = "playreview-teacher@skulgen.com"
+        tokens = self.sign_in(login, logins[login]).json()
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
+        self.assertEqual(self.client.post(DELETE_URL, {"password": logins[login]}, format="json").status_code, 200)
+        self.client.credentials()
+
+        again, _ = seed()
+        self.assertEqual(self.sign_in(login, again[login]).status_code, 200)
+        membership = Membership.objects.get(user__email=login, role="teacher", is_active=True)
+        assignment = ClassTeacherAssignment.objects.get(academic_class__name="Primary 1", ended_at__isnull=True)
+        self.assertEqual(assignment.teacher_membership_id, membership.id)
+
+    def test_keep_passwords_still_gives_a_new_account_a_working_password(self):
+        logins, _ = seed("--keep-passwords")
+        self.assertNotIn("(unchanged)", logins.values())
+        for login, password in logins.items():
+            self.assertEqual(self.sign_in(login, password).status_code, 200, login)
