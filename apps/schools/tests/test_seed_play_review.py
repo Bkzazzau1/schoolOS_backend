@@ -180,3 +180,28 @@ class SeedPlayReviewTests(APITestCase):
         self.assertEqual(len(records["academic_assignment"]), 1)
         self.assertEqual(len(records["academic_cbt_test"]), 1)
         self.assertEqual(len(records["academic_assessment"]), 1)
+
+    def test_the_parent_receives_only_their_own_childrens_gate_attendance(self):
+        logins, _ = seed()
+        seed("--keep-passwords")  # safe to run twice
+        events = self._pulled("08000000101", logins["08000000101"])["administrator_attendance_event"]
+        children = {
+            (student.full_name, student.enrollments.get().class_name)
+            for student in Student.objects.filter(guardians__phone="08000000101")
+        }
+        self.assertEqual(len(children), 2)
+        self.assertEqual({(event["student"], event["className"]) for event in events}, children)
+        # The office's own note stays with the office.
+        self.assertTrue(all("note" not in event for event in events))
+
+        admin = "playreview-admin@skulgen.com"
+        office = self._pulled(admin, logins[admin])["administrator_attendance_event"]
+        self.assertEqual(len(office), Student.objects.count())
+        self.assertTrue(all(event["note"] for event in office))
+
+        teacher = "playreview-teacher@skulgen.com"
+        self.assertNotIn("administrator_attendance_event", self._pulled(teacher, logins[teacher]))
+        student_login = next(login for login in logins if login.startswith("PRA/"))
+        self.assertNotIn(
+            "administrator_attendance_event", self._pulled(student_login, logins[student_login])
+        )

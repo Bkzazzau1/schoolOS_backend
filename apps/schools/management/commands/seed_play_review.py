@@ -359,6 +359,21 @@ class Command(BaseCommand):
             "audience": "wholeSchool", "visibility": "schoolOnly",
         })
 
+    def _gate_attendance(self, admin, admin_membership, today):
+        """Today's arrivals at the gate, recorded by the office the way the app records
+        them, so the Parent's attendance screen has today's check-in to show. Run the
+        command again on a later day to record that day too."""
+        arrivals = (("07:38", "Checked in"), ("07:52", "Checked in"), ("08:14", "Late"))
+        for number, (first, surname, _gender, class_name, _born) in enumerate(STUDENTS, start=1):
+            time_of_day, status = arrivals[(number - 1) % len(arrivals)]
+            entity_id = f"PRA-GATE-{today.isoformat()}-{number:03d}"
+            self._push(admin, admin_membership, "administrator_attendance_event", entity_id, {
+                "time": time_of_day, "student": f"{first} {surname}", "className": class_name,
+                "device": "Main Gate", "method": "Manual check-in", "status": status,
+                "parentState": "", "date": today.isoformat(),
+                "note": "Recorded at the school office.", "entityKey": entity_id,
+            })
+
     def _set_password(self, user, created, keep):
         # An account still on its temporary first-login password always gets a real one.
         if keep and not created and user.has_usable_password() and not user.must_change_password:
@@ -452,6 +467,7 @@ class Command(BaseCommand):
         self._teaching(admin, admin_membership, owner, owner_membership, teacher, session_id, first_class_id)
         self._classwork(admin, admin_membership, owner, owner_membership, teacher,
                         session_id, first_class_id, term_id, term_end)
+        self._gate_attendance(admin, admin_membership, today)
 
         parent_identity = LoginIdentity.objects.select_related("user").filter(
             kind=LoginIdentityKind.PARENT_PHONE, normalized_identifier=normalize_parent_phone(PARENT_PHONE),

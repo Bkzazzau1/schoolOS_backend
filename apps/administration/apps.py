@@ -14,8 +14,12 @@ class AdministrationConfig(AppConfig):
 
         from .specs import DOCUMENT_RECORDS, INCIDENT_CASE, SPECS
 
+        from .family_attendance import AttendanceEventHandler
+        from .specs import ATTENDANCE_EVENTS
+
         for spec in SPECS:
-            registry.register(SchoolLifeHandler(spec))
+            handler = AttendanceEventHandler if spec is ATTENDANCE_EVENTS else SchoolLifeHandler
+            registry.register(handler(spec))
 
         # A document record already tracked here (its own "document" field is a label a person types, per the
         # brief) can now reference a real uploaded file, without this record's own workflow changing: uploading a
