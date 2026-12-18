@@ -241,7 +241,7 @@ def upsert_register(*, membership: Membership, payload: dict):
     entry = _entry_for_school(school, payload["timetableEntryId"])
     lesson_date = _lesson_date(entry, payload["lessonDate"])
     existing = (
-        LessonAttendanceRegister.objects.select_for_update()
+        LessonAttendanceRegister.objects.select_for_update(of=("self",))
         .filter(school=school, external_id=payload["id"])
         .select_related("timetable_entry", "teacher_membership", "curriculum_topic")
         .first()
