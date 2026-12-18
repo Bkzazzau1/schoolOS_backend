@@ -71,6 +71,26 @@ STUDENTS = (
 )
 #: (code, name, periods a week) - what Primary 1 takes, all taught by the review teacher.
 SUBJECTS = (("ENG", "English Language", 5), ("MTH", "Mathematics", 5), ("BSC", "Basic Science", 3))
+#: A small Secondary side, so the Principal - who leads Secondary only - has a class, a
+#: teacher and pupils to look after. Invented, nobody real.
+PRINCIPAL_EMAIL = "playreview-principal@skulgen.com"
+PRINCIPAL_NAME = "Review Principal"
+PRINCIPAL_PHONE = "08000000106"
+PRINCIPAL_NIN = "00000000106"
+PRINCIPAL_PROPOSAL = "PRA-PROPOSAL-PRINCIPAL-1"
+SECONDARY = "Secondary"
+SECONDARY_CLASS = "JSS 1"
+SECONDARY_TEACHER = ("Sample Subject-Teacher", "playreview-teacher2@skulgen.com", "08000000105", "00000000105")
+SECONDARY_TEACHER_PROPOSAL = "PRA-PROPOSAL-TEACHER-2"
+SECONDARY_STUDENTS = (
+    ("Sample", "Student-Five", "Female", SECONDARY_CLASS, "2014-02-11"),
+    ("Sample", "Student-Six", "Male", SECONDARY_CLASS, "2014-09-25"),
+    ("Sample", "Student-Seven", "Female", SECONDARY_CLASS, "2013-12-03"),
+)
+SECONDARY_SUBJECTS = (
+    ("JS-ENG", "English Studies", 5), ("JS-MTH", "General Mathematics", 5),
+    ("JS-BST", "Basic Science and Technology", 3),
+)
 #: The first two are the reviewer parent's own children; the rest have another guardian.
 OTHER_GUARDIAN = ("Sample Guardian", "08000000102")
 
@@ -144,42 +164,57 @@ class Command(BaseCommand):
     def _teacher(self, owner, owner_membership, session_id, class_id):
         """A teacher made the way the app makes one - proposed, approved, given a login,
         registered - and put in charge of one class, so the workspace has something in it."""
+        membership, created = self._staff(
+            owner, owner_membership, proposal=TEACHER_PROPOSAL, name=TEACHER_NAME,
+            title="Class Teacher", role="teacher", area=SECTION, email=TEACHER_EMAIL,
+            phone=TEACHER_PHONE, nin=TEACHER_NIN, gross=150000,
+        )
+        self._class_teacher(owner, owner_membership, membership, "class-teacher-1", session_id, class_id)
+        return membership.user, created
+
+    def _staff(self, owner, owner_membership, *, proposal, name, title, role, area, email, phone, nin, gross):
+        """One member of staff the way the app makes one: proposed, approved by the owner,
+        given a login, and their own registration filled in."""
         school = owner_membership.school
-        self._push(owner, owner_membership, "staff_proposal", TEACHER_PROPOSAL, {
-            "name": TEACHER_NAME, "roleTitle": "Class Teacher", "systemRole": "teacher",
-            "workArea": SECTION, "email": TEACHER_EMAIL, "phone": TEACHER_PHONE, "nin": TEACHER_NIN,
-            "gross": 150000, "deductions": 0,
+        self._push(owner, owner_membership, "staff_proposal", proposal, {
+            "name": name, "roleTitle": title, "systemRole": role,
+            "workArea": area, "email": email, "phone": phone, "nin": nin,
+            "gross": gross, "deductions": 0,
         })
-        staff_id = staff_proposals.approve(owner_membership, TEACHER_PROPOSAL)["staffId"]
+        staff_id = staff_proposals.approve(owner_membership, proposal)["staffId"]
         link = StaffLink.objects.select_related("membership__user").filter(school=school, staff_id=staff_id).first()
         created = False
         if link is None:
             # Approval normally provisions the login itself; this covers a rerun after a
             # reviewer deleted the teacher account (the staff record stays, the login went).
-            first_name, _, last_name = TEACHER_NAME.partition(" ")
+            first_name, _, last_name = name.partition(" ")
             provision_staff_login(
-                school, staff_id, email=TEACHER_EMAIL, phone=TEACHER_PHONE, role="teacher",
+                school, staff_id, email=email, phone=phone, role=role,
                 first_name=first_name, last_name=last_name,
             )
             link = StaffLink.objects.select_related("membership__user").filter(school=school, staff_id=staff_id).first()
             created = True
         if link is None:
-            raise CommandError("The teacher login could not be provisioned; nothing was saved.")
+            raise CommandError(f"The login for {name} could not be provisioned; nothing was saved.")
         membership = link.membership
 
         if staff_registration.open_request(membership) is not None:
             staff_registration.submit(
                 membership,
                 personal={
-                    "phone": TEACHER_PHONE, "nin": TEACHER_NIN, "email": TEACHER_EMAIL,
+                    "phone": phone, "nin": nin, "email": email,
                     "address": "1 Review Close, Lagos", "dateOfBirth": "1990-05-12", "gender": "Female",
                     "stateOfOrigin": "Lagos", "nextOfKinName": "Sample Next Of Kin",
                     "nextOfKinPhone": "08000000104",
                 },
-                payment={"bankName": "Sample Bank", "accountName": TEACHER_NAME, "accountNumber": "0000000000"},
+                payment={"bankName": "Sample Bank", "accountName": name, "accountNumber": "0000000000"},
             )
+        return membership, created
 
-        entity_id = _id("class-teacher-1")
+    def _class_teacher(self, owner, owner_membership, membership, slug, session_id, class_id):
+        """Puts a teacher in charge of a class, handing it over if the account was recreated."""
+        school = owner_membership.school
+        entity_id = _id(slug)
         payload = {"id": entity_id, "classId": class_id, "sessionId": session_id,
                    "teacherId": str(membership.id), "handoverReason": ""}
         record = SyncRecord.objects.filter(
@@ -196,22 +231,22 @@ class Command(BaseCommand):
             })
             if outcome.disposition != ACCEPTED:
                 raise CommandError(f"class teacher handover was {outcome.disposition}: {outcome.message}")
-        return membership.user, created
 
-    def _teaching(self, admin, admin_membership, owner, owner_membership, teacher, session_id, class_id):
+    def _teaching(self, admin, admin_membership, owner, owner_membership, teacher, session_id, class_id,
+                  subjects=SUBJECTS, section=SECTION, slug="class-1"):
         """The subjects Primary 1 takes, each taught by the review teacher, so the teacher's
         dashboard shows real classes and pupils instead of "no assignment yet"."""
         school = owner_membership.school
         teacher_membership = Membership.objects.get(
             user=teacher, school=school, role=Role.TEACHER, is_active=True
         )
-        for code, name, periods in SUBJECTS:
+        for code, name, periods in subjects:
             subject_id = _id(f"subject-{code}")
             self._push(admin, admin_membership, "academic_subject", subject_id, {
                 "id": subject_id, "code": code, "name": name, "shortName": code,
-                "section": SECTION, "isActive": True,
+                "section": section, "isActive": True,
             })
-            class_subject_id = _id(f"class-1-subject-{code}")
+            class_subject_id = _id(f"{slug}-subject-{code}")
             self._push(admin, admin_membership, "academic_class_subject", class_subject_id, {
                 "id": class_subject_id, "sessionId": session_id, "classId": class_id,
                 "subjectId": subject_id, "requirement": "compulsory",
@@ -375,7 +410,7 @@ class Command(BaseCommand):
         them, so the Parent's attendance screen has today's check-in to show. Run the
         command again on a later day to record that day too."""
         arrivals = (("07:38", "Checked in"), ("07:52", "Checked in"), ("08:14", "Late"))
-        for number, (first, surname, _gender, class_name, _born) in enumerate(STUDENTS, start=1):
+        for number, (first, surname, _gender, class_name, _born) in enumerate(STUDENTS + SECONDARY_STUDENTS, start=1):
             time_of_day, status = arrivals[(number - 1) % len(arrivals)]
             entity_id = f"PRA-GATE-{today.isoformat()}-{number:03d}"
             self._push(admin, admin_membership, "administrator_attendance_event", entity_id, {
@@ -573,6 +608,106 @@ class Command(BaseCommand):
                     "state": "submitted", "entries": marks,
                 })
 
+    def _secondary(self, admin, admin_membership, owner, owner_membership, session_id, class_id,
+                   term_id, label, hired_on):
+        """The Secondary side of the school: JSS 1 with its own subject teacher, subjects,
+        week of lessons and scheme of work, and the Principal who leads it - each made the
+        way the app makes it. A test is left waiting for the Principal's review, so the
+        Principal's screens open on real work to do."""
+        school = owner_membership.school
+        name, email, phone, nin = SECONDARY_TEACHER
+        teacher_membership, teacher_created = self._staff(
+            owner, owner_membership, proposal=SECONDARY_TEACHER_PROPOSAL, name=name,
+            title="Subject Teacher", role="teacher", area=SECONDARY, email=email,
+            phone=phone, nin=nin, gross=160000,
+        )
+        teacher = teacher_membership.user
+        if teacher_created:
+            # Nobody signs in as this teacher; never leave the starter password in place.
+            teacher.set_password(_password())
+            if hasattr(teacher, "must_change_password"):
+                teacher.must_change_password = False
+            teacher.save()
+        principal_membership, principal_created = self._staff(
+            owner, owner_membership, proposal=PRINCIPAL_PROPOSAL, name=PRINCIPAL_NAME,
+            title="Principal", role="principal", area=SECONDARY, email=PRINCIPAL_EMAIL,
+            phone=PRINCIPAL_PHONE, nin=PRINCIPAL_NIN, gross=300000,
+        )
+        principal = principal_membership.user
+        self._teacher_file(owner, owner_membership, teacher, hired_on)
+        self._teacher_file(owner, owner_membership, principal, hired_on)
+
+        self._teaching(admin, admin_membership, owner, owner_membership, teacher, session_id, class_id,
+                       subjects=SECONDARY_SUBJECTS, section=SECONDARY, slug="class-jss1")
+        self._class_teacher(owner, owner_membership, teacher_membership, "class-teacher-jss1", session_id, class_id)
+
+        def class_subject(code):
+            return ClassSubject.objects.get(
+                session_id=session_id, academic_class_id=class_id, subject_id=_id(f"subject-{code}")
+            )
+
+        slots = (("08:00", "08:40"), ("08:40", "09:20"), ("09:20", "10:00"))
+        days = {"JS-ENG": (1, 2, 3, 4, 5), "JS-MTH": (1, 2, 3, 4, 5), "JS-BST": (1, 3, 5)}
+        scheme = {
+            "JS-ENG": ("Parts of speech", "Comprehension passages", "Letter writing", "Oral English: vowel sounds"),
+            "JS-MTH": ("Whole numbers", "Fractions", "Basic algebra", "Plane shapes"),
+            "JS-BST": ("Living and non-living things", "Matter and its states", "Energy around us"),
+        }
+        for period, (code, _name, _periods) in enumerate(SECONDARY_SUBJECTS, start=1):
+            subject = class_subject(code)
+            starts, ends = slots[period - 1]
+            for day in days[code]:
+                entry_id = _id(f"timetable-{code}-{day}")
+                self._push(admin, admin_membership, "academic_timetable_entry", entry_id, {
+                    "id": entry_id, "termId": term_id, "classSubjectId": str(subject.id),
+                    "dayOfWeek": day, "periodNumber": period, "startTime": starts,
+                    "endTime": ends, "room": "JSS 1 classroom", "isActive": True,
+                })
+            for sequence, title in enumerate(scheme[code], start=1):
+                topic_id = _id(f"topic-{code}-{sequence}")
+                self._push(admin, admin_membership, "academic_curriculum_topic", topic_id, {
+                    "id": topic_id, "classSubjectId": str(subject.id), "termId": term_id,
+                    "sequence": sequence, "title": title, "description": "",
+                })
+
+        # A Mathematics test scored and handed in by the teacher, now waiting for the Principal.
+        test_id = _id("assessment-js-mth-1")
+        base = {
+            "id": test_id, "classSubjectId": str(class_subject("JS-MTH").id), "termId": term_id,
+            "type": "test", "title": "First General Mathematics test", "maximumScore": 20, "weight": 10,
+        }
+        if self._state(school, "academic_assessment", test_id) is None:
+            self._step(teacher, teacher_membership, "academic_assessment", test_id, {**base, "action": "saveDraft"})
+        if self._state(school, "academic_assessment", test_id) == "draft":
+            self._step(teacher, teacher_membership, "academic_assessment", test_id, {**base, "action": "publish"})
+        if self._state(school, "academic_assessment", test_id) == "published":
+            record = SyncRecord.objects.get(school=school, entity_type="academic_assessment", entity_id=test_id)
+            marks = (16, 9, 13)
+            entries = [
+                {"studentId": entry["studentId"], "score": marks[index % len(marks)]}
+                for index, entry in enumerate(record.payload.get("entries") or [])
+            ]
+            self._step(teacher, teacher_membership, "academic_assessment", test_id,
+                       {"id": test_id, "action": "saveScores", "entries": entries})
+            self._step(teacher, teacher_membership, "academic_assessment", test_id,
+                       {"id": test_id, "action": "submit", "entries": []})
+
+        # What Secondary is charged this term, and who leads the section.
+        term = f"{label} \u00b7 Term 1"
+        self._push(owner, owner_membership, "finance_fee_structure", _safe_id(f"{term}|{SECONDARY}"), {
+            "term": term, "section": SECONDARY,
+            "items": [{"name": "Tuition", "amount": 70000}, {"name": "Development levy", "amount": 5000}],
+        })
+        section = SyncRecord.objects.filter(
+            school=school, entity_type="academic_section", entity_id="secondary", deleted=False
+        ).first()
+        if section is not None and (
+            section.payload.get("classes") != 1 or section.payload.get("leaderName") != PRINCIPAL_NAME
+        ):
+            self._step(owner, owner_membership, "academic_section", "secondary",
+                       {**section.payload, "classes": 1, "leaderName": PRINCIPAL_NAME})
+        return principal, principal_created
+
     def _set_password(self, user, created, keep):
         # An account still on its temporary first-login password always gets a real one.
         if keep and not created and user.has_usable_password() and not user.must_change_password:
@@ -642,14 +777,21 @@ class Command(BaseCommand):
                 "levelOrder": order, "stream": "", "nextClassId": "", "isTerminal": False, "isActive": True,
             })
 
-        for number, (first, surname, gender, class_name, born) in enumerate(STUDENTS, start=1):
+        secondary_class_id = _id("class-jss1")
+        self._push(admin, admin_membership, "academic_class", secondary_class_id, {
+            "id": secondary_class_id, "code": "JSS1", "name": SECONDARY_CLASS, "section": SECONDARY,
+            "levelOrder": 7, "stream": "", "nextClassId": "", "isTerminal": False, "isActive": True,
+        })
+
+        for number, (first, surname, gender, class_name, born) in enumerate(STUDENTS + SECONDARY_STUDENTS, start=1):
             own_child = number <= 2
             guardian, phone = (PARENT_NAME, PARENT_PHONE) if own_child else OTHER_GUARDIAN
             self._push(admin, admin_membership, "student_registration", f"PRA-REG-{number:03d}", {
                 "registrationId": f"PRA-REG-{number:03d}",
                 "firstName": first, "surname": surname, "otherName": "",
                 "dateOfBirth": born, "gender": gender,
-                "academicSection": SECTION, "proposedClass": class_name,
+                "academicSection": SECONDARY if class_name == SECONDARY_CLASS else SECTION,
+                "proposedClass": class_name,
                 "previousSchool": "", "address": "1 Review Close, Lagos",
                 "admissionNumber": f"PRA/{start_year}/{number:03d}",
                 "studentId": f"PRA-STU-{number:03d}",
@@ -671,7 +813,13 @@ class Command(BaseCommand):
         self._office(admin, admin_membership, session_id, first_class_id, term_id, label, today)
         self._owner_setup(owner, owner_membership, label, term_end)
         self._teacher_file(owner, owner_membership, teacher, session_start)
+        principal, principal_created = self._secondary(
+            admin, admin_membership, owner, owner_membership, session_id, secondary_class_id,
+            term_id, label, session_start,
+        )
         self._lesson_registers(teacher, school, today)
+        secondary_teacher = User.objects.get(email=SECONDARY_TEACHER[1])
+        self._lesson_registers(secondary_teacher, school, today)
 
         parent_identity = LoginIdentity.objects.select_related("user").filter(
             kind=LoginIdentityKind.PARENT_PHONE, normalized_identifier=normalize_parent_phone(PARENT_PHONE),
@@ -692,6 +840,8 @@ class Command(BaseCommand):
             ("School administrator", ADMIN_EMAIL, self._set_password(admin, admin_created, keep_passwords)),
             ("Teacher (class teacher of Primary 1, teaches its subjects)", TEACHER_EMAIL,
              self._set_password(teacher, teacher_created, keep_passwords)),
+            ("Principal (leads the Secondary section)", PRINCIPAL_EMAIL,
+             self._set_password(principal, principal_created, keep_passwords)),
             ("Parent", PARENT_PHONE, self._set_password(parent_identity.user, False, keep_passwords)),
             ("Student", student_login, self._set_password(student_identity.user, False, keep_passwords)),
         ]

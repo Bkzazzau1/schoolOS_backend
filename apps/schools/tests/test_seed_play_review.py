@@ -35,7 +35,7 @@ class SeedPlayReviewTests(APITestCase):
 
     def test_every_printed_login_signs_in_and_lands_in_the_review_school_without_a_first_login_step(self):
         logins, _ = seed()
-        self.assertEqual(len(logins), 5)
+        self.assertEqual(len(logins), 6)
         for login, password in logins.items():
             response = self.sign_in(login, password)
             self.assertEqual(response.status_code, 200, login)
@@ -50,8 +50,8 @@ class SeedPlayReviewTests(APITestCase):
     def test_the_school_has_classes_and_students_and_the_parent_has_two_children(self):
         seed()
         school = School.objects.get(name="Play Review Academy")
-        self.assertEqual(Student.objects.filter(school=school).count(), 6)
-        self.assertEqual(AcademicClass.objects.filter(school=school, is_active=True).count(), 3)
+        self.assertEqual(Student.objects.filter(school=school).count(), 9)
+        self.assertEqual(AcademicClass.objects.filter(school=school, is_active=True).count(), 4)
         self.assertEqual(
             Student.objects.filter(school=school, guardians__phone="08000000101").distinct().count(), 2
         )
@@ -213,8 +213,8 @@ class SeedPlayReviewTests(APITestCase):
         records = self._pulled(admin, logins[admin])
 
         lessons = records["academic_timetable_entry"]
-        self.assertEqual(len(lessons), 13)  # English 5, Mathematics 5, Basic Science 3
-        self.assertEqual({lesson["className"] for lesson in lessons}, {"Primary 1"})
+        self.assertEqual(len(lessons), 26)  # 5 + 5 + 3 for Primary 1, and the same for JSS 1
+        self.assertEqual({lesson["className"] for lesson in lessons}, {"Primary 1", "JSS 1"})
         self.assertTrue(all(lesson["teacherId"] for lesson in lessons))
 
         self.assertEqual(
@@ -249,8 +249,8 @@ class SeedPlayReviewTests(APITestCase):
         self.assertEqual(sections["Primary"]["classes"], 3)
 
         fees = records["finance_fee_structure"]
-        self.assertEqual([(item["section"], sum(charge["amount"] for charge in item["items"])) for item in fees],
-                         [("Primary", 50000)])
+        self.assertEqual(sorted((item["section"], sum(charge["amount"] for charge in item["items"])) for item in fees),
+                         [("Primary", 50000), ("Secondary", 75000)])
         self.assertEqual(len(records["finance_term_due"]), 1)
         payments = records["finance_payment"]
         self.assertEqual(sorted(item["amount"] for item in payments), [20000, 50000, 50000])
@@ -293,7 +293,11 @@ class SeedPlayReviewTests(APITestCase):
         logins, _ = seed()
         school = School.objects.get(name="Play Review Academy")
         owner = Membership.objects.get(school=school, role="proprietor", user__email="playreview@skulgen.com")
-        staff_id = SyncRecord.objects.get(school=school, entity_type="administrator_staff_directory").entity_id
+        staff_id = next(
+            record.entity_id
+            for record in SyncRecord.objects.filter(school=school, entity_type="administrator_staff_directory")
+            if record.payload["name"] == "Review Teacher"
+        )
         # A colleague on the same staff list, with a salary of their own.
         for entity_type, entity_id, payload in (
             ("administrator_staff_directory", "STAFF-OTHER",
@@ -368,7 +372,7 @@ class SeedPlayReviewTests(APITestCase):
     def test_the_parent_receives_their_own_childrens_fees_and_nobody_elses(self):
         logins, _ = seed()
         pulled = self._pulled("08000000101", logins["08000000101"])
-        self.assertEqual(len(pulled["finance_fee_structure"]), 1)
+        self.assertEqual(len(pulled["finance_fee_structure"]), 2)
         self.assertEqual(len(pulled["finance_term_due"]), 1)
         payments = pulled["finance_payment"]
         self.assertEqual({p["studentId"] for p in payments}, {"PRA-STU-001", "PRA-STU-002"})
@@ -385,3 +389,17 @@ class SeedPlayReviewTests(APITestCase):
         self.assertEqual(family["guardianName"], "Grace Reviewer")
         by_name = {child["name"]: child["classTeacher"] for child in family["children"]}
         self.assertEqual(by_name, {"Ada Reviewer": "Review Teacher", "Tobi Reviewer": ""})
+
+    def test_the_principal_signs_in_to_a_secondary_section_with_work_waiting(self):
+        logins, _ = seed()
+        seed("--keep-passwords")
+        login = "playreview-principal@skulgen.com"
+        self.assertEqual(self.sign_in(login, logins[login]).status_code, 200)
+        records = self._pulled(login, logins[login])
+        self.assertEqual({item["name"] for item in records["academic_class"] if item["section"] == "Secondary"}, {"JSS 1"})
+        waiting = [item for item in records["academic_assessment"] if item["state"] == "submitted"]
+        self.assertEqual([item["title"] for item in waiting], ["First General Mathematics test"])
+        self.assertEqual(len(waiting[0]["entries"]), 3)
+        self.assertEqual(len([item for item in records["academic_timetable_entry"] if item["className"] == "JSS 1"]), 13)
+        # The spare subject teacher exists as staff but nobody is handed their password.
+        self.assertNotIn("playreview-teacher2@skulgen.com", logins)
