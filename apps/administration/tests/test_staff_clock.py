@@ -209,3 +209,86 @@ class WhoReadsTests(StaffClockCase):
             self.assertIn((PLACE, "school"), self.pulled(self.members[role]), role)
         for role in ("parent", "student"):
             self.assertNotIn((PLACE, "school"), self.pulled(self.members[role]), role)
+
+
+SCHOOL_ROUTER = {"bssid": "A4:91:B1:0C:22:FE", "name": "BrightGate Staff"}
+HOME_ROUTER = {"bssid": "10:fe:ed:aa:bb:cc", "level": -48}
+
+
+class SchoolWifiTests(StaffClockCase):
+    def test_the_office_registers_the_schools_router_by_its_address(self):
+        self.ok(self.set_place(wifi=[SCHOOL_ROUTER, {"bssid": "a4:91:b1:0c:22:fe", "name": "same router again"}]))
+        self.assertEqual(self.stored(PLACE, "school").payload["wifi"], [{"bssid": "a4:91:b1:0c:22:fe", "name": "BrightGate Staff"}])
+        self.rejected(self.push(PLACE, "school", {"id": "school", **GATE, "radiusM": 200, "wifi": [{"name": "BrightGate Staff"}]},
+                                who=self.members["administrator"], operation="update", base_version=1), "router address")
+
+    def test_staff_are_told_the_school_checks_wifi_but_not_which_router(self):
+        self.ok(self.set_place(wifi=[SCHOOL_ROUTER]))
+
+        def place_for(role):
+            self.client.force_authenticate(self.members[role].user)
+            found = self.client.get("/api/v1/sync/pull/", {"school": str(self.school.id)}).json()["records"]
+            return next(r["payload"] for r in found if r["entityType"] == PLACE)
+
+        for role in ("teacher", "driver"):
+            self.assertNotIn("wifi", place_for(role))
+            self.assertTrue(place_for(role)["checksWifi"])
+        self.assertEqual(place_for("principal")["wifi"][0]["bssid"], "a4:91:b1:0c:22:fe")
+
+    def test_the_server_says_whether_the_phone_could_hear_the_schools_router(self):
+        self.ok(self.set_place(wifi=[SCHOOL_ROUTER]))
+        self.ok(self.arrive(inWifiHeard=[HOME_ROUTER, {"bssid": "A4:91:B1:0C:22:FE", "level": -61}], inWifi="not_seen"))
+        day = self.day_of()
+        self.assertEqual((day["inWifi"], day["inWifiName"]), ("seen", "BrightGate Staff"))
+        self.assertNotIn("inWifiHeard", day)  # what else was in range is nobody's business
+
+        driver = self.members["driver"]
+        self.ok(self.arrive(driver, inWifiHeard=[HOME_ROUTER], inWifi="seen", inWifiName="BrightGate Staff"))
+        self.assertEqual((self.day_of(driver)["inWifi"], self.day_of(driver)["inWifiName"]), ("not_seen", ""))
+
+    def test_a_phone_that_sends_no_wifi_reading_is_marked_not_checked_not_passed(self):
+        self.ok(self.set_place(wifi=[SCHOOL_ROUTER]))
+        self.ok(self.arrive())
+        self.assertEqual(self.day_of()["inWifi"], "not_checked")
+
+    def test_a_school_with_no_registered_wifi_claims_nothing_about_it(self):
+        self.ok(self.set_place())
+        self.ok(self.arrive(inWifiHeard=[HOME_ROUTER]))
+        self.assertIsNone(self.day_of()["inWifi"])
+
+
+class PhoneTests(StaffClockCase):
+    def yesterday(self, who, device):
+        when = self.now - timedelta(days=1)
+        day = when.date().isoformat()
+        self.ok(self.arrive(who, at=when, day=day, inDevice=device))
+
+    def test_the_first_phone_a_person_uses_is_simply_their_phone(self):
+        self.ok(self.arrive(inDevice="phone-amina"))
+        day = self.day_of()
+        self.assertEqual((day["inDevice"], day["inNewDevice"], day["inSharedWith"]), ("phone-amina", False, ""))
+
+    def test_clocking_from_a_different_phone_than_last_time_is_written_on_the_record(self):
+        self.yesterday(self.teacher, "phone-amina")
+        self.ok(self.arrive(inDevice="phone-borrowed", inNewDevice=False))
+        self.assertTrue(self.day_of()["inNewDevice"])
+
+    def test_one_phone_clocking_for_two_people_names_the_other_person(self):
+        self.ok(self.arrive(self.members["driver"], inDevice="phone-musa"))
+        self.ok(self.arrive(self.teacher, inDevice="phone-musa", inSharedWith=""))
+        self.assertEqual(self.day_of()["inSharedWith"], "driver")
+        # Different phones on the same day are nobody's business.
+        self.ok(self.arrive(self.members["staff"], inDevice="phone-own"))
+        self.assertEqual(self.day_of(self.members["staff"])["inSharedWith"], "")
+
+    def test_leaving_on_a_different_phone_than_arriving_is_flagged(self):
+        self.ok(self.arrive(inDevice="phone-amina"))
+        self.ok(self.leave(outDevice="phone-borrowed"))
+        self.assertTrue(self.day_of()["outNewDevice"])
+
+    def test_a_fake_location_app_is_written_down_whatever_position_it_gave(self):
+        self.ok(self.set_place())
+        self.ok(self.arrive(inPlace={**CAR_PARK, "mocked": True}, inMocked=False))
+        day = self.day_of()
+        self.assertTrue(day["inMocked"])
+        self.assertTrue(day["inAtSchool"])  # the position says school; the flag says do not believe it
