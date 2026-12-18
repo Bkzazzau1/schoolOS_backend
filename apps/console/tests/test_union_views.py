@@ -187,7 +187,7 @@ class UnionAdministratorTests(StaffTestCase):
 
     def test_one_union_goes_straight_to_its_page(self):
         self._settled_in()
-        self.assertRedirects(self.client.get(reverse("console:union_home")), self.detail)
+        self.assertRedirects(self.client.get(reverse("console:union_home")), reverse("console:union_members", args=[self.union.id]))
 
     def test_the_administrator_approves_suspends_and_reinstates_a_school(self):
         self._settled_in()

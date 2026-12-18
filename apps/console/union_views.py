@@ -25,6 +25,7 @@ from django.views.decorators.http import require_POST
 
 from apps.core.errors import Rejected
 from apps.transferverify import associations
+from apps.unions import services as union_services
 from .models import SignInLock
 from apps.transferverify.models import (
     AssociationMembershipStatus,
@@ -47,6 +48,7 @@ def unions(request):
                     name=request.POST.get("name", ""),
                     registration_reference=request.POST.get("registration_reference", ""),
                     geographic_scope=request.POST.get("geographic_scope", ""),
+                    level=request.POST.get("level", ""),
                 )
                 messages.success(request, f"{union.name} created. Name its administrator next.")
             elif action in {"activate", "suspend"}:
@@ -74,6 +76,18 @@ def unions(request):
                         f"{link.user.email} can now administer {link.association.name}, "
                         "signing in with the SkulGen password they already have.",
                     )
+            elif action == "update":
+                union = associations.update_association(
+                    association_id=association_id,
+                    name=request.POST.get("name", ""),
+                    level=request.POST.get("level", ""),
+                    geographic_scope=request.POST.get("geographic_scope", ""),
+                    registration_reference=request.POST.get("registration_reference", ""),
+                )
+                messages.success(request, f"Saved {union.name}.")
+            elif action == "delete":
+                name = associations.delete_association(association_id=association_id)
+                messages.success(request, f"{name} was deleted.")
             elif action == "remove_admin":
                 link = associations.remove_association_administrator(
                     association_id=association_id, administrator_id=request.POST.get("administrator_id")
@@ -86,7 +100,7 @@ def unions(request):
     rows = SchoolProprietorAssociation.objects.annotate(
         active_schools=Count("school_memberships", filter=Q(school_memberships__status=AssociationMembershipStatus.ACTIVE)),
         pending_schools=Count("school_memberships", filter=Q(school_memberships__status=AssociationMembershipStatus.PENDING)),
-    ).prefetch_related("administrators__user")
+    ).select_related("parent").prefetch_related("administrators__user")
     return render(
         request,
         "console/unions.html",
@@ -188,8 +202,186 @@ def union_admin_required(view):
 def union_home(request):
     mine = request.administered_unions
     if len(mine) == 1:
-        return redirect(reverse("console:union_detail", args=[mine[0].id]))
-    return render(request, "console/union_home.html", {"unions": mine})
+        return redirect(reverse("console:union_members", args=[mine[0].id]))
+    return render(request, "console/union_home.html", {"unions": _as_tree(mine)})
+
+
+def _as_tree(chapters) -> list[dict]:
+    """The chapters in reading order - each under the one it belongs to - with
+    how deep it sits, for indenting."""
+    known = {chapter.id for chapter in chapters}
+    children: dict = {}
+    for chapter in chapters:
+        key = chapter.parent_id if chapter.parent_id in known else None
+        children.setdefault(key, []).append(chapter)
+    rows: list[dict] = []
+
+    def walk(parent_id, depth):
+        for chapter in sorted(children.get(parent_id, []), key=lambda c: c.name.lower()):
+            rows.append({"chapter": chapter, "depth": depth, "indent": depth * 1.5})
+            walk(chapter.id, depth + 1)
+
+    walk(None, 0)
+    return rows
+
+
+def _union_page(view):
+    """A page about one chapter the signed-in administrator runs. Hands the
+    view that chapter's id as a string; a POST always comes back to the same
+    page with what happened said plainly."""
+
+    @union_admin_required
+    @wraps(view)
+    def wrapped(request, association_id, *args, **kwargs):
+        if not any(union.id == association_id for union in request.administered_unions):
+            return HttpResponseForbidden(render(request, "console/union_none.html", {}).content)
+        try:
+            response = view(request, str(association_id), *args, **kwargs)
+        except Rejected as problem:
+            messages.error(request, problem.message)
+            response = None
+        if response is None:
+            return redirect(request.path)
+        return response
+
+    return wrapped
+
+
+def _page(request, template, association, tab, **context):
+    return render(request, template, {
+        "union": association, "tab": tab, "several": len(request.administered_unions) > 1,
+        "trail": list(reversed(association.ancestors())), **context,
+    })
+
+
+@_union_page
+def union_members(request, association_id):
+    who = {"user": request.user, "association_id": association_id}
+    if request.method == "POST":
+        action, member_id = request.POST.get("action"), request.POST.get("member_id")
+        if action == "register":
+            member = union_services.register_member(**who, payload=request.POST)
+            messages.success(request, f"{member.full_name} registered as member {member.number}.")
+        elif action == "update":
+            member = union_services.update_member(**who, member_id=member_id, payload=request.POST)
+            messages.success(request, f"Saved {member.full_name}.")
+        elif action in {"active", "suspended", "left"}:
+            member = union_services.set_member_status(**who, member_id=member_id, status=action)
+            messages.success(request, f"{member.full_name} is now marked {member.get_status_display().lower()}.")
+        elif action == "delete":
+            name = union_services.delete_member(**who, member_id=member_id)
+            messages.success(request, f"{name} was removed from the register.")
+        return None
+    data = union_services.register(**who, query=request.GET.get("q", ""), status=request.GET.get("status", ""))
+    editing = next((m for m in data["members"] if str(m.id) == request.GET.get("edit")), None)
+    return _page(request, "console/union_members.html", data["association"], "members",
+                 members=data["members"], counts=data["counts"], editing=editing,
+                 q=request.GET.get("q", ""), status=request.GET.get("status", ""))
+
+
+@_union_page
+def union_meetings(request, association_id):
+    who = {"user": request.user, "association_id": association_id}
+    if request.method == "POST":
+        action, meeting_id = request.POST.get("action"), request.POST.get("meeting_id")
+        if action == "schedule":
+            meeting = union_services.schedule_meeting(**who, payload=request.POST)
+            messages.success(request, f"{meeting.title} is scheduled.")
+        elif action in {"held", "cancelled"}:
+            meeting = union_services.close_meeting(**who, meeting_id=meeting_id, outcome=action,
+                                                   minutes=request.POST.get("minutes", ""))
+            messages.success(request, f"{meeting.title} is marked {meeting.get_status_display().lower()}.")
+        elif action == "announce":
+            _say_how_the_notice_went(request, union_services.announce_meeting(**who, meeting_id=meeting_id))
+        elif action == "delete":
+            messages.success(request, f"{union_services.delete_meeting(**who, meeting_id=meeting_id)} was deleted.")
+        return None
+    data = union_services.meetings(**who)
+    return _page(request, "console/union_meetings.html", data["association"], "meetings",
+                 coming=data["coming"], past=data["past"])
+
+
+def _say_how_the_notice_went(request, notice):
+    if notice.email_problem:
+        messages.warning(request, f"Posted on the notice board. Not emailed: {notice.email_problem}")
+    else:
+        messages.success(request, f"Posted on the notice board and emailed to {notice.emailed_to} member(s).")
+
+
+@_union_page
+def union_notices(request, association_id):
+    who = {"user": request.user, "association_id": association_id}
+    if request.method == "POST":
+        if request.POST.get("action") == "post":
+            notice = union_services.post_notice(
+                **who, title=request.POST.get("title", ""), body=request.POST.get("body", ""),
+                include_sub_chapters=request.POST.get("include_sub_chapters") == "on",
+            )
+            _say_how_the_notice_went(request, notice)
+        elif request.POST.get("action") == "delete":
+            title = union_services.delete_notice(**who, notice_id=request.POST.get("notice_id"))
+            messages.success(request, f"{title} was taken off the board.")
+        return None
+    data = union_services.notice_board(**who)
+    association = data.pop("association")
+    return _page(request, "console/union_notices.html", association, "notices",
+                 has_chapters=association.chapters.exists(), **data)
+
+
+@_union_page
+def union_chapters(request, association_id):
+    here = associations._association(association_id)
+    if request.method == "POST":
+        action = request.POST.get("action")
+        target = str(request.POST.get("chapter_id") or association_id)
+        # Everything here is about this chapter or one under it - never one beside or above it.
+        if target not in {association_id, *[str(c.id) for c in here.descendants()]}:
+            raise Rejected("That chapter is not under this one.")
+        chapter = associations._association(target)
+        if action == "create":
+            made = associations.create_chapter(
+                user=request.user, parent_id=target, name=request.POST.get("name", ""),
+                level=request.POST.get("level", ""), geographic_scope=request.POST.get("geographic_scope", ""),
+            )
+            messages.success(request, f"{made.name} created under {made.parent.name}.")
+        elif action == "update":
+            saved = associations.update_association(
+                association_id=target, name=request.POST.get("name", ""), level=request.POST.get("level", ""),
+                geographic_scope=request.POST.get("geographic_scope", ""),
+                registration_reference=chapter.registration_reference,
+            )
+            messages.success(request, f"Saved {saved.name}.")
+        elif action == "delete":
+            if target == association_id:
+                raise Rejected("Open the chapter above this one to delete it.")
+            messages.success(request, f"{associations.delete_association(association_id=target)} was deleted.")
+        elif action == "add_admin":
+            link, temporary_password = associations.add_chapter_administrator(
+                user=request.user, association_id=target,
+                email=request.POST.get("email", ""), full_name=request.POST.get("full_name", ""),
+            )
+            if temporary_password:
+                messages.warning(request, f"{link.user.email} can now run {link.association.name}. "
+                                          f"Temporary password (shown only once): {temporary_password}")
+            else:
+                messages.success(request, f"{link.user.email} can now run {link.association.name}, "
+                                          "signing in with the SkulGen password they already have.")
+        elif action == "remove_admin":
+            link = associations.remove_chapter_administrator(
+                user=request.user, association_id=target, administrator_id=request.POST.get("administrator_id"),
+            )
+            messages.success(request, f"{link.user.email} no longer runs {link.association.name}.")
+        return None
+
+    return _page(
+        request, "console/union_chapters.html", here, "chapters",
+        rows=[
+            {**row,
+             "administrators": [a for a in row["chapter"].administrators.select_related("user") if a.is_active],
+             "member_count": row["chapter"].members.filter(status="active").count()}
+            for row in _as_tree([here, *here.descendants()])
+        ],
+    )
 
 
 _MEMBER_ACTIONS = {
@@ -226,5 +418,6 @@ def union_detail(request, association_id):
     return render(
         request,
         "console/union_detail.html",
-        {**overview, "union": overview["association"], "several": len(request.administered_unions) > 1},
+        {**overview, "union": overview["association"], "several": len(request.administered_unions) > 1,
+         "tab": "schools", "trail": list(reversed(overview["association"].ancestors()))},
     )

@@ -14,6 +14,7 @@
     <input type="hidden" name="action" value="create">
     <label>Name <input type="text" name="name" size="32" required placeholder="e.g. Kaduna Private Schools Association"></label>
     <label>Registration no. <input type="text" name="registration_reference" size="16" placeholder="optional"></label>
+    <label>Kind <input type="text" name="level" size="14" placeholder="e.g. State chapter"></label>
     <label>Area covered <input type="text" name="geographic_scope" size="18" placeholder="e.g. Kaduna State"></label>
     <button type="submit">Create union</button>
   </form>
@@ -28,6 +29,19 @@
     {% if row.union.geographic_scope %}· {{ row.union.geographic_scope }}{% endif %}
     {% if row.union.registration_reference %}· Reg. {{ row.union.registration_reference }}{% endif %}
   </p>
+
+  {% if row.union.parent %}<p class="muted">Under {{ row.union.parent.name }}</p>{% endif %}
+  <form method="post" class="action-row">
+    {% csrf_token %}
+    <input type="hidden" name="association_id" value="{{ row.union.id }}">
+    <label>Name <input type="text" name="name" size="30" required value="{{ row.union.name }}"></label>
+    <label>Kind <input type="text" name="level" size="16" value="{{ row.union.level }}"></label>
+    <label>Area <input type="text" name="geographic_scope" size="16" value="{{ row.union.geographic_scope }}"></label>
+    <label>Reg. no. <input type="text" name="registration_reference" size="12" value="{{ row.union.registration_reference }}"></label>
+    <button type="submit" name="action" value="update" class="button secondary">Save</button>
+    <button type="submit" name="action" value="delete" class="button danger" formnovalidate
+            onclick="return confirm('Delete this union? Only an empty one can be deleted.');">Delete</button>
+  </form>
 
   <table>
     <thead><tr><th>Administrator</th><th>Email</th><th>Since</th><th></th></tr></thead>

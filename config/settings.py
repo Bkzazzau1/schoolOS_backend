@@ -81,6 +81,7 @@ INSTALLED_APPS = [
     "apps.invitations",
     "apps.alumni",
     "apps.transferverify",
+    "apps.unions",
 ]
 
 MIDDLEWARE = [

@@ -177,11 +177,36 @@ class SchoolProprietorAssociation(models.Model):
     geographic_scope = models.CharField(max_length=200, blank=True)
     description = models.TextField(blank=True)
     status = models.CharField(max_length=24, choices=AssociationStatus.choices, default=AssociationStatus.PENDING_VERIFICATION)
+    #: The chapter this one sits under - a local government chapter under its
+    #: state chapter, a zone under that, to any depth. Null for a union's top.
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="chapters")
+    #: What the union itself calls this kind of chapter: "State chapter",
+    #: "Local government chapter", "Zone"... Free text; unions differ.
+    level = models.CharField(max_length=80, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["name"]
+
+    def ancestors(self) -> list["SchoolProprietorAssociation"]:
+        """Nearest first. Stops at a loop rather than spin on bad data."""
+        found, seen, node = [], {self.id}, self.parent
+        while node is not None and node.id not in seen:
+            found.append(node)
+            seen.add(node.id)
+            node = node.parent
+        return found
+
+    def descendants(self) -> list["SchoolProprietorAssociation"]:
+        """Every chapter under this one, at any depth."""
+        found, frontier, seen = [], [self.id], {self.id}
+        while frontier:
+            children = [c for c in SchoolProprietorAssociation.objects.filter(parent_id__in=frontier) if c.id not in seen]
+            found.extend(children)
+            seen.update(c.id for c in children)
+            frontier = [c.id for c in children]
+        return found
 
     @property
     def is_open_for_membership(self) -> bool:

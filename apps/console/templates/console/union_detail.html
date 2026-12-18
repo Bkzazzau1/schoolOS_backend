@@ -1,11 +1,10 @@
 {% extends "console/union_base.html" %}
 {% load console_extras %}
 {% block content %}
-{% if several %}<p><a href="{% url 'console:union_home' %}">&larr; All your unions</a></p>{% endif %}
-<h1>{{ union.name }}</h1>
-<p class="muted">You decide which schools are members. Member schools can see each other's published
-  TransferVerify cases when admitting a student. You do not see any student, family or debt - only the
-  member list and how much the network is used.</p>
+{% include "console/_union_tabs.html" %}
+<p class="muted">Schools that use SkulGen ask to join from the app. Member schools can see each other's
+  published TransferVerify cases when admitting a student. You do not see any student, family or debt -
+  only the member list and how much the network is used.</p>
 {% if union.status != "active" %}
   <ul class="messages"><li class="warning">SkulGen has suspended this union, so schools cannot ask to join for now.</li></ul>
 {% endif %}

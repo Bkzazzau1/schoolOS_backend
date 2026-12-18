@@ -22,4 +22,8 @@ urlpatterns = [
     path("union/password/", union_views.UnionPasswordChangeView.as_view(), name="union_password"),
     path("union/", union_views.union_home, name="union_home"),
     path("union/<uuid:association_id>/", union_views.union_detail, name="union_detail"),
+    path("union/<uuid:association_id>/members/", union_views.union_members, name="union_members"),
+    path("union/<uuid:association_id>/meetings/", union_views.union_meetings, name="union_meetings"),
+    path("union/<uuid:association_id>/notices/", union_views.union_notices, name="union_notices"),
+    path("union/<uuid:association_id>/chapters/", union_views.union_chapters, name="union_chapters"),
 ]

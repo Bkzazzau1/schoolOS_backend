@@ -26,10 +26,17 @@ def _assert_proprietor(membership: Membership) -> None:
 
 
 def _assert_association_admin(user, association: SchoolProprietorAssociation) -> AssociationAdministrator:
-    admin = AssociationAdministrator.objects.filter(association=association, user=user, is_active=True).first()
-    if admin is None:
-        raise Rejected("You are not an administrator of this association.")
-    return admin
+    """An administrator of this chapter, or of any chapter above it: a state
+    chapter's administrator runs its local government chapters too."""
+    line = [association.id, *[a.id for a in association.ancestors()]]
+    links = {
+        link.association_id: link
+        for link in AssociationAdministrator.objects.filter(association_id__in=line, user=user, is_active=True)
+    }
+    for association_id in line:  # nearest first
+        if association_id in links:
+            return links[association_id]
+    raise Rejected("You are not an administrator of this association.")
 
 
 def _association(association_id) -> SchoolProprietorAssociation:
@@ -95,12 +102,19 @@ def school_memberships(school) -> list[SchoolAssociationMembership]:
 def active_association_ids(school) -> set[str]:
     """Every association id this school currently has an ACTIVE membership
     in - the only ids a publish action may put in association_scope."""
-    return {
-        str(association_id)
-        for association_id in _school_memberships_qs(school)
-        .filter(status=AssociationMembershipStatus.ACTIVE)
-        .values_list("association_id", flat=True)
-    }
+    joined = [
+        item.association
+        for item in _school_memberships_qs(school).filter(status=AssociationMembershipStatus.ACTIVE)
+    ]
+    # A member of a local chapter is a member of the chapters above it too, so
+    # a case published to the state chapter reaches every school in the state.
+    # A suspended chapter in that line carries nobody.
+    ids = set()
+    for association in joined:
+        for chapter in [association, *association.ancestors()]:
+            if chapter.status == AssociationStatus.ACTIVE:
+                ids.add(str(chapter.id))
+    return ids
 
 
 @transaction.atomic
@@ -219,7 +233,8 @@ def suspend_membership(*, user, association_id: str, membership_id: str, note: s
 
 @transaction.atomic
 def create_association(
-    *, name: str, registration_reference: str = "", geographic_scope: str = "", description: str = ""
+    *, name: str, registration_reference: str = "", geographic_scope: str = "", description: str = "",
+    parent: SchoolProprietorAssociation | None = None, level: str = "",
 ) -> SchoolProprietorAssociation:
     name = " ".join((name or "").split())
     if not name:
@@ -231,6 +246,8 @@ def create_association(
         registration_reference=(registration_reference or "").strip(),
         geographic_scope=(geographic_scope or "").strip(),
         description=(description or "").strip(),
+        parent=parent,
+        level=" ".join((level or "").split())[:80],
         # Open to schools straight away: an operator creating it here is the verification.
         status=AssociationStatus.ACTIVE,
     )
@@ -297,12 +314,87 @@ def remove_association_administrator(*, association_id, administrator_id) -> Ass
     return link
 
 
-def administered_associations(user) -> list[SchoolProprietorAssociation]:
+def directly_administered(user) -> list[SchoolProprietorAssociation]:
     return list(
         SchoolProprietorAssociation.objects.filter(
             administrators__user=user, administrators__is_active=True
         ).order_by("name")
     )
+
+
+def administered_associations(user) -> list[SchoolProprietorAssociation]:
+    """Every chapter this person runs: the ones they are named on, and every
+    chapter under those."""
+    found: dict = {}
+    for association in directly_administered(user):
+        found[association.id] = association
+        for chapter in association.descendants():
+            found[chapter.id] = chapter
+    return sorted(found.values(), key=lambda a: a.name.lower())
+
+
+@transaction.atomic
+def update_association(
+    *, association_id, name: str, level: str = "", geographic_scope: str = "", registration_reference: str = ""
+) -> SchoolProprietorAssociation:
+    association = _association(association_id)
+    name = " ".join((name or "").split())
+    if not name:
+        raise Rejected("Give the union a name.")
+    if SchoolProprietorAssociation.objects.filter(name__iexact=name).exclude(id=association.id).exists():
+        raise Rejected("A union with this name already exists.")
+    association.name = name
+    association.level = " ".join((level or "").split())[:80]
+    association.geographic_scope = (geographic_scope or "").strip()
+    association.registration_reference = (registration_reference or "").strip()
+    association.save(update_fields=["name", "level", "geographic_scope", "registration_reference", "updated_at"])
+    return association
+
+
+@transaction.atomic
+def delete_association(*, association_id) -> str:
+    """Removes a chapter that was set up by mistake. Only an empty one: a
+    chapter that schools have joined, that has chapters under it, or that has
+    a register, meetings or notices is history, and is suspended instead."""
+    association = _association(association_id)
+    if association.chapters.exists():
+        raise Rejected("This has chapters under it. Remove or move those first.")
+    if association.school_memberships.exists():
+        raise Rejected("Schools have joined or asked to join this one. Suspend it instead of deleting it.")
+    if association.members.exists() or association.meetings.exists() or association.notices.exists():
+        raise Rejected("This one has members, meetings or notices on record. Suspend it instead of deleting it.")
+    name = association.name
+    association.administrators.all().delete()
+    association.delete()
+    return name
+
+
+@transaction.atomic
+def create_chapter(*, user, parent_id, name: str, level: str = "", geographic_scope: str = "") -> SchoolProprietorAssociation:
+    """A chapter under one the signed-in administrator already runs - the
+    state chapter vouching for its own local government chapters."""
+    parent = _association(parent_id)
+    _assert_association_admin(user, parent)
+    return create_association(name=name, level=level, geographic_scope=geographic_scope, parent=parent)
+
+
+@transaction.atomic
+def add_chapter_administrator(*, user, association_id, email: str, full_name: str = ""):
+    association = _association(association_id)
+    _assert_association_admin(user, association)
+    return add_association_administrator(association_id=association.id, email=email, full_name=full_name)
+
+
+@transaction.atomic
+def remove_chapter_administrator(*, user, association_id, administrator_id) -> AssociationAdministrator:
+    association = _association(association_id)
+    _assert_association_admin(user, association)
+    link = AssociationAdministrator.objects.filter(id=administrator_id, association=association).first()
+    if link is None:
+        raise Rejected("That administrator does not belong to this chapter.")
+    if link.user_id == user.id:
+        raise Rejected("You cannot remove yourself. Ask another administrator, or SkulGen, to do it.")
+    return remove_association_administrator(association_id=association.id, administrator_id=link.id)
 
 
 @transaction.atomic

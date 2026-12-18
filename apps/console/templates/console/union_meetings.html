@@ -1,0 +1,64 @@
+{% extends "console/union_base.html" %}
+{% load console_extras %}
+{% block content %}
+{% include "console/_union_tabs.html" %}
+
+<div class="card">
+  <h2>Schedule a meeting</h2>
+  <form method="post" class="action-row">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="schedule">
+    <label>Title <input type="text" name="title" size="28" required placeholder="e.g. Monthly general meeting"></label>
+    <label>Date <input type="date" name="date" required></label>
+    <label>Time <input type="time" name="time" value="10:00"></label>
+    <label>Venue <input type="text" name="venue" size="26"></label>
+    <label style="flex-basis:100%">Agenda<br><textarea name="agenda" rows="3" style="width:100%" placeholder="One item per line"></textarea></label>
+    <button type="submit">Schedule</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Coming up</h2>
+  {% for meeting in coming %}
+    <div style="border-top:1px solid var(--line); padding:1rem 0;">
+      <strong>{{ meeting.title }}</strong>
+      <div class="muted">{{ meeting.starts_at|date:"l j F Y, g:i A" }}{% if meeting.venue %} · {{ meeting.venue }}{% endif %}</div>
+      {% if meeting.agenda %}<p style="white-space:pre-line">{{ meeting.agenda }}</p>{% endif %}
+      <form method="post" class="action-row">
+        {% csrf_token %}
+        <input type="hidden" name="meeting_id" value="{{ meeting.id }}">
+        <button type="submit" name="action" value="announce">Put on the notice board</button>
+        <button type="submit" name="action" value="cancelled" class="button secondary">Cancel meeting</button>
+      </form>
+      <form method="post" class="action-row">
+        {% csrf_token %}
+        <input type="hidden" name="meeting_id" value="{{ meeting.id }}">
+        <label style="flex-basis:100%">After the meeting: what was decided<br><textarea name="minutes" rows="2" style="width:100%"></textarea></label>
+        <button type="submit" name="action" value="held" class="button secondary">Mark as held</button>
+      </form>
+    </div>
+  {% empty %}
+    <p class="muted">No meeting is scheduled.</p>
+  {% endfor %}
+</div>
+
+{% if past %}
+<div class="card">
+  <h2>Past meetings</h2>
+  {% for meeting in past %}
+    <div style="border-top:1px solid var(--line); padding:1rem 0;">
+      <strong>{{ meeting.title }}</strong>
+      <span class="pill {% if meeting.status == 'held' %}tone-good{% else %}tone-muted{% endif %}">{{ meeting.get_status_display }}</span>
+      <div class="muted">{{ meeting.starts_at|date:"j F Y, g:i A" }}{% if meeting.venue %} · {{ meeting.venue }}{% endif %}</div>
+      {% if meeting.minutes %}<p style="white-space:pre-line">{{ meeting.minutes }}</p>{% endif %}
+      <form method="post" class="inline">
+        {% csrf_token %}
+        <input type="hidden" name="meeting_id" value="{{ meeting.id }}">
+        <button type="submit" name="action" value="delete" class="button danger"
+                onclick="return confirm('Delete this meeting and its record for good?');">Delete</button>
+      </form>
+    </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

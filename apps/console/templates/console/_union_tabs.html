@@ -1,0 +1,10 @@
+{% if several %}<p class="muted"><a href="{% url 'console:union_home' %}">All your chapters</a>{% for above in trail %} &rsaquo; {{ above.name }}{% endfor %}</p>{% endif %}
+<h1>{{ union.name }}</h1>
+<p class="muted">{% if union.level %}{{ union.level }}{% endif %}{% if union.level and union.geographic_scope %} · {% endif %}{{ union.geographic_scope }}</p>
+<p class="union-tabs">
+  <a class="button {% if tab != 'members' %}secondary{% endif %}" href="{% url 'console:union_members' union.id %}">Members</a>
+  <a class="button {% if tab != 'meetings' %}secondary{% endif %}" href="{% url 'console:union_meetings' union.id %}">Meetings</a>
+  <a class="button {% if tab != 'notices' %}secondary{% endif %}" href="{% url 'console:union_notices' union.id %}">Notice board</a>
+  <a class="button {% if tab != 'chapters' %}secondary{% endif %}" href="{% url 'console:union_chapters' union.id %}">Chapters</a>
+  <a class="button {% if tab != 'schools' %}secondary{% endif %}" href="{% url 'console:union_detail' union.id %}">Schools on SkulGen</a>
+</p>

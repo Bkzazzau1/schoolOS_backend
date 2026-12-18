@@ -1,0 +1,77 @@
+{% extends "console/union_base.html" %}
+{% load console_extras %}
+{% block content %}
+{% include "console/_union_tabs.html" %}
+<p class="muted">A chapter can have chapters under it, to any depth: a state chapter, its local government
+  chapters, zones under those. Whoever runs a chapter runs everything under it. A school that joins a chapter
+  on SkulGen counts as a member of the chapters above it too.</p>
+
+<div class="card">
+  <h2>Add a chapter</h2>
+  <form method="post" class="action-row">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create">
+    <label>Under
+      <select name="chapter_id">
+        {% for row in rows %}<option value="{{ row.chapter.id }}">{{ row.chapter.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Name <input type="text" name="name" size="30" required placeholder="e.g. NAPPS Zaria Local Government Chapter"></label>
+    <label>Kind <input type="text" name="level" size="22" placeholder="e.g. Local government chapter"></label>
+    <label>Area <input type="text" name="geographic_scope" size="16" placeholder="e.g. Zaria"></label>
+    <button type="submit">Add chapter</button>
+  </form>
+</div>
+
+{% for row in rows %}
+<div class="card" style="margin-left: {{ row.indent }}rem">
+  <h2><a href="{% url 'console:union_members' row.chapter.id %}">{{ row.chapter.name }}</a>
+    <span class="pill {{ row.chapter.status|status_tone }}">{{ row.chapter.get_status_display }}</span></h2>
+  <p class="muted">{{ row.member_count }} active member{{ row.member_count|pluralize }}</p>
+
+  <form method="post" class="action-row">
+    {% csrf_token %}
+    <input type="hidden" name="chapter_id" value="{{ row.chapter.id }}">
+    <label>Name <input type="text" name="name" size="30" required value="{{ row.chapter.name }}"></label>
+    <label>Kind <input type="text" name="level" size="22" value="{{ row.chapter.level }}"></label>
+    <label>Area <input type="text" name="geographic_scope" size="16" value="{{ row.chapter.geographic_scope }}"></label>
+    <button type="submit" name="action" value="update" class="button secondary">Save</button>
+    {% if row.depth > 0 %}
+      <button type="submit" name="action" value="delete" class="button danger" formnovalidate
+              onclick="return confirm('Delete this chapter? Only an empty chapter can be deleted.');">Delete</button>
+    {% endif %}
+  </form>
+
+  <table>
+    <thead><tr><th>Who runs it</th><th>Sign-in email</th><th></th></tr></thead>
+    <tbody>
+    {% for administrator in row.administrators %}
+      <tr>
+        <td>{{ administrator.user.get_full_name|default:"-" }}</td>
+        <td>{{ administrator.user.email }}</td>
+        <td>
+          {% if administrator.user_id != request.user.id %}
+          <form method="post" class="inline">
+            {% csrf_token %}
+            <input type="hidden" name="chapter_id" value="{{ row.chapter.id }}">
+            <input type="hidden" name="administrator_id" value="{{ administrator.id }}">
+            <button type="submit" name="action" value="remove_admin" class="button secondary">Remove</button>
+          </form>
+          {% else %}<span class="muted">you</span>{% endif %}
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="3" class="muted">Nobody of its own yet - it is run from the chapter above.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" class="action-row">
+    {% csrf_token %}
+    <input type="hidden" name="chapter_id" value="{{ row.chapter.id }}">
+    <label>Name <input type="text" name="full_name" size="20"></label>
+    <label>Email <input type="email" name="email" size="26" required></label>
+    <button type="submit" name="action" value="add_admin" class="button secondary">Give sign-in</button>
+  </form>
+</div>
+{% endfor %}
+{% endblock %}

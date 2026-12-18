@@ -1,0 +1,86 @@
+{% extends "console/union_base.html" %}
+{% load console_extras %}
+{% block content %}
+{% include "console/_union_tabs.html" %}
+
+<div class="card">
+  <div style="display:flex; gap:2.5rem; flex-wrap:wrap;">
+    <div class="stat"><div style="font-size:1.6rem; font-weight:800;">{{ counts.active }}</div><div class="label">Active members</div></div>
+    <div class="stat"><div style="font-size:1.6rem; font-weight:800;">{{ counts.suspended }}</div><div class="label">Suspended</div></div>
+    <div class="stat"><div style="font-size:1.6rem; font-weight:800;">{{ counts.left }}</div><div class="label">Left</div></div>
+  </div>
+</div>
+
+<div class="card">
+  {% if editing %}
+    <h2>Change member {{ editing.number }}</h2>
+  {% else %}
+    <h2>Register a member</h2>
+  {% endif %}
+  <form method="post" action="{% url 'console:union_members' union.id %}" class="action-row">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="{% if editing %}update{% else %}register{% endif %}">
+    {% if editing %}<input type="hidden" name="member_id" value="{{ editing.id }}">{% endif %}
+    <label>Full name <input type="text" name="full_name" size="24" required value="{{ editing.full_name }}"></label>
+    <label>Phone <input type="text" name="phone" size="14" value="{{ editing.phone }}"></label>
+    <label>Email <input type="email" name="email" size="22" value="{{ editing.email }}"></label>
+    <label>School <input type="text" name="school_name" size="24" value="{{ editing.school_name }}"></label>
+    <label>Position <input type="text" name="position" size="14" placeholder="e.g. Chairman" value="{{ editing.position }}"></label>
+    {% if not editing %}<label>Joined <input type="date" name="joined_on"></label>{% endif %}
+    <button type="submit">{% if editing %}Save changes{% else %}Register{% endif %}</button>
+    {% if editing %}<a class="button secondary" href="{% url 'console:union_members' union.id %}">Cancel</a>{% endif %}
+  </form>
+  {% if not editing %}<p class="muted">The member number is given automatically. Leave "Joined" empty for today.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Register of members</h2>
+  <form method="get" class="action-row">
+    <label>Find <input type="text" name="q" size="24" value="{{ q }}" placeholder="name, phone, school..."></label>
+    <label>Status
+      <select name="status">
+        <option value="">Everyone</option>
+        <option value="active" {% if status == "active" %}selected{% endif %}>Active</option>
+        <option value="suspended" {% if status == "suspended" %}selected{% endif %}>Suspended</option>
+        <option value="left" {% if status == "left" %}selected{% endif %}>Left</option>
+      </select>
+    </label>
+    <button type="submit" class="button secondary">Show</button>
+  </form>
+  {% if members %}
+  <table>
+    <thead><tr><th>No.</th><th>Name</th><th>School</th><th>Phone</th><th>Email</th><th>Joined</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for member in members %}
+      <tr>
+        <td>{{ member.number }}</td>
+        <td>{{ member.full_name }}{% if member.position %}<br><span class="muted">{{ member.position }}</span>{% endif %}</td>
+        <td>{{ member.school_name|default:"-" }}</td>
+        <td>{{ member.phone|default:"-" }}</td>
+        <td>{{ member.email|default:"-" }}</td>
+        <td class="muted">{{ member.joined_on|date:"Y-m-d" }}</td>
+        <td><span class="pill {{ member.status|status_tone }}">{{ member.get_status_display }}</span></td>
+        <td>
+          <form method="post" class="action-row" style="margin:0">
+            {% csrf_token %}
+            <input type="hidden" name="member_id" value="{{ member.id }}">
+            <a class="button secondary" href="?edit={{ member.id }}">Change</a>
+            {% if member.status == "active" %}
+              <button type="submit" name="action" value="suspended" class="button secondary">Suspend</button>
+              <button type="submit" name="action" value="left" class="button secondary">Mark left</button>
+            {% else %}
+              <button type="submit" name="action" value="active" class="button secondary">Make active</button>
+            {% endif %}
+            <button type="submit" name="action" value="delete" class="button danger"
+                    onclick="return confirm('Remove this person from the register for good? Use Mark left for someone who really was a member.');">Delete</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted">{% if q or status %}Nobody matches.{% else %}No members registered yet.{% endif %}</p>
+  {% endif %}
+</div>
+{% endblock %}

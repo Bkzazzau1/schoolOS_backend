@@ -1,12 +1,14 @@
 {% extends "console/union_base.html" %}
 {% block content %}
-<h1>Your unions</h1>
+<h1>Your chapters</h1>
 <div class="card">
   <table>
+    <thead><tr><th>Chapter</th><th>Kind</th><th>Area</th></tr></thead>
     <tbody>
-    {% for union in unions %}
-      <tr><td><a href="{% url 'console:union_detail' union.id %}">{{ union.name }}</a></td>
-          <td class="muted">{{ union.geographic_scope }}</td></tr>
+    {% for row in unions %}
+      <tr><td style="padding-left: calc(.75rem + {{ row.indent }}rem)"><a href="{% url 'console:union_members' row.chapter.id %}">{{ row.chapter.name }}</a></td>
+          <td class="muted">{{ row.chapter.level|default:"-" }}</td>
+          <td class="muted">{{ row.chapter.geographic_scope|default:"-" }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

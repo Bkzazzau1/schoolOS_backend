@@ -1,0 +1,51 @@
+{% extends "console/union_base.html" %}
+{% load console_extras %}
+{% block content %}
+{% include "console/_union_tabs.html" %}
+
+{% if not email_connected %}
+  <ul class="messages"><li class="warning">Email sending is not connected on this server yet, so a notice is
+    recorded on the board but not emailed. Bulk SMS is not connected either - it needs an SMS provider account.</li></ul>
+{% endif %}
+
+<div class="card">
+  <h2>Post a notice</h2>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="post">
+    <p><label>Title<br><input type="text" name="title" required style="width:100%"></label></p>
+    <p><label>Message<br><textarea name="body" rows="5" required style="width:100%"></textarea></label></p>
+    {% if has_chapters %}
+      <p><label><input type="checkbox" name="include_sub_chapters" checked> Also for members of every chapter under this one</label></p>
+    {% endif %}
+    <button type="submit">Post notice</button>
+    <span class="muted">
+      Active members with an email address: {{ reach_here }} in this chapter{% if has_chapters %}, {{ reach_all }} including the chapters under it{% endif %}.
+    </span>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Notice board</h2>
+  {% for notice in notices %}
+    <div style="border-top:1px solid var(--line); padding:1rem 0;">
+      <strong>{{ notice.title }}</strong>
+      <div class="muted">{{ notice.posted_at|date:"j F Y, g:i A" }}
+        {% if notice.association_id != union.id %} · from {{ notice.association.name }}{% endif %}
+        · {% if notice.email_problem %}not emailed: {{ notice.email_problem }}{% else %}emailed to {{ notice.emailed_to }} member{{ notice.emailed_to|pluralize }}{% endif %}
+      </div>
+      <p style="white-space:pre-line">{{ notice.body }}</p>
+      {% if notice.association_id == union.id %}
+      <form method="post" class="inline">
+        {% csrf_token %}
+        <input type="hidden" name="notice_id" value="{{ notice.id }}">
+        <button type="submit" name="action" value="delete" class="button danger"
+                onclick="return confirm('Take this notice off the board? An email already sent cannot be recalled.');">Delete</button>
+      </form>
+      {% endif %}
+    </div>
+  {% empty %}
+    <p class="muted">Nothing on the board yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}
