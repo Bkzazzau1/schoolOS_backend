@@ -82,6 +82,7 @@ INSTALLED_APPS = [
     "apps.alumni",
     "apps.transferverify",
     "apps.unions",
+    "apps.terminals",
 ]
 
 MIDDLEWARE = [
@@ -296,6 +297,8 @@ ANDROID_CERT_SHA256 = env.list("ANDROID_CERT_SHA256", default=[])
 
 if not DEBUG:
     SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=True)
+    # Attendance terminals call /iclock/ themselves, and most of them can only speak plain HTTP.
+    SECURE_REDIRECT_EXEMPT = [r"^iclock/"]
     # A real deployment terminates TLS at a reverse proxy or load balancer in front of this
     # process, so Django itself only ever sees plain HTTP; without this, SECURE_SSL_REDIRECT
     # treats every request as insecure and redirects it right back to itself. Only safe when
