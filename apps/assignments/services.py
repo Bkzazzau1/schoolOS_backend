@@ -285,7 +285,9 @@ def _loaded_assignment(school, external_id, *, lock=False):
         "published_by__user",
     )
     if lock:
-        query = query.select_for_update()
+        # Lock only this row: the joins above include optional relations, and PostgreSQL
+        # refuses FOR UPDATE on the nullable side of an outer join.
+        query = query.select_for_update(of=("self",))
     item = query.filter(school=school, external_id=external_id).first()
     if item is None:
         raise Rejected("Assignment does not exist in this school.")
@@ -305,7 +307,9 @@ def _loaded_submission(school, external_id, *, lock=False):
         "graded_by__user",
     )
     if lock:
-        query = query.select_for_update()
+        # Lock only this row: the joins above include optional relations, and PostgreSQL
+        # refuses FOR UPDATE on the nullable side of an outer join.
+        query = query.select_for_update(of=("self",))
     item = query.filter(school=school, external_id=external_id).first()
     if item is None:
         raise Rejected("Assignment submission does not exist in this school.")

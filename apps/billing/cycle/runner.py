@@ -19,7 +19,9 @@ from .term_billing import _run_term_billing_cycle
 def run_subscription_cycle(subscription_id, *, now=None) -> dict:
     now = now or timezone.now()
     subscription = (
-        OrganizationSubscription.objects.select_for_update()
+        # Lock only the subscription: plan is optional, and PostgreSQL refuses FOR UPDATE on
+        # the nullable side of an outer join.
+        OrganizationSubscription.objects.select_for_update(of=("self",))
         .select_related("organization", "plan")
         .get(pk=subscription_id)
     )
