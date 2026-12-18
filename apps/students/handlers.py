@@ -50,6 +50,55 @@ def _optional_text(payload: dict, key: str, *, max_len: int = 250) -> str:
     return text(payload, key, max_len=max_len, required=False)
 
 
+TRANSFER_VERIFY_NOTE = "transferVerifyOverride"
+_TRANSFER_VERIFY_KINDS = {"match_overridden", "check_unavailable"}
+
+
+def _membership_name(membership) -> str:
+    user = membership.user
+    getter = getattr(user, "get_full_name", None)
+    value = getter().strip() if callable(getter) else ""
+    return value or getattr(user, "email", "") or str(user)
+
+
+def _short_strings(raw, *, limit: int, max_len: int) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    return [item.strip()[:max_len] for item in raw if isinstance(item, str) and item.strip()][:limit]
+
+
+def _transfer_verify_note(ctx: MutationContext) -> dict | None:
+    """The admission's own record that someone went ahead after TransferVerify
+    showed a possible match ("match_overridden"), or could not be reached at
+    all ("check_unavailable").
+
+    The device says what it saw; who decided and when are stamped here, from
+    the signed-in membership and the server clock, never taken from the
+    device. Once written it is part of the student's file for good: a later
+    edit can neither change nor remove it.
+    """
+    kept = (ctx.existing or {}).get(TRANSFER_VERIFY_NOTE)
+    if kept:
+        return kept
+    raw = ctx.payload.get(TRANSFER_VERIFY_NOTE)
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise Rejected("The TransferVerify note is not valid.")
+    kind = choice(raw.get("kind"), _TRANSFER_VERIFY_KINDS, "kind")
+    schools = _short_strings(raw.get("schools"), limit=10, max_len=200)
+    if kind == "match_overridden" and not schools:
+        raise Rejected("Name the school whose case was seen before registering anyway.")
+    return {
+        "kind": kind,
+        "schools": schools if kind == "match_overridden" else [],
+        "alertIds": _short_strings(raw.get("alertIds"), limit=10, max_len=64) if kind == "match_overridden" else [],
+        "byMembershipId": str(ctx.membership.id),
+        "byName": _membership_name(ctx.membership),
+        "at": ctx.now,
+    }
+
+
 class AdmissionApplicantHandler(EntityHandler):
     entity_type = ADMISSION_ENTITY
     roles = _ADMIN_ROLES
@@ -122,11 +171,13 @@ class StudentRegistrationHandler(EntityHandler):
     roles = _ADMIN_ROLES
 
     def visible(self, membership, payload):
-        return (
-            payload
-            if membership.role in {"administrator", "proprietor", "principal"}
-            else None
-        )
+        if membership.role in {"administrator", "proprietor"}:
+            return payload
+        if membership.role == "principal":
+            # A family's standing with another school is the office's and the
+            # owner's business, not part of what a Principal needs to teach.
+            return {key: value for key, value in payload.items() if key != TRANSFER_VERIFY_NOTE}
+        return None
 
     def clean(self, ctx: MutationContext) -> dict[str, Any]:
         p = ctx.payload
@@ -193,6 +244,10 @@ class StudentRegistrationHandler(EntityHandler):
                 p, "sourceApplicantReference", max_len=128
             ),
         }
+
+        note = _transfer_verify_note(ctx)
+        if note is not None:
+            cleaned[TRANSFER_VERIFY_NOTE] = note
 
         if existing is not None:
             for key in ("admissionNumber", "studentId", "sourceApplicantReference"):
