@@ -32,6 +32,31 @@ class ParentFamilyLinkHandler(EntityHandler):
         return payload
 
 
+def _class_teacher_name(student) -> str:
+    """Who is in charge of this child's class right now; empty until the school appoints one."""
+    from apps.class_teachers.models import ClassTeacherAssignment
+    from apps.students.models import EnrollmentStatus
+
+    enrollment = (
+        student.enrollments.filter(status=EnrollmentStatus.ACTIVE).order_by("-started_at", "-id").first()
+    )
+    context = getattr(enrollment, "academic_context", None) if enrollment else None
+    if context is None:
+        return ""
+    assignment = (
+        ClassTeacherAssignment.objects.filter(
+            academic_class=context.academic_class, session=context.session, ended_at__isnull=True
+        )
+        .select_related("teacher_membership__user")
+        .order_by("-started_at")
+        .first()
+    )
+    if assignment is None:
+        return ""
+    user = assignment.teacher_membership.user
+    return user.get_full_name().strip()
+
+
 @transaction.atomic
 def publish_parent_family_link(parent_membership: Membership, *, actor=None) -> None:
     links = list(
@@ -53,7 +78,12 @@ def publish_parent_family_link(parent_membership: Membership, *, actor=None) -> 
     payload = {
         "parentMembershipId": str(parent_membership.id),
         "childIds": [student.student_code for student in students],
-        "children": [parent_child_workspace_payload(student) for student in students],
+        # The name the school holds for this guardian, so the app can greet them by it.
+        "guardianName": next((link.name.strip() for link in links if link.name.strip()), ""),
+        "children": [
+            {**parent_child_workspace_payload(student), "classTeacher": _class_teacher_name(student)}
+            for student in students
+        ],
     }
     entity_id = str(parent_membership.id)
     record = (

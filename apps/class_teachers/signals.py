@@ -29,6 +29,18 @@ def refresh_roster_when_responsibility_changes(sender, instance, **kwargs):
     publish_teacher_class_roster(instance.teacher_membership)
 
 
+@receiver(post_save, sender=ClassTeacherAssignment)
+def tell_families_who_the_class_teacher_is(sender, instance, **kwargs):
+    # Each family's private record names their child's class teacher.
+    from apps.students.parent_sync import publish_parent_family_links_for_student
+
+    contexts = EnrollmentAcademicContext.objects.filter(
+        academic_class=instance.academic_class, session=instance.session
+    ).select_related("enrollment__student")
+    for context in contexts:
+        publish_parent_family_links_for_student(context.enrollment.student)
+
+
 @receiver(post_save, sender=StudentEnrollment)
 def refresh_roster_when_enrollment_changes(sender, instance, **kwargs):
     publish_rosters_for_enrollment(instance)

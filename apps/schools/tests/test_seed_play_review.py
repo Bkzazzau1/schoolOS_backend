@@ -364,3 +364,24 @@ class SeedPlayReviewTests(APITestCase):
         self.assertNotIn("unmarked", statuses)
         self.assertIn("present", statuses)
         self.assertIn("absent", statuses)
+
+    def test_the_parent_receives_their_own_childrens_fees_and_nobody_elses(self):
+        logins, _ = seed()
+        pulled = self._pulled("08000000101", logins["08000000101"])
+        self.assertEqual(len(pulled["finance_fee_structure"]), 1)
+        self.assertEqual(len(pulled["finance_term_due"]), 1)
+        payments = pulled["finance_payment"]
+        self.assertEqual({p["studentId"] for p in payments}, {"PRA-STU-001", "PRA-STU-002"})
+        self.assertEqual(sorted(p["amount"] for p in payments), [20000, 50000])
+        self.assertEqual({p["recordedBy"] for p in payments}, {""})
+        # A teacher, who has no business with fees, still receives none of it.
+        teacher = self._pulled("playreview-teacher@skulgen.com", logins["playreview-teacher@skulgen.com"])
+        self.assertNotIn("finance_payment", teacher)
+        self.assertNotIn("finance_fee_structure", teacher)
+
+    def test_the_parent_is_told_their_own_name_and_each_childs_class_teacher(self):
+        logins, _ = seed()
+        family = self._pulled("08000000101", logins["08000000101"])["parent_family_link"][0]
+        self.assertEqual(family["guardianName"], "Grace Reviewer")
+        by_name = {child["name"]: child["classTeacher"] for child in family["children"]}
+        self.assertEqual(by_name, {"Ada Reviewer": "Review Teacher", "Tobi Reviewer": ""})

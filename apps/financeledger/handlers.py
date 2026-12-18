@@ -3,6 +3,8 @@ from typing import Any
 from apps.core.errors import Rejected
 from apps.core.validation import choice, integer, text
 from apps.receivables.permissions import can_manage_billing, can_operate_receivables
+from apps.schools.models import Role
+from apps.students.own import own_children
 from apps.sync.models import SyncRecord
 from apps.sync.registry import EntityHandler, MutationContext
 
@@ -26,7 +28,10 @@ class FeeStructureHandler(EntityHandler):
             raise Rejected("Only the owner, or someone the owner has given billing authority, can set fees.")
 
     def visible(self, membership, payload):
-        return payload if can_operate_receivables(membership) else None
+        # A parent may read what the school charges and when it is due: it is their own bill.
+        if can_operate_receivables(membership) or (membership.role == Role.PARENT and membership.is_active):
+            return payload
+        return None
 
     def clean(self, ctx: MutationContext) -> dict[str, Any]:
         term = text(ctx.payload, "term", max_len=80)
@@ -65,7 +70,10 @@ class TermDueHandler(EntityHandler):
             raise Rejected("Only the owner, or someone the owner has given billing authority, can set due dates.")
 
     def visible(self, membership, payload):
-        return payload if can_operate_receivables(membership) else None
+        # A parent may read what the school charges and when it is due: it is their own bill.
+        if can_operate_receivables(membership) or (membership.role == Role.PARENT and membership.is_active):
+            return payload
+        return None
 
     def clean(self, ctx: MutationContext) -> dict[str, Any]:
         term = text(ctx.payload, "term", max_len=80)
@@ -90,7 +98,13 @@ class PaymentHandler(EntityHandler):
             raise Rejected("Only the owner or the Finance Office can record payments.")
 
     def visible(self, membership, payload):
-        return payload if can_operate_receivables(membership) else None
+        if can_operate_receivables(membership):
+            return payload
+        # A parent sees the receipts for their own children only, without the office's
+        # internal note or who keyed it in.
+        if payload.get("studentId") in own_children(membership)[0]:
+            return {**payload, "recordedBy": "", "note": ""}
+        return None
 
     def clean(self, ctx: MutationContext) -> dict[str, Any]:
         if not ID.match(ctx.entity_id):

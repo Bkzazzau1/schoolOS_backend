@@ -14,6 +14,7 @@ from apps.receivables.models import ReceivableStatus, StudentReceivable
 from apps.receivables.permissions import billing_authorities, can_manage_billing
 from apps.schools.models import Membership
 from apps.students.models import EnrollmentStatus, StudentEnrollment
+from apps.students.own import own_children
 from apps.sync.registry import EntityHandler, MutationContext
 
 from .constants import (
@@ -68,6 +69,14 @@ class ConcessionHandler(EntityHandler):
             or payload.get("requestedByMembershipId") == str(membership.id)
         ):
             return payload
+        # A parent sees a discount once it is approved for their own child: it is part of
+        # what they owe. The request's reason and who asked stay with the school.
+        if (
+            payload.get("status") == APPROVED
+            and str(payload.get("student") or "").strip().casefold() in own_children(membership)[1]
+        ):
+            return {**payload, "reason": "", "requestedBy": "", "requestedByName": "",
+                    "requestedByRole": "", "requestedByMembershipId": "", "decisionNote": None}
         return None
 
     def clean(self, ctx: MutationContext) -> dict[str, Any]:
