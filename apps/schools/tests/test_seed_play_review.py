@@ -326,3 +326,41 @@ class SeedPlayReviewTests(APITestCase):
         pulled = self._pulled(student, logins[student])
         self.assertNotIn("administrator_staff_directory", pulled)
         self.assertNotIn("owner_payroll_profile", pulled)
+
+    def test_the_teacher_sees_when_they_were_hired_and_on_what_terms(self):
+        logins, _ = seed()
+        seed("--keep-passwords")
+        school = School.objects.get(name="Play Review Academy")
+        pulled = self._pulled("playreview-teacher@skulgen.com", logins["playreview-teacher@skulgen.com"])
+        files = pulled["owner_staff_profile"]
+        self.assertEqual(len(files), 1)
+        self.assertRegex(files[0]["personal"]["employmentDate"], r"^\d{4}-09-01$")
+        self.assertEqual(files[0]["personal"]["employmentType"], "Full-time")
+        self.assertEqual(files[0]["payment"]["bankName"], "Sample Bank")
+
+    def test_lessons_already_taught_have_submitted_registers_for_every_pupil(self):
+        from datetime import timedelta
+        from apps.academics.models import TeachingAssignment
+        from apps.students.models import StudentEnrollment
+        from django.utils import timezone
+
+        logins, _ = seed()
+        school = School.objects.get(name="Play Review Academy")
+        # The pupils and the teacher were already in place ten days ago.
+        earlier = timezone.now() - timedelta(days=10)
+        StudentEnrollment.objects.filter(student__school=school).update(started_at=earlier)
+        TeachingAssignment.objects.filter(class_subject__session__school=school).update(started_at=earlier)
+        seed("--keep-passwords")
+        seed("--keep-passwords")
+
+        pulled = self._pulled("playreview-teacher@skulgen.com", logins["playreview-teacher@skulgen.com"])
+        registers = pulled["teacher_lesson_attendance_register"]
+        self.assertGreaterEqual(len(registers), 5)
+        statuses = set()
+        for register in registers:
+            self.assertEqual(register["state"], "submitted")
+            self.assertEqual(len(register["entries"]), 2)
+            statuses.update(entry["status"] for entry in register["entries"])
+        self.assertNotIn("unmarked", statuses)
+        self.assertIn("present", statuses)
+        self.assertIn("absent", statuses)

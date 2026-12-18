@@ -36,8 +36,13 @@ from apps.staff import registration as staff_registration
 from apps.staff.proposals import service as staff_proposals
 from apps.invitations.accept import provision_staff_login
 from apps.invitations.models import StaffLink
+from apps.lesson_attendance.services import (
+    effective_teacher_for_occurrence,
+    eligible_students_for_class_subject,
+)
 from apps.sync.models import SyncRecord
 from apps.sync.services import ACCEPTED, apply_mutation
+from apps.timetable.models import TimetableEntry
 
 User = get_user_model()
 
@@ -504,6 +509,70 @@ class Command(BaseCommand):
                     "sequence": sequence, "title": title, "description": "",
                 })
 
+    def _teacher_file(self, owner, owner_membership, teacher, hired_on):
+        """When the teacher was hired and on what terms. The school sets these, not the
+        teacher, so the owner writes them onto the staff file like the owner's screen does."""
+        school = owner_membership.school
+        link = StaffLink.objects.get(school=school, membership__user=teacher)
+        record = SyncRecord.objects.filter(
+            school=school, entity_type="owner_staff_profile", entity_id=link.staff_id, deleted=False
+        ).first()
+        if record is None:
+            return
+        personal = dict(record.payload.get("personal") or {})
+        if personal.get("employmentDate") and personal.get("employmentType"):
+            return
+        personal["employmentDate"] = personal.get("employmentDate") or hired_on.isoformat()
+        personal["employmentType"] = personal.get("employmentType") or "Full-time"
+        self._step(owner, owner_membership, "owner_staff_profile", link.staff_id,
+                   {**record.payload, "personal": personal})
+
+    def _lesson_registers(self, teacher, school, today):
+        """The teacher's registers for lessons already taught, submitted the way the
+        Attendance screen submits them, so pupils have a real attendance record. A lesson
+        still to come is left open, and a register already there is never touched."""
+        school_membership = Membership.objects.get(
+            user=teacher, school=school, role=Role.TEACHER, is_active=True
+        )
+        now = timezone.localtime().strftime("%H:%M")
+        entries = list(
+            TimetableEntry.objects.filter(school=school, is_active=True)
+            .select_related("term", "class_subject")
+            .order_by("day_of_week", "period_number")
+        )
+        taught = 0
+        for back in range(14, -1, -1):
+            lesson_date = today - timedelta(days=back)
+            for entry in entries:
+                if entry.day_of_week != lesson_date.isoweekday():
+                    continue
+                if lesson_date < entry.term.starts_on or lesson_date > entry.term.ends_on:
+                    continue
+                if back == 0 and entry.ends_at.strftime("%H:%M") > now:
+                    continue
+                who, _override = effective_teacher_for_occurrence(entry, lesson_date)
+                if who is None or who.id != school_membership.id:
+                    continue
+                roster = eligible_students_for_class_subject(entry.class_subject, on_date=lesson_date)
+                if not roster:
+                    continue
+                marks = []
+                for index, student in enumerate(roster):
+                    turn = (taught + index) % 4
+                    status = "present"
+                    if index and turn == 2:
+                        status = "absent"
+                    elif index and turn == 0:
+                        status = "late"
+                    marks.append({"studentId": student.student_code, "status": status, "note": ""})
+                taught += 1
+                register_id = f"attendance|{entry.external_id}|{lesson_date.isoformat()}"
+                self._push(teacher, school_membership, "teacher_lesson_attendance_register", register_id, {
+                    "id": register_id, "timetableEntryId": entry.external_id,
+                    "lessonDate": lesson_date.isoformat(), "topicId": "",
+                    "state": "submitted", "entries": marks,
+                })
+
     def _set_password(self, user, created, keep):
         # An account still on its temporary first-login password always gets a real one.
         if keep and not created and user.has_usable_password() and not user.must_change_password:
@@ -601,6 +670,8 @@ class Command(BaseCommand):
         self._gate_attendance(admin, admin_membership, today)
         self._office(admin, admin_membership, session_id, first_class_id, term_id, label, today)
         self._owner_setup(owner, owner_membership, label, term_end)
+        self._teacher_file(owner, owner_membership, teacher, session_start)
+        self._lesson_registers(teacher, school, today)
 
         parent_identity = LoginIdentity.objects.select_related("user").filter(
             kind=LoginIdentityKind.PARENT_PHONE, normalized_identifier=normalize_parent_phone(PARENT_PHONE),
