@@ -143,6 +143,25 @@ PRINCIPAL_OUTGOING_COMMUNICATION = Spec(
     required=("kind", "message", "channel", "sectionScope"),
 )
 
+# The Principal's own contact card and notification choices, as edited on their Profile screen.
+# Private to the Principal, like their notes: nobody else reads or changes them.
+PRINCIPAL_ACCOUNT_PROFILE = Spec(
+    "principal_account_profile",
+    manage=_PRINCIPAL,
+    read=frozenset(),
+    id_field=None,
+    required=("fullName", "displayName", "email", "phone"),
+)
+
+PRINCIPAL_NOTIFICATION_PREFERENCES = Spec(
+    "principal_notification_preferences",
+    manage=_PRINCIPAL,
+    read=frozenset(),
+    id_field=None,
+    # The choices themselves are plain on/off switches; the app labels the record with its kind.
+    required=("kind",),
+)
+
 SPECS = [
     ATTENDANCE_EVENTS,
     ATTENDANCE_CORRECTIONS,
@@ -157,4 +176,6 @@ SPECS = [
     INCIDENT_CASE,
     INCIDENT_AUDIT,
     PRINCIPAL_OUTGOING_COMMUNICATION,
+    PRINCIPAL_ACCOUNT_PROFILE,
+    PRINCIPAL_NOTIFICATION_PREFERENCES,
 ]

@@ -56,6 +56,7 @@ def assessment_visible_payload(membership, payload):
             return None
         visible = dict(payload)
         visible["entries"] = mine
+        visible.pop("principalReview", None)  # staff-only
         return visible
 
     if membership.role == Role.PARENT:
@@ -70,6 +71,7 @@ def assessment_visible_payload(membership, payload):
             return None
         visible = dict(payload)
         visible["entries"] = mine
+        visible.pop("principalReview", None)  # staff-only
         return visible
 
     return None

@@ -403,3 +403,41 @@ class SeedPlayReviewTests(APITestCase):
         self.assertEqual(len([item for item in records["academic_timetable_entry"] if item["className"] == "JSS 1"]), 13)
         # The spare subject teacher exists as staff but nobody is handed their password.
         self.assertNotIn("playreview-teacher2@skulgen.com", logins)
+
+    def test_the_principals_review_of_a_handed_in_test_is_kept_on_the_record(self):
+        from apps.sync.services import ACCEPTED, apply_mutation
+
+        logins, _ = seed()
+        login = "playreview-principal@skulgen.com"
+        school = School.objects.get(name="Play Review Academy")
+        principal = Membership.objects.get(school=school, role="principal")
+        waiting = next(
+            item for item in self._pulled(login, logins[login])["academic_assessment"] if item["state"] == "submitted"
+        )
+        self.assertIsNone(waiting["principalReview"])
+        record = SyncRecord.objects.get(school=school, entity_type="academic_assessment", entity_id=waiting["id"])
+        outcome = apply_mutation(principal.user, {
+            "id": "00000000-0000-4000-8000-00000000abcd", "tenantId": school.id, "membershipId": principal.id,
+            "entityType": "academic_assessment", "entityId": waiting["id"], "operation": "update",
+            "baseVersion": record.version,
+            "payload": {"id": waiting["id"], "action": "principalReview", "comment": "Scores look right."},
+        })
+        self.assertEqual(outcome.disposition, ACCEPTED, outcome.message)
+        reviewed = next(
+            item for item in self._pulled(login, logins[login])["academic_assessment"] if item["id"] == waiting["id"]
+        )
+        self.assertEqual(reviewed["principalReview"]["decision"], "reviewed")
+        self.assertEqual(reviewed["principalReview"]["comment"], "Scores look right.")
+        self.assertEqual(reviewed["principalReview"]["reviewedBy"], "Review Principal")
+        self.assertEqual(reviewed["state"], "submitted")
+        # The Principal's own contact card is accepted and kept.
+        saved = apply_mutation(principal.user, {
+            "id": "00000000-0000-4000-8000-00000000abce", "tenantId": school.id, "membershipId": principal.id,
+            "entityType": "principal_account_profile", "entityId": "current", "operation": "create",
+            "payload": {"fullName": "Review Principal", "displayName": "Review Principal",
+                        "email": "playreview-principal@skulgen.com", "phone": "08000000106",
+                        "role": "Principal", "academicSection": "Secondary School"},
+        })
+        self.assertEqual(saved.disposition, ACCEPTED, saved.message)
+        # A pupil's family never receives the staff-only review.
+        self.assertNotIn("principalReview", str(self._pulled("08000000101", logins["08000000101"]).get("academic_assessment")))

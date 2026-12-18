@@ -225,7 +225,32 @@ def serialize_assessment(item):
         "entered": entered,
         "averagePercent": average_percent,
         "entries": entries,
+        "principalReview": _principal_review_payload(item),
         "updatedAt": item.updated_at.isoformat(),
+    }
+
+
+def _principal_review_payload(item):
+    """The Principal's latest review of the current submission, or None while it is still
+    waiting. A review of an earlier hand-in does not carry over once the teacher resubmits."""
+    if item.submitted_at is None:
+        return None
+    event = (
+        item.events.filter(
+            action__in=("principal_reviewed", "principal_returned"), created_at__gte=item.submitted_at
+        )
+        .select_related("actor_membership__user")
+        .order_by("-revision")
+        .first()
+    )
+    if event is None:
+        return None
+    return {
+        "decision": "reviewed" if event.action == "principal_reviewed" else "returned",
+        "comment": event.comment,
+        "reviewedAt": event.created_at.isoformat(),
+        "reviewedByMembershipId": str(event.actor_membership_id),
+        "reviewedBy": _membership_name(event.actor_membership),
     }
 
 
