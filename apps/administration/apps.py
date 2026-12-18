@@ -21,6 +21,11 @@ class AdministrationConfig(AppConfig):
             handler = AttendanceEventHandler if spec is ATTENDANCE_EVENTS else SchoolLifeHandler
             registry.register(handler(spec))
 
+        from .staff_clock import PLACE_SPEC, ClockPlaceHandler, StaffClockHandler
+
+        registry.register(StaffClockHandler())
+        registry.register(ClockPlaceHandler(PLACE_SPEC))
+
         # A document record already tracked here (its own "document" field is a label a person types, per the
         # brief) can now reference a real uploaded file, without this record's own workflow changing: uploading a
         # file never sets its status by itself - see docs/MEDIA.md. A Principal-recorded incident case can now
