@@ -1,0 +1,43 @@
+{% extends "console/union_base.html" %}
+{% block title %}{% if union %}Join {{ union.name }}{% else %}Proprietors' union{% endif %}{% endblock %}
+{% block header_nav %}
+  <span class="brand"><span class="mark">S</span> SkulGen · Proprietors' union</span>
+{% endblock %}
+{% block header_who %}{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 34rem; margin: 2rem auto;">
+{% if closed %}
+  <h2>This registration form is not open</h2>
+  <p class="muted">The link may be old, or the chapter has closed its form. Ask your chapter's secretary for the current link.</p>
+{% elif sent %}
+  <h2>Thank you - your details were received</h2>
+  <p>{{ union.name }} will review them. You become a member once the chapter approves you; they will contact you
+    on the phone number you gave.</p>
+  <p class="muted">You do not need to fill the form again.</p>
+{% else %}
+  <h2>Join {{ union.name }}</h2>
+  <p class="muted">For proprietors of private schools{% if union.geographic_scope %} in {{ union.geographic_scope }}{% endif %}.
+    Fill in your details; the chapter approves each registration before you go on its register of members.</p>
+  {% if problem %}<ul class="messages"><li class="error">{{ problem }}</li></ul>{% endif %}
+  <form method="post">
+    {% csrf_token %}
+    {% if chapters|length > 1 %}
+    <p><label>Your chapter<br>
+      <select name="chapter_id" style="width:100%">
+        {% for chapter in chapters %}
+          <option value="{{ chapter.id }}" {% if entered.chapter_id == chapter.id|stringformat:"s" %}selected{% endif %}>{{ chapter.name }}{% if chapter.level %} ({{ chapter.level }}){% endif %}</option>
+        {% endfor %}
+      </select></label></p>
+    {% endif %}
+    <p><label>Your full name<br><input type="text" name="full_name" required maxlength="200" style="width:100%" value="{{ entered.full_name }}"></label></p>
+    <p><label>Phone number<br><input type="text" name="phone" required maxlength="40" inputmode="tel" style="width:100%" value="{{ entered.phone }}"></label></p>
+    <p><label>Name of your school<br><input type="text" name="school_name" required maxlength="200" style="width:100%" value="{{ entered.school_name }}"></label></p>
+    <p><label>Email (if you have one)<br><input type="email" name="email" maxlength="254" style="width:100%" value="{{ entered.email }}"></label></p>
+    <p><label>Anything the chapter should know (optional)<br><input type="text" name="note" maxlength="500" style="width:100%" value="{{ entered.note }}"></label></p>
+    <p style="position:absolute; left:-9999px;" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></p>
+    <button type="submit">Send my registration</button>
+  </form>
+  <p class="muted" style="margin-top:1rem">Your details go only to this union's chapter officers, to keep its register of members.</p>
+{% endif %}
+</div>
+{% endblock %}

@@ -16,7 +16,7 @@ from django.utils import timezone
 from apps.core.errors import Rejected
 from apps.transferverify.associations import _assert_association_admin, _association
 
-from .models import MeetingStatus, MemberStatus, UnionMeeting, UnionMember, UnionNotice
+from .models import ApplicationStatus, MeetingStatus, MemberStatus, UnionApplication, UnionMeeting, UnionMember, UnionNotice
 
 #: Addresses per email. Members are blind-copied, so nobody sees anybody else's address.
 _EMAIL_BATCH = 50
@@ -78,12 +78,17 @@ def _assert_not_already_registered(association, fields: dict, *, excluding=None)
 
 @transaction.atomic
 def register_member(*, user, association_id, payload: dict) -> UnionMember:
-    association = _chapter(user, association_id)
+    return _add_to_register(_chapter(user, association_id), payload)
+
+
+def _add_to_register(association, payload: dict) -> UnionMember:
+    """The one way a line gets onto a register, whoever is adding it: typed
+    in, approved from the public form, or read from a spreadsheet."""
     fields = _member_fields(payload)
     _assert_not_already_registered(association, fields)
     joined = payload.get("joined_on") or ""
     try:
-        joined_on = date.fromisoformat(joined) if joined else timezone.localdate()
+        joined_on = joined if isinstance(joined, date) else (date.fromisoformat(joined) if joined else timezone.localdate())
     except ValueError:
         raise Rejected("Enter the joining date as YYYY-MM-DD.")
     # Lock the chapter row so two registrations at once cannot take the same number.

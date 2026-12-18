@@ -18,13 +18,14 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth import logout
 from django.contrib.auth.views import LoginView, PasswordChangeView, redirect_to_login
 from django.db.models import Count, Q
-from django.http import HttpResponseForbidden
+from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_POST
 
 from apps.core.errors import Rejected
 from apps.transferverify import associations
+from apps.unions import joining
 from apps.unions import services as union_services
 from .models import SignInLock
 from apps.transferverify.models import (
@@ -198,6 +199,26 @@ def union_admin_required(view):
     return wrapped
 
 
+def union_join(request, association_id):
+    """The one union page with no sign-in: a proprietor asking to join. It
+    shows the chapter's name and the chapters under it, takes the form, and
+    says thank you - never anything about who is already a member."""
+    form = joining.joining_form(association_id)
+    if form is None:
+        return render(request, "console/union_join.html", {"closed": True}, status=404)
+    context = {**form, "union": form["association"], "sent": request.GET.get("sent") == "1", "entered": {}}
+    if request.method == "POST":
+        # A field people never see; only a script fills it in. It gets the same thank-you and nothing is kept.
+        if not request.POST.get("website"):
+            try:
+                joining.apply_to_join(association_id=association_id, payload=request.POST)
+            except Rejected as problem:
+                return render(request, "console/union_join.html",
+                              {**context, "problem": problem.message, "entered": request.POST}, status=400)
+        return redirect(request.path + "?sent=1")
+    return render(request, "console/union_join.html", context)
+
+
 @union_admin_required
 def union_home(request):
     mine = request.administered_unions
@@ -271,10 +292,40 @@ def union_members(request, association_id):
         elif action == "delete":
             name = union_services.delete_member(**who, member_id=member_id)
             messages.success(request, f"{name} was removed from the register.")
+        elif action in {"open_joining", "close_joining"}:
+            chapter = joining.set_open_to_applications(**who, is_open=action == "open_joining")
+            messages.success(request, "The registration form is open. Share its link with proprietors."
+                             if chapter.open_to_applications else "The registration form is closed.")
+        elif action == "approve":
+            member = joining.approve_application(**who, application_id=request.POST.get("application_id"))
+            messages.success(request, f"{member.full_name} approved as member {member.number}.")
+        elif action == "decline":
+            name = joining.decline_application(**who, application_id=request.POST.get("application_id"))
+            messages.success(request, f"{name}'s application was declined.")
+        elif action == "import":
+            report = joining.import_members(**who, upload=request.FILES.get("file"))
+            if report["added"]:
+                messages.success(request, f"{report['added']} member(s) added from the file.")
+            if report["skipped_count"]:
+                messages.warning(request, f"{report['skipped_count']} row(s) were not added - see the list below.")
+                # Read once by the page this POST comes back to.
+                request.session["union_import_report"] = {"skipped": report["skipped"], "count": report["skipped_count"]}
+            if not report["added"] and not report["skipped_count"]:
+                messages.warning(request, "That file has headings but no members under them.")
         return None
+    if request.GET.get("template") == "csv":
+        response = HttpResponse(joining.template_csv(), content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="union-members-template.csv"'
+        return response
     data = union_services.register(**who, query=request.GET.get("q", ""), status=request.GET.get("status", ""))
     editing = next((m for m in data["members"] if str(m.id) == request.GET.get("edit")), None)
+    join_path = reverse("console:union_join", args=[association_id])
     return _page(request, "console/union_members.html", data["association"], "members",
+                 waiting=joining.waiting(data["association"]),
+                 join_url=(settings.UNION_SITE_URL + join_path) if settings.UNION_SITE_URL
+                 else request.build_absolute_uri(join_path),
+                 import_report=request.session.pop("union_import_report", None),
+                 max_rows=joining.MAX_ROWS,
                  members=data["members"], counts=data["counts"], editing=editing,
                  q=request.GET.get("q", ""), status=request.GET.get("status", ""))
 

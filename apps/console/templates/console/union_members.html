@@ -33,6 +33,84 @@
   {% if not editing %}<p class="muted">The member number is given automatically. Leave "Joined" empty for today.</p>{% endif %}
 </div>
 
+{% if not editing %}
+<div class="card">
+  <h2>Proprietors registering themselves</h2>
+  {% if union.open_to_applications %}
+    <p>The registration form is <strong>open</strong>. Send this link to proprietors (WhatsApp, SMS, a poster):</p>
+    <p><input type="text" readonly value="{{ join_url }}" size="70" onclick="this.select()" style="max-width:100%"></p>
+    <p class="muted">Anyone with the link can apply{% if union.chapters.exists %}, choosing this chapter or one under it{% endif %}.
+      Nobody becomes a member until you approve them below.</p>
+    <form method="post" class="action-row">{% csrf_token %}
+      <button type="submit" name="action" value="close_joining" class="button secondary">Close the form</button>
+    </form>
+  {% else %}
+    <p class="muted">Let proprietors fill in their own details from a link. Each one waits here for your approval
+      before going on the register.</p>
+    <form method="post" class="action-row">{% csrf_token %}
+      <button type="submit" name="action" value="open_joining">Open the registration form</button>
+    </form>
+  {% endif %}
+
+  {% if waiting %}
+  <h3 style="margin-top:1.2rem">Waiting for approval ({{ waiting|length }})</h3>
+  <table>
+    <thead><tr><th>Name</th><th>School</th><th>Phone</th><th>Email</th><th>Applied</th><th></th></tr></thead>
+    <tbody>
+    {% for person in waiting %}
+      <tr>
+        <td>{{ person.full_name }}{% if person.note %}<br><span class="muted">{{ person.note }}</span>{% endif %}</td>
+        <td>{{ person.school_name }}</td>
+        <td>{{ person.phone }}</td>
+        <td>{{ person.email|default:"-" }}</td>
+        <td class="muted">{{ person.submitted_at|date:"Y-m-d" }}</td>
+        <td>
+          <form method="post" class="action-row" style="margin:0">{% csrf_token %}
+            <input type="hidden" name="application_id" value="{{ person.id }}">
+            <button type="submit" name="action" value="approve">Approve</button>
+            <button type="submit" name="action" value="decline" class="button secondary"
+                    onclick="return confirm('Decline this application?');">Decline</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% elif union.open_to_applications %}
+    <p class="muted">Nobody is waiting for approval.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Add many members from a spreadsheet</h2>
+  <p class="muted">Upload an Excel (.xlsx) or CSV file whose first row is the headings:
+    <strong>Name</strong>, Phone, Email, School, Position, Joined. Only Name is required; the columns can be in any order.
+    Up to {{ max_rows }} rows and 2 MB per file.
+    <a href="?template=csv">Download a template</a>.</p>
+  <form method="post" enctype="multipart/form-data" class="action-row">{% csrf_token %}
+    <input type="hidden" name="action" value="import">
+    <input type="file" name="file" accept=".xlsx,.csv" required>
+    <button type="submit">Add these members</button>
+  </form>
+  <p class="muted">Someone already on the register (same phone or email) is skipped, so uploading the same file twice is safe.</p>
+  {% if import_report %}
+  <h3 style="margin-top:1.2rem">Rows that were not added ({{ import_report.count }})</h3>
+  <table>
+    <thead><tr><th>Row in file</th><th>Name</th><th>Why</th></tr></thead>
+    <tbody>
+    {% for line in import_report.skipped %}
+      <tr><td>{{ line.row }}</td><td>{{ line.name }}</td><td>{{ line.why }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if import_report.count > import_report.skipped|length %}
+    <p class="muted">Only the first {{ import_report.skipped|length }} are listed.</p>
+  {% endif %}
+  <p class="muted">Correct these rows in your file and upload it again - the ones already added will be skipped.</p>
+  {% endif %}
+</div>
+{% endif %}
+
 <div class="card">
   <h2>Register of members</h2>
   <form method="get" class="action-row">

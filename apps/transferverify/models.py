@@ -183,6 +183,9 @@ class SchoolProprietorAssociation(models.Model):
     #: What the union itself calls this kind of chapter: "State chapter",
     #: "Local government chapter", "Zone"... Free text; unions differ.
     level = models.CharField(max_length=80, blank=True)
+    #: Whether proprietors may apply to join through the chapter's public
+    #: form (apps.unions). Off until the chapter's administrator turns it on.
+    open_to_applications = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -51,6 +51,38 @@ class UnionMember(models.Model):
         return f"{self.full_name} ({self.association})"
 
 
+class ApplicationStatus(models.TextChoices):
+    PENDING = "pending", "Waiting"
+    APPROVED = "approved", "Approved"
+    DECLINED = "declined", "Declined"
+
+
+class UnionApplication(models.Model):
+    """A proprietor asking to join a chapter through its public form. Not a
+    member, and holding no member number, until the chapter's administrator
+    approves it - anybody at all can fill the form in."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    association = models.ForeignKey(SchoolProprietorAssociation, on_delete=models.CASCADE, related_name="applications")
+    full_name = models.CharField(max_length=200)
+    phone = models.CharField(max_length=40)
+    email = models.EmailField(blank=True)
+    school_name = models.CharField(max_length=200)
+    note = models.TextField(blank=True)
+    status = models.CharField(max_length=12, choices=ApplicationStatus.choices, default=ApplicationStatus.PENDING)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    #: The line on the register this became, once approved.
+    member = models.ForeignKey(UnionMember, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["submitted_at"]
+
+    def __str__(self):
+        return f"{self.full_name} -> {self.association}"
+
+
 class MeetingStatus(models.TextChoices):
     SCHEDULED = "scheduled", "Scheduled"
     HELD = "held", "Held"
