@@ -390,6 +390,27 @@ class SeedPlayReviewTests(APITestCase):
         by_name = {child["name"]: child["classTeacher"] for child in family["children"]}
         self.assertEqual(by_name, {"Ada Reviewer": "Review Teacher", "Tobi Reviewer": ""})
 
+    def test_the_principal_has_results_a_trip_and_an_album_to_look_at(self):
+        logins, _ = seed()
+        seed("--keep-passwords")
+        login = "playreview-principal@skulgen.com"
+        records = self._pulled(login, logins[login])
+
+        released = [item for item in records["academic_assessment"] if item["state"] == "released"]
+        self.assertIn("First Basic Science and Technology test", [item["title"] for item in released])
+        cards = [card for card in records["academic_report_card"] if card["className"] == "JSS 1"]
+        self.assertEqual(len(cards), 3)
+        self.assertEqual({card["state"] for card in cards}, {"submitted"})
+        self.assertTrue(all(card["overallAverage"] is not None for card in cards))
+        self.assertEqual(sorted(card["classPosition"] for card in cards), [1, 2, 3])
+
+        trips = records["school_excursion"]
+        self.assertEqual([trip["title"] for trip in trips], ["Visit to the National Museum"])
+        self.assertEqual(trips[0]["className"], "JSS 1")
+        albums = records["gallery_media_album"]
+        self.assertEqual([album["title"] for album in albums], ["National Museum visit"])
+        self.assertEqual(albums[0]["count"], 0)  # no photo is claimed that was never uploaded
+
     def test_the_principal_signs_in_to_a_secondary_section_with_work_waiting(self):
         logins, _ = seed()
         seed("--keep-passwords")

@@ -610,7 +610,7 @@ class Command(BaseCommand):
                 })
 
     def _secondary(self, admin, admin_membership, owner, owner_membership, session_id, class_id,
-                   term_id, label, hired_on):
+                   term_id, label, hired_on, today):
         """The Secondary side of the school: JSS 1 with its own subject teacher, subjects,
         week of lessons and scheme of work, and the Principal who leads it - each made the
         way the app makes it. A test is left waiting for the Principal's review, so the
@@ -695,6 +695,73 @@ class Command(BaseCommand):
                            {"id": test_id, "action": "saveScores", "entries": entries})
                 self._step(teacher, teacher_membership, "academic_assessment", test_id,
                            {"id": test_id, "action": "submit", "entries": []})
+
+        # One test taken all the way to release, so Results has real marks to show.
+        released_id = _id("assessment-js-bst-1")
+        released_base = {
+            "id": released_id, "classSubjectId": str(class_subject("JS-BST").id), "termId": term_id,
+            "type": "test", "title": "First Basic Science and Technology test", "maximumScore": 20, "weight": 10,
+        }
+        if self._state(school, "academic_assessment", released_id) is None:
+            self._step(teacher, teacher_membership, "academic_assessment", released_id,
+                       {**released_base, "action": "saveDraft"})
+        if self._state(school, "academic_assessment", released_id) == "draft":
+            self._step(teacher, teacher_membership, "academic_assessment", released_id,
+                       {**released_base, "action": "publish"})
+        if self._state(school, "academic_assessment", released_id) == "published":
+            record = SyncRecord.objects.get(school=school, entity_type="academic_assessment", entity_id=released_id)
+            marks = (14, 11, 18)
+            entries = [
+                {"studentId": entry["studentId"], "score": marks[index % len(marks)]}
+                for index, entry in enumerate(record.payload.get("entries") or [])
+            ]
+            self._step(teacher, teacher_membership, "academic_assessment", released_id,
+                       {"id": released_id, "action": "saveScores", "entries": entries})
+            self._step(teacher, teacher_membership, "academic_assessment", released_id,
+                       {"id": released_id, "action": "submit", "entries": []})
+        if self._state(school, "academic_assessment", released_id) == "submitted":
+            self._step(admin, admin_membership, "academic_assessment", released_id,
+                       {"id": released_id, "action": "lock", "comment": ""})
+        if self._state(school, "academic_assessment", released_id) == "locked":
+            self._step(admin, admin_membership, "academic_assessment", released_id,
+                       {"id": released_id, "action": "release", "comment": ""})
+
+        # The office compiles JSS 1's report cards from that released test and sends
+        # them to the Principal, whose Results screen then has cards to review.
+        batch_id = f"{class_id}:{term_id}"
+        self._push(admin, admin_membership, "academic_report_card_batch", batch_id, {
+            "id": batch_id, "action": "compile", "classId": class_id, "termId": term_id,
+        })
+        for card in SyncRecord.objects.filter(
+            school=school, entity_type="academic_report_card", deleted=False, payload__state="draft"
+        ):
+            if card.payload.get("className") == SECONDARY_CLASS:
+                self._step(admin, admin_membership, "academic_report_card", card.entity_id,
+                           {"id": card.entity_id, "action": "submit"})
+
+        # A trip being planned and the album its photos will go in.
+        trip_id = _id("excursion-museum")
+        trip_title = "Visit to the National Museum"
+        self._push(admin, admin_membership, "school_excursion", trip_id, {
+            "id": trip_id, "title": trip_title, "audience": SECONDARY_CLASS,
+            "date": (today + timedelta(days=14)).isoformat(), "destination": "National Museum, Lagos",
+            "coordinator": name, "students": len(SECONDARY_STUDENTS),
+            "consentReceived": len(SECONDARY_STUDENTS) - 1,
+            "transport": "School bus, two supervising adults",
+            "emergency": "Guardian phone numbers held by the coordinator",
+            "status": "consentOpen", "note": "Packed lunch and school uniform.",
+            "readinessReviewed": False, "termId": term_id, "termName": "Term 1",
+            "sessionName": label, "classId": class_id, "className": SECONDARY_CLASS,
+        })
+        album_id = _id("album-museum")
+        self._push(admin, admin_membership, "gallery_media_album", album_id, {
+            "id": album_id, "title": "National Museum visit", "album": "Excursions",
+            "audience": SECONDARY_CLASS, "owner": name, "date": (today + timedelta(days=14)).isoformat(),
+            "count": 0, "visibility": "internal", "consent": "Guardian consent collected with the trip form",
+            "note": "Photos go here after the trip.", "termId": term_id, "termName": "Term 1",
+            "sessionName": label, "classId": class_id, "className": SECONDARY_CLASS,
+            "excursionId": trip_id, "excursionTitle": trip_title,
+        })
 
         # What Secondary is charged this term, and who leads the section.
         term = f"{label} \u00b7 Term 1"
@@ -819,7 +886,7 @@ class Command(BaseCommand):
         self._teacher_file(owner, owner_membership, teacher, session_start)
         principal, principal_created = self._secondary(
             admin, admin_membership, owner, owner_membership, session_id, secondary_class_id,
-            term_id, label, session_start,
+            term_id, label, session_start, today,
         )
         self._lesson_registers(teacher, school, today)
         secondary_teacher = User.objects.get(email=SECONDARY_TEACHER[1])
