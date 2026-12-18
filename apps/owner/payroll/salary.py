@@ -3,6 +3,7 @@ from typing import Any
 from apps.core.errors import Rejected
 from apps.core.validation import boolean, integer, text
 from apps.schools.models import Role
+from apps.staff.own import own_staff_ids
 from apps.sync.registry import EntityHandler, MutationContext
 
 from .access import payroll_authorities
@@ -26,8 +27,17 @@ class SalaryProfileHandler(EntityHandler):
     roles = frozenset({Role.PROPRIETOR})
 
     def visible(self, membership, payload):
-        """Everyone who may work on payroll needs the salaries to do it."""
-        return payload if "view" in payroll_authorities(membership) else None
+        """Everyone who may work on payroll needs the salaries to do it. A staff member
+        also sees their own current salary - never anyone else's, and not the history
+        of who changed it."""
+        if "view" in payroll_authorities(membership):
+            return payload
+        if payload.get("staffId") in own_staff_ids(membership):
+            return {
+                key: payload.get(key)
+                for key in ("staffId", "name", "role", "gross", "deductions", "onPayroll", "updatedAt")
+            }
+        return None
 
     def clean(self, ctx: MutationContext) -> dict[str, Any]:
         p = ctx.payload

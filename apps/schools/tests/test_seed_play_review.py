@@ -288,3 +288,41 @@ class SeedPlayReviewTests(APITestCase):
             if entry["subject"] == "Basic Science" for topic in entry["topics"]
         }
         self.assertIn("Weather", titles)
+
+    def test_the_teacher_sees_their_own_job_title_and_salary_and_nobody_elses(self):
+        logins, _ = seed()
+        school = School.objects.get(name="Play Review Academy")
+        owner = Membership.objects.get(school=school, role="proprietor", user__email="playreview@skulgen.com")
+        staff_id = SyncRecord.objects.get(school=school, entity_type="administrator_staff_directory").entity_id
+        # A colleague on the same staff list, with a salary of their own.
+        for entity_type, entity_id, payload in (
+            ("administrator_staff_directory", "STAFF-OTHER",
+             {"id": "STAFF-OTHER", "name": "Other Person", "role": "Bursar", "section": "Primary",
+              "fileStatus": "Complete"}),
+            ("owner_payroll_profile", "STAFF-OTHER",
+             {"staffId": "STAFF-OTHER", "name": "Other Person", "gross": 900000, "deductions": 0,
+              "onPayroll": True, "history": []}),
+            ("owner_payroll_profile", staff_id,
+             {"staffId": staff_id, "name": "Review Teacher", "gross": 150000, "deductions": 10000,
+              "onPayroll": True, "history": [{"by": "someone"}]}),
+        ):
+            SyncRecord.objects.update_or_create(
+                school=school, entity_type=entity_type, entity_id=entity_id,
+                defaults={"payload": payload, "version": 5, "deleted": False, "updated_by": owner},
+            )
+
+        teacher = "playreview-teacher@skulgen.com"
+        records = self._pulled(teacher, logins[teacher])
+        self.assertEqual(
+            records["administrator_staff_directory"],
+            [{"id": staff_id, "name": "Review Teacher", "role": "Class Teacher", "section": "Primary"}],
+        )
+        salary = records["owner_payroll_profile"]
+        self.assertEqual([(item["staffId"], item["gross"], item["deductions"]) for item in salary],
+                         [(staff_id, 150000, 10000)])
+        self.assertNotIn("history", salary[0])
+
+        student = next(login for login in logins if login.startswith("PRA/"))
+        pulled = self._pulled(student, logins[student])
+        self.assertNotIn("administrator_staff_directory", pulled)
+        self.assertNotIn("owner_payroll_profile", pulled)

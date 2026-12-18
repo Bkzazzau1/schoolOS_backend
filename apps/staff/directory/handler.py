@@ -6,6 +6,7 @@ from apps.sync.registry import EntityHandler, MutationContext
 
 from ..constants import DIRECTORY, FILE_STATUSES
 from ..models import IdentityClaim
+from ..own import own_staff_ids
 
 #: Set by the server (when a proposal is approved, or when the owner adds someone
 #: directly), never taken from the app.
@@ -26,7 +27,13 @@ class StaffDirectoryHandler(EntityHandler):
     readers = frozenset({"proprietor", "principal", "administrator", "accountant"})
 
     def visible(self, membership, payload):
-        return payload if membership.role in self.readers else None
+        if membership.role in self.readers:
+            return payload
+        # Anyone on the staff sees their own row - their name, job title and section -
+        # and nobody else's. The office's review status of their file stays with the office.
+        if payload.get("id") in own_staff_ids(membership):
+            return {key: payload.get(key, "") for key in ("id", "name", "role", "section")}
+        return None
 
     def authorize(self, ctx: MutationContext) -> None:
         super().authorize(ctx)
