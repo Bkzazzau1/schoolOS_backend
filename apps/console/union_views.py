@@ -12,6 +12,7 @@ Two different people use these pages, and neither can reach the other's:
 
 from functools import wraps
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth import logout
@@ -94,7 +95,10 @@ def unions(request):
                 {"union": union, "administrators": [a for a in union.administrators.all() if a.is_active]}
                 for union in rows
             ],
-            "union_login_url": request.build_absolute_uri(reverse("console:union_login")),
+            # The union's own address when the deployment has one; it lands on the sign-in.
+            "union_login_url": (settings.UNION_SITE_URL + "/")
+            if settings.UNION_SITE_URL
+            else request.build_absolute_uri(reverse("console:union_login")),
         },
     )
 

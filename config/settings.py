@@ -202,6 +202,11 @@ ACCESS_BLOCK_GRACE_HOURS = env.int("ACCESS_BLOCK_GRACE_HOURS", default=48)
 
 INVITATION_TTL_DAYS = env.int("INVITATION_TTL_DAYS", default=14)
 INVITATION_LINK_SCHEME = "http" if DEBUG else "https"
+
+# The proprietors' unions' own web address (e.g. https://union.skulgen.com), when the
+# deployment gives them one. Empty means the union pages are only reached under the
+# console's address. Only used to show staff the right link to hand to a union.
+UNION_SITE_URL = env("UNION_SITE_URL", default="").rstrip("/")
 INVITATION_FALLBACK_HOST = env("INVITATION_FALLBACK_HOST", default="")
 
 _email_url = env("EMAIL_URL", default="consolemail://" if DEBUG else "")

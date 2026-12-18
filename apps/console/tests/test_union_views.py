@@ -71,6 +71,14 @@ class UnionSetupByStaffTests(StaffTestCase):
         self.assertFalse(link.is_active)
         self.assertEqual(associations.administered_associations(self.other_owner.user), [])
 
+    def test_staff_are_shown_the_unions_own_address_when_there_is_one(self):
+        self.client.force_login(self.staff)
+        self.assertContains(self.client.get(self.url), "/console/union/login/")
+        with self.settings(UNION_SITE_URL="https://union.skulgen.com"):
+            page = self.client.get(self.url)
+        self.assertContains(page, 'href="https://union.skulgen.com/"')
+        self.assertNotContains(page, "/console/union/login/")
+
     def test_a_suspended_union_stops_taking_new_schools(self):
         self.client.force_login(self.staff)
         union = associations.create_association(name="Zaria Proprietors Union")
