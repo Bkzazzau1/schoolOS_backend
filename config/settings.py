@@ -86,6 +86,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "apps.core.web_app.WebAppAccessMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "apps.domains.middleware.SchoolHostMiddleware",
@@ -208,6 +209,9 @@ INVITATION_LINK_SCHEME = "http" if DEBUG else "https"
 # deployment gives them one. Empty means the union pages are only reached under the
 # console's address. Only used to show staff the right link to hand to a union.
 UNION_SITE_URL = env("UNION_SITE_URL", default="").rstrip("/")
+# The addresses the SkulGen web app is served from (https://app.skulgen.com), comma-separated.
+# A browser on one of these may call the API; see apps.core.web_app. Empty: none may.
+WEB_APP_ORIGINS = [o.strip().rstrip("/") for o in env("WEB_APP_ORIGINS", default="").split(",") if o.strip()]
 INVITATION_FALLBACK_HOST = env("INVITATION_FALLBACK_HOST", default="")
 
 _email_url = env("EMAIL_URL", default="consolemail://" if DEBUG else "")

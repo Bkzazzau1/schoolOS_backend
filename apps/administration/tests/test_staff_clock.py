@@ -77,6 +77,10 @@ class ClockingInTests(StaffClockCase):
         self.ok(self.arrive(inVerifiedBy="device_lock"))
         self.assertEqual(self.day_of()["inVerifiedBy"], "device_lock")
 
+    def test_a_clock_in_from_the_website_is_accepted_and_recorded_as_such(self):
+        self.ok(self.arrive(inVerifiedBy="web"))
+        self.assertEqual(self.day_of()["inVerifiedBy"], "web")
+
     def test_a_phone_with_its_clock_set_ahead_is_refused_not_believed(self):
         self.rejected(self.arrive(at=self.now + timedelta(hours=2)), "clock is ahead")
 

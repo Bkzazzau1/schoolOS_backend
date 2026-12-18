@@ -51,7 +51,8 @@ PLACE_ID = "school"
 
 #: Everyone the school employs. The owner does not clock in at their own school.
 CLOCKING_ROLES = frozenset({"administrator", "principal", "teacher", "accountant", "staff", "driver"})
-VERIFIED_BY = ("biometric", "device_lock")
+#: "web" is the website: signed in, with no fingerprint to check. Accepted, and always shown as a flag.
+VERIFIED_BY = ("biometric", "device_lock", "web")
 
 #: A press reaching the server this long after the time on the phone was made offline and sent later.
 SENT_LATE_AFTER = timedelta(minutes=15)
