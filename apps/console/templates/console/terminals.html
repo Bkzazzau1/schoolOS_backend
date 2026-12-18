@@ -1,0 +1,138 @@
+{% extends "console/base.html" %}
+{% block title %}Terminals · SkulGen console{% endblock %}
+{% block content %}
+<h1>Gate terminals</h1>
+<p class="muted">Fingerprint, card and face terminals are an add-on, paid for separately from the subscription.
+  A school orders in the app; SkulGen agrees the price, sets the machine up, delivers it and activates it here.
+  Until a terminal is activated, everything it sends is refused.</p>
+
+<div class="card">
+  <h2>Orders waiting</h2>
+  {% if open_orders %}
+    <table>
+      <thead><tr><th>School</th><th>Ordered</th><th>Contact</th><th>Note</th><th>Status</th><th>Activate a terminal for this order</th><th></th></tr></thead>
+      <tbody>
+      {% for order in open_orders %}
+        <tr>
+          <td><strong>{{ order.school.name }}</strong><br><span class="muted">by {{ order.orderedByName }}</span></td>
+          <td>{{ order.quantity }} terminal{{ order.quantity|pluralize }}<br><span class="muted">{{ order.orderedAt|slice:":10" }}</span></td>
+          <td>{{ order.contactPhone }}</td>
+          <td class="muted">{{ order.note|default:"-" }}</td>
+          <td>
+            <span class="pill tone-{% if order.status == 'requested' %}warn{% else %}info{% endif %}">{{ order.statusLabel }}</span>
+            {% if order.activatedSerials %}<br><span class="muted">{{ order.activatedSerials|length }} of {{ order.quantity }} active</span>{% endif %}
+            {% if order.statusNote %}<br><span class="muted">"{{ order.statusNote }}"</span>{% endif %}
+          </td>
+          <td>
+            <form method="post" class="inline">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="activate">
+              <input type="hidden" name="school_id" value="{{ order.school.id }}">
+              <input type="hidden" name="order_id" value="{{ order.id }}">
+              <input type="text" name="serial" size="14" required placeholder="Serial number">
+              <input type="text" name="name" size="10" placeholder="Main gate">
+              <button type="submit">Activate</button>
+            </form>
+          </td>
+          <td>
+            <form method="post" class="inline">
+              {% csrf_token %}
+              <input type="hidden" name="school_id" value="{{ order.school.id }}">
+              <input type="hidden" name="order_id" value="{{ order.id }}">
+              <input type="text" name="note" size="16" placeholder="Message to the school">
+              {% if order.status == 'requested' %}<button type="submit" name="action" value="arrange" class="button secondary">Arranging</button>{% endif %}
+              <button type="submit" name="action" value="decline" class="button secondary">Decline</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No orders waiting.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Activate a terminal without an order</h2>
+  <p class="muted">For a terminal agreed by phone or in person.</p>
+  <form method="post" class="action-row">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="activate">
+    <label>School
+      <select name="school_id" required>
+        <option value="">Choose</option>
+        {% for school in schools %}<option value="{{ school.id }}">{{ school.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Serial number <input type="text" name="serial" size="18" required></label>
+    <label>Where it is <input type="text" name="name" size="14" placeholder="Main gate"></label>
+    <button type="submit">Activate</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Active terminals</h2>
+  {% if terminals %}
+    <table>
+      <thead><tr><th>School</th><th>Terminal</th><th>Serial</th><th>Last heard from</th><th>Last punch</th><th></th></tr></thead>
+      <tbody>
+      {% for terminal in terminals %}
+        <tr>
+          <td>{{ terminal.school.name }}</td>
+          <td>{{ terminal.name|default:"-" }}{% if terminal.clock_ahead %} <span class="pill tone-serious">clock ahead</span>{% endif %}</td>
+          <td><code>{{ terminal.serial }}</code></td>
+          <td class="muted">{{ terminal.last_seen_at|date:"Y-m-d H:i"|default:"Never" }}</td>
+          <td class="muted">{{ terminal.last_punch_at|date:"Y-m-d H:i"|default:"None yet" }}</td>
+          <td>
+            <form method="post" class="inline" onsubmit="return confirm('Deactivate {{ terminal.serial }}? Anything it sends afterwards is refused.');">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="deactivate">
+              <input type="hidden" name="serial" value="{{ terminal.serial }}">
+              <button type="submit" class="button secondary">Deactivate</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No terminals active yet.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Setting a terminal up before delivery</h2>
+  <p>On the terminal: Menu, then Comm., then Cloud Server Setting (some models call it ADMS).</p>
+  <ul>
+    <li>Enable Domain Name: <strong>on</strong></li>
+    <li>Server address: <strong>api.skulgen.com</strong></li>
+    <li>Server port: <strong>80</strong></li>
+    <li>Proxy server: <strong>off</strong></li>
+  </ul>
+  <p class="muted">The terminal must accept a domain name; one that only takes an IP address cannot reach SkulGen.
+    Set its date and time correctly. Once it is online and activated here, it shows a "Last heard from" time within a minute.
+    Staff are enrolled on the terminal under the numbers the school sees in the app.</p>
+</div>
+
+<div class="card">
+  <h2>Recent closed orders</h2>
+  {% if closed_orders %}
+    <table>
+      <thead><tr><th>School</th><th>Ordered</th><th>Status</th><th>Terminals</th></tr></thead>
+      <tbody>
+      {% for order in closed_orders %}
+        <tr>
+          <td>{{ order.school.name }}</td>
+          <td>{{ order.quantity }} on {{ order.orderedAt|slice:":10" }}</td>
+          <td>{{ order.statusLabel }}{% if order.statusNote %} <span class="muted">"{{ order.statusNote }}"</span>{% endif %}</td>
+          <td class="muted">{{ order.activatedSerials|join:", "|default:"-" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">None yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

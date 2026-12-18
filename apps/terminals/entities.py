@@ -1,7 +1,10 @@
-"""The four synced records of the gate terminals, and who may touch each.
+"""The five synced records of the gate terminals, and who may touch each.
 
-- staff_gate_terminal: one per machine, named by its serial number. The owner
-  or administrator adds and removes them.
+- staff_gate_terminal: one per machine, named by its serial number. SkulGen
+  activates and deactivates them from its console; the app only reads them.
+- staff_gate_order: the owner ordering terminals from SkulGen (an add-on,
+  priced separately). SkulGen moves the order on; the owner may cancel it
+  until SkulGen starts.
 - staff_gate_numbers: the one list of who has which number on the terminals.
   The server fills it in; the owner or administrator may change a number.
   Staff receive only their own line.
@@ -23,54 +26,69 @@ from apps.sync.models import SyncRecord
 from apps.sync.registry import EntityHandler, MutationContext
 
 from . import numbers, services, store
-from .models import Terminal
+from .activation import MAX_TERMINALS
 
 KEEPERS = frozenset({"proprietor", "administrator"})
-MAX_TERMINALS = 10
-_SERIAL = re.compile(r"^[A-Z0-9]{4,32}$")
+MAX_OPEN_ORDERS = 3
+_ORDER_ID = re.compile(r"^ORDER-[0-9A-Za-z-]{4,60}$")
 
 
 class GateTerminalHandler(EntityHandler):
+    """Read-only from the app: SkulGen activates and deactivates terminals
+    (see activation.py), so `roles` is empty and every write is refused."""
+
     entity_type = store.TERMINAL
-    roles = KEEPERS
-    allow_delete = True
 
     def visible(self, membership, payload):
         return payload if membership.role in MANAGERS else None
 
-    def clean(self, ctx: MutationContext) -> dict:
-        serial = ctx.entity_id.strip().upper()
-        if serial != ctx.entity_id or not _SERIAL.match(serial):
-            raise Rejected("Type the serial number exactly as it is printed on the terminal: letters and numbers only.")
-        old = ctx.existing
-        if old is None:
-            listed = SyncRecord.objects.filter(school_id=ctx.membership.school_id, entity_type=store.TERMINAL, deleted=False)
-            if listed.count() >= MAX_TERMINALS:
-                raise Rejected(f"A school can register up to {MAX_TERMINALS} terminals.")
-        name = ctx.payload.get("name")
-        return {
-            "id": serial,
-            "name": " ".join(name.split())[:64] if isinstance(name, str) else "",
-            "addedByName": (old or {}).get("addedByName") or display_name(ctx.membership),
-            "addedAt": (old or {}).get("addedAt") or ctx.now,
-        }
 
-    def after_write(self, ctx: MutationContext, stored: dict) -> None:
-        school_id = ctx.membership.school_id
-        terminal = Terminal.objects.select_for_update().filter(serial=stored["id"]).first()
-        if terminal is None:
-            Terminal.objects.create(school_id=school_id, serial=stored["id"], name=stored["name"])
-        elif terminal.school_id == school_id:
-            terminal.name = stored["name"]
-            terminal.save(update_fields=["name"])
-        elif store.read(terminal.school_id, store.TERMINAL, terminal.serial) is not None:
-            raise Rejected("This terminal is already registered to another school. Check the serial number.")
-        else:
-            # Its last school removed it: the machine has changed hands, and starts clean.
-            terminal.delete()
-            Terminal.objects.create(school_id=school_id, serial=stored["id"], name=stored["name"])
-        numbers.refresh(school_id, create=True)
-        services.refresh_status(school_id)
+class GateOrderHandler(EntityHandler):
+    """The owner ordering terminals from SkulGen. Once placed, only SkulGen
+    moves an order on; the owner may still cancel it until SkulGen starts."""
+
+    entity_type = store.ORDER
+    roles = frozenset({"proprietor"})
+
+    def visible(self, membership, payload):
+        return payload if membership.role in KEEPERS else None
+
+    def clean(self, ctx: MutationContext) -> dict:
+        old = ctx.existing
+        if old is not None:
+            if ctx.payload.get("status") == "cancelled" and old.get("status") in ("requested", "cancelled"):
+                if old["status"] == "cancelled":
+                    return old
+                return {**old, "status": "cancelled", "statusNote": "", "statusChangedAt": ctx.now}
+            raise Rejected("Once SkulGen has started on an order it can no longer be changed here. Call SkulGen instead.")
+        if not _ORDER_ID.match(ctx.entity_id):
+            raise Rejected("This is not an order number.")
+        waiting = SyncRecord.objects.filter(
+            school_id=ctx.membership.school_id, entity_type=store.ORDER, deleted=False,
+            payload__status__in=("requested", "in_progress"),
+        )
+        if waiting.count() >= MAX_OPEN_ORDERS:
+            raise Rejected("You already have orders waiting for SkulGen. SkulGen will be in touch about those first.")
+        quantity = ctx.payload.get("quantity")
+        if isinstance(quantity, bool) or not isinstance(quantity, int) or not 1 <= quantity <= MAX_TERMINALS:
+            raise Rejected(f"Order between 1 and {MAX_TERMINALS} terminals.")
+        phone = re.sub(r"[^\d+]", "", str(ctx.payload.get("contactPhone") or ""))
+        if not 7 <= len(phone) <= 16:
+            raise Rejected("Give a phone number SkulGen can call you on.")
+        note = ctx.payload.get("note")
+        return {
+            "id": ctx.entity_id,
+            "quantity": quantity,
+            "contactPhone": phone,
+            "note": " ".join(note.split())[:500] if isinstance(note, str) else "",
+            "status": "requested",
+            "statusNote": "",
+            "activatedSerials": [],
+            "orderedByMembershipId": str(ctx.membership.id),
+            "orderedByName": display_name(ctx.membership),
+            "orderedAt": ctx.now,
+            "statusChangedAt": ctx.now,
+        }
 
 
 class GateNumbersHandler(EntityHandler):

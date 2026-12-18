@@ -51,6 +51,7 @@ from apps.announcements.models import PlatformAnnouncement
 from apps.announcements.services import create_announcement, end_announcement
 from apps.organizations.models import Organization
 from apps.schools.models import School
+from apps.terminals.activation import orders as terminal_orders
 
 _SOURCE = "console"
 
@@ -120,6 +121,7 @@ def dashboard(request):
             "needs_attention": needs_attention,
             "total_organizations": Organization.objects.filter(is_active=True).count(),
             "total_schools": School.objects.filter(is_active=True).count(),
+            "terminal_orders_waiting": len(terminal_orders(open_only=True)),
             "report": platform_subscription_report(),
             "school_growth": school_growth,
             "school_growth_total": sum(bucket["count"] for bucket in school_growth),

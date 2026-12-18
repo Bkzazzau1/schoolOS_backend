@@ -11,7 +11,7 @@ from apps.schools.models import Membership, Role
 from apps.staff.tests.helpers import PASSWORD, StaffTestCase
 from apps.sync.models import SyncRecord
 
-from .. import services, store
+from .. import activation, services, store
 from ..models import Punch, Terminal
 
 SERIAL = "CKJF201260123"
@@ -27,8 +27,9 @@ class GateCase(StaffTestCase):
         self.morning = (timezone.now().astimezone(self.zone) - timedelta(days=1)).replace(hour=7, minute=30, second=0, microsecond=0)
         self.day = self.morning.date().isoformat()
 
-    def register(self, serial=SERIAL, who=None, name="Main gate", school=None):
-        return self.push(store.TERMINAL, serial, {"id": serial, "name": name}, who=who or self.admin, school=school)
+    def register(self, serial=SERIAL, name="Main gate", school=None):
+        """SkulGen activating a terminal for a school, from its console."""
+        return activation.activate_terminal(school=school or self.school, serial=serial, name=name)
 
     def numbers(self, school=None):
         return self.stored(store.NUMBERS, "school", school).payload
@@ -55,37 +56,57 @@ class GateCase(StaffTestCase):
         return response.json()
 
 
-class RegisteringTests(GateCase):
-    def test_the_owner_or_administrator_registers_a_terminal_and_everyone_on_staff_gets_a_number(self):
-        self.ok(self.register())
+class ActivatingTests(GateCase):
+    def test_skulgen_activates_a_terminal_and_everyone_on_staff_gets_a_number(self):
+        self.assertEqual(self.register(" ckjf 201260123 "), SERIAL)
         self.assertEqual(Terminal.objects.get(serial=SERIAL).school, self.school)
+        self.assertEqual(self.stored(store.TERMINAL, SERIAL).payload["name"], "Main gate")
         listed = self.numbers()["numbers"]
         self.assertEqual({item["role"] for item in listed}, {"administrator", "principal", "teacher", "accountant", "staff", "driver"})
         self.assertEqual(sorted(int(item["number"]) for item in listed), [1, 2, 3, 4, 5, 6])
-        self.ok(self.register("ABCD1234", who=self.owner))
 
-    def test_nobody_else_registers_one(self):
-        for role in ("principal", "teacher", "accountant", "driver", "parent"):
-            self.rejected(self.register(who=self.members[role]), "role may not")
+    def test_nobody_at_the_school_can_add_change_or_remove_a_terminal_from_the_app(self):
+        for role in ("proprietor", "administrator", "principal", "teacher"):
+            who = self.members[role]
+            self.rejected(self.push(store.TERMINAL, "ABCD1234", {"id": "ABCD1234", "name": "Gate"}, who=who), "role may not")
+        self.register()
+        record = self.stored(store.TERMINAL, SERIAL)
+        for role in ("proprietor", "administrator"):
+            who = self.members[role]
+            self.rejected(self.push(store.TERMINAL, SERIAL, {"id": SERIAL, "name": "Back gate"}, who=who,
+                                    operation="update", base_version=record.version), "role may not")
+            self.rejected(self.push(store.TERMINAL, SERIAL, operation="delete", who=who), "role may not")
+        self.assertEqual(Terminal.objects.count(), 1)
 
     def test_the_serial_is_letters_and_numbers_as_printed(self):
-        for bad in ("abc123456", "AB", "AB-12345"):
-            self.rejected(self.register(bad), "serial number")
+        for bad in ("AB", "AB-12345", "", "A" * 33):
+            with self.assertRaisesMessage(activation.ActivationProblem, "serial number"):
+                self.register(bad)
 
-    def test_a_terminal_belongs_to_one_school_until_that_school_removes_it(self):
-        self.ok(self.register())
-        self.rejected(self.register(who=self.other_owner, school=self.other_school), "another school")
-        self.assertFalse(SyncRecord.objects.filter(school=self.other_school, entity_type=store.TERMINAL).exists())
-        self.ok(self.push(store.TERMINAL, SERIAL, operation="delete", who=self.admin))
+    def test_a_terminal_belongs_to_one_school_until_skulgen_deactivates_it(self):
+        self.register()
+        with self.assertRaisesMessage(activation.ActivationProblem, "active at BrightGate"):
+            self.register(school=self.other_school)
+        activation.deactivate_terminal(SERIAL)
+        self.assertTrue(self.stored(store.TERMINAL, SERIAL).deleted)
         self.assertEqual(self.client.get(f"/iclock/cdata?SN={SERIAL}&options=all").status_code, 404)
-        self.ok(self.register(who=self.other_owner, school=self.other_school))
+        self.register(school=self.other_school)
         self.assertEqual(Terminal.objects.get(serial=SERIAL).school, self.other_school)
+        with self.assertRaisesMessage(activation.ActivationProblem, "not active anywhere"):
+            activation.deactivate_terminal("NOPE1234")
+
+    def test_a_school_has_at_most_ten_terminals(self):
+        for n in range(10):
+            self.register(f"SERIAL{n:04d}")
+        with self.assertRaisesMessage(activation.ActivationProblem, "already has 10"):
+            self.register("SERIAL9999")
+        self.register("SERIAL0003", name="Renamed")  # one already active can still be renamed
 
 
 class TerminalCallingTests(GateCase):
     def setUp(self):
         super().setUp()
-        self.ok(self.register())
+        self.register()
         self.mine = self.number_of(self.teacher)
 
     def test_a_terminal_nobody_registered_is_refused_and_nothing_is_kept(self):
@@ -165,7 +186,7 @@ class TerminalCallingTests(GateCase):
         self.assertFalse(SyncRecord.objects.filter(entity_type=store.DAY, entity_id__startswith=str(driver.id)).exists())
 
     def test_a_terminal_cannot_write_into_another_school(self):
-        self.ok(self.register("OTHER12345", who=self.other_owner, school=self.other_school))
+        self.register("OTHER12345", school=self.other_school)
         self.upload(self.line(self.mine, self.morning), serial="OTHER12345")
         self.assertFalse(SyncRecord.objects.filter(entity_type=store.DAY).exists())
         self.assertEqual(Punch.objects.get().membership, None)
@@ -174,7 +195,7 @@ class TerminalCallingTests(GateCase):
 class NumbersTests(GateCase):
     def setUp(self):
         super().setUp()
-        self.ok(self.register())
+        self.register()
 
     def change(self, wanted, who=None):
         record = self.stored(store.NUMBERS, "school")
@@ -212,7 +233,7 @@ class NumbersTests(GateCase):
 class WhoSeesWhatTests(GateCase):
     def setUp(self):
         super().setUp()
-        self.ok(self.register())
+        self.register()
         self.upload(self.line(self.number_of(self.teacher), self.morning), self.line(999, self.morning))
 
     def of(self, who, entity_type):
