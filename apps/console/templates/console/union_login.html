@@ -1,0 +1,16 @@
+{% extends "console/union_base.html" %}
+{% block header_who %}{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 26rem; margin: 3rem auto;">
+  <h2>Union administrator sign-in</h2>
+  <p class="muted">For the administrator of a proprietors' union on SkulGen TransferVerify.
+    School staff sign in through the SkulGen app instead.</p>
+  {% if form.errors %}<ul class="messages"><li class="error">That email and password do not match.</li></ul>{% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <p><label>Email<br><input type="email" name="username" required autofocus style="width:100%"></label></p>
+    <p><label>Password<br><input type="password" name="password" required style="width:100%"></label></p>
+    <button type="submit">Sign in</button>
+  </form>
+</div>
+{% endblock %}

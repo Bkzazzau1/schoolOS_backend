@@ -1,0 +1,13 @@
+{% extends "console/base.html" %}
+{% block title %}SkulGen · Proprietors' union{% endblock %}
+{% block header_nav %}
+  <a class="brand" href="{% url 'console:union_home' %}"><span class="mark">S</span> SkulGen · Proprietors' union</a>
+{% endblock %}
+{% block header_who %}
+  {% if request.user.is_authenticated %}
+    <span class="who">{{ request.user.email }}
+      <a href="{% url 'console:union_password' %}">Change password</a>
+      <form method="post" action="{% url 'console:union_logout' %}" class="inline">{% csrf_token %}<button type="submit" class="button secondary">Sign out</button></form>
+    </span>
+  {% endif %}
+{% endblock %}

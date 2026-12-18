@@ -1,0 +1,81 @@
+{% extends "console/base.html" %}
+{% load console_extras %}
+{% block title %}Unions · SkulGen console{% endblock %}
+{% block content %}
+<h1>Proprietors' unions</h1>
+<p class="muted">A union is a group of schools that agree to share TransferVerify cases with each other.
+  Creating one here is SkulGen vouching that it is real. After that its own administrator - not SkulGen -
+  decides which schools are members, signing in at <a href="{{ union_login_url }}">{{ union_login_url }}</a>.</p>
+
+<div class="card">
+  <h2>Create a union</h2>
+  <form method="post" class="action-row">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create">
+    <label>Name <input type="text" name="name" size="32" required placeholder="e.g. Kaduna Private Schools Association"></label>
+    <label>Registration no. <input type="text" name="registration_reference" size="16" placeholder="optional"></label>
+    <label>Area covered <input type="text" name="geographic_scope" size="18" placeholder="e.g. Kaduna State"></label>
+    <button type="submit">Create union</button>
+  </form>
+</div>
+
+{% for row in unions %}
+<div class="card">
+  <h2>{{ row.union.name }} <span class="pill {{ row.union.status|status_tone }}">{{ row.union.get_status_display }}</span></h2>
+  <p class="muted">
+    {{ row.union.active_schools }} member school{{ row.union.active_schools|pluralize }}
+    · {{ row.union.pending_schools }} waiting for the union's decision
+    {% if row.union.geographic_scope %}· {{ row.union.geographic_scope }}{% endif %}
+    {% if row.union.registration_reference %}· Reg. {{ row.union.registration_reference }}{% endif %}
+  </p>
+
+  <table>
+    <thead><tr><th>Administrator</th><th>Email</th><th>Since</th><th></th></tr></thead>
+    <tbody>
+    {% for administrator in row.administrators %}
+      <tr>
+        <td>{{ administrator.user.get_full_name|default:"-" }}</td>
+        <td>{{ administrator.user.email }}</td>
+        <td class="muted">{{ administrator.added_at|date:"Y-m-d" }}</td>
+        <td>
+          <form method="post" class="inline">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="remove_admin">
+            <input type="hidden" name="association_id" value="{{ row.union.id }}">
+            <input type="hidden" name="administrator_id" value="{{ administrator.id }}">
+            <button type="submit" class="button secondary">Remove</button>
+          </form>
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="4" class="muted">Nobody administers this union yet, so no school can be approved into it.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <form method="post" class="action-row">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_admin">
+    <input type="hidden" name="association_id" value="{{ row.union.id }}">
+    <label>Name <input type="text" name="full_name" size="22" placeholder="e.g. Union Secretary"></label>
+    <label>Email <input type="email" name="email" size="28" required></label>
+    <button type="submit">Add administrator</button>
+  </form>
+
+  <form method="post" class="action-row">
+    {% csrf_token %}
+    <input type="hidden" name="association_id" value="{{ row.union.id }}">
+    {% if row.union.status == "active" %}
+      <input type="hidden" name="action" value="suspend">
+      <button type="submit" class="button danger">Suspend this union</button>
+      <span class="muted">Schools can no longer ask to join while it is suspended.</span>
+    {% else %}
+      <input type="hidden" name="action" value="activate">
+      <button type="submit" class="button secondary">Make active</button>
+    {% endif %}
+  </form>
+</div>
+{% empty %}
+<div class="card"><p class="muted">No unions yet.</p></div>
+{% endfor %}
+{% endblock %}

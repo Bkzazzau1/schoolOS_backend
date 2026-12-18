@@ -156,7 +156,7 @@
     .muted { color: var(--muted); }
     form.inline { display: inline; }
     label { font-size: .82rem; font-weight: 600; color: var(--ink); }
-    select, input[type=text], input[type=number], textarea {
+    select, input[type=text], input[type=number], input[type=email], input[type=password], textarea {
       padding: .5rem .6rem;
       border: 1px solid #CBD2DC;
       border-radius: 8px;
@@ -195,6 +195,8 @@
       background: var(--good-bg); color: var(--good);
       padding: .65rem 1rem; border-radius: 8px; margin-bottom: .5rem; font-weight: 600; font-size: .9rem;
     }
+    .messages li.error { background: var(--critical-bg); color: var(--critical); }
+    .messages li.warning { background: var(--warn-bg); color: var(--warn); }
     .action-row { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-top: .5rem; }
 
     .bar-chart { display: flex; align-items: flex-end; gap: 6px; height: 160px; margin-top: .75rem; border-bottom: 1px solid var(--line); }
@@ -213,6 +215,7 @@
 </head>
 <body>
 <header>
+  {% block header_nav %}
   <a class="brand" href="{% url 'console:dashboard' %}"><span class="mark">S</span> SkulGen console</a>
   <nav class="main-nav">
     <a class="{% nav_active 'dashboard' %}" href="{% url 'console:dashboard' %}">Dashboard</a>
@@ -221,15 +224,19 @@
     <a class="{% nav_active 'census_exceptions' %}" href="{% url 'console:census_exceptions' %}">Census</a>
     <a class="{% nav_active 'duplicate_payments' %}" href="{% url 'console:duplicate_payments' %}">Duplicates</a>
     <a class="{% nav_active 'announcements' %}" href="{% url 'console:announcements' %}">Announcements</a>
+    <a class="{% nav_active 'unions' %}" href="{% url 'console:unions' %}">Unions</a>
   </nav>
+  {% endblock %}
   <span class="spacer"></span>
+  {% block header_who %}
   {% if request.user.is_authenticated %}
     <span class="who">{{ request.user.email }} <a href="{% url 'admin:logout' %}">Sign out</a></span>
   {% endif %}
+  {% endblock %}
 </header>
 <main>
   {% if messages %}
-    <ul class="messages">{% for message in messages %}<li>{{ message }}</li>{% endfor %}</ul>
+    <ul class="messages">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>
   {% endif %}
   {% block content %}{% endblock %}
 </main>

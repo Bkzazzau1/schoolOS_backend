@@ -1,0 +1,14 @@
+{% extends "console/union_base.html" %}
+{% block content %}
+<h1>Your unions</h1>
+<div class="card">
+  <table>
+    <tbody>
+    {% for union in unions %}
+      <tr><td><a href="{% url 'console:union_detail' union.id %}">{{ union.name }}</a></td>
+          <td class="muted">{{ union.geographic_scope }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,119 @@
+{% extends "console/union_base.html" %}
+{% load console_extras %}
+{% block content %}
+{% if several %}<p><a href="{% url 'console:union_home' %}">&larr; All your unions</a></p>{% endif %}
+<h1>{{ union.name }}</h1>
+<p class="muted">You decide which schools are members. Member schools can see each other's published
+  TransferVerify cases when admitting a student. You do not see any student, family or debt - only the
+  member list and how much the network is used.</p>
+{% if union.status != "active" %}
+  <ul class="messages"><li class="warning">SkulGen has suspended this union, so schools cannot ask to join for now.</li></ul>
+{% endif %}
+
+<div class="card">
+  <div class="stat-row" style="display:flex; gap:2.5rem; flex-wrap:wrap;">
+    <div class="stat"><div style="font-size:1.6rem; font-weight:800;">{{ active|length }}</div><div class="label">Member schools</div></div>
+    <div class="stat"><div style="font-size:1.6rem; font-weight:800;">{{ pending|length }}</div><div class="label">Waiting for your decision</div></div>
+    <div class="stat"><div style="font-size:1.6rem; font-weight:800;">{{ open_cases }}</div><div class="label">Open cases shared in this union</div></div>
+    <div class="stat"><div style="font-size:1.6rem; font-weight:800;">{{ searches_30_days }}</div><div class="label">Admission checks, last 30 days</div></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Schools asking to join</h2>
+  {% if pending %}
+  <table>
+    <thead><tr><th>School</th><th>Location</th><th>Asked on</th><th>Your decision</th></tr></thead>
+    <tbody>
+    {% for item in pending %}
+      <tr>
+        <td>{{ item.school.name }}</td>
+        <td class="muted">{{ item.school.location|default:"-" }}</td>
+        <td class="muted">{{ item.requested_at|date:"Y-m-d" }}</td>
+        <td>
+          <form method="post" class="action-row">
+            {% csrf_token %}
+            <input type="hidden" name="membership_id" value="{{ item.id }}">
+            <input type="text" name="note" size="24" placeholder="Note (optional)">
+            <button type="submit" name="action" value="approve">Approve</button>
+            <button type="submit" name="action" value="reject" class="button secondary">Decline</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted">No school is waiting.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Member schools</h2>
+  {% if active %}
+  <table>
+    <thead><tr><th>School</th><th>Location</th><th>Member since</th><th></th></tr></thead>
+    <tbody>
+    {% for item in active %}
+      <tr>
+        <td>{{ item.school.name }}</td>
+        <td class="muted">{{ item.school.location|default:"-" }}</td>
+        <td class="muted">{{ item.decided_at|date:"Y-m-d"|default:"-" }}</td>
+        <td>
+          <form method="post" class="action-row">
+            {% csrf_token %}
+            <input type="hidden" name="membership_id" value="{{ item.id }}">
+            <input type="text" name="note" size="24" placeholder="Reason">
+            <button type="submit" name="action" value="suspend" class="button danger">Suspend</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted">No member schools yet.</p>
+  {% endif %}
+</div>
+
+{% if suspended %}
+<div class="card">
+  <h2>Suspended</h2>
+  <p class="muted">A suspended school can neither see the union's cases nor publish into it.</p>
+  <table>
+    <thead><tr><th>School</th><th>Suspended on</th><th>Reason</th><th></th></tr></thead>
+    <tbody>
+    {% for item in suspended %}
+      <tr>
+        <td>{{ item.school.name }}</td>
+        <td class="muted">{{ item.suspended_at|date:"Y-m-d" }}</td>
+        <td class="muted">{{ item.decision_note|default:"-" }}</td>
+        <td>
+          <form method="post" class="inline">
+            {% csrf_token %}
+            <input type="hidden" name="membership_id" value="{{ item.id }}">
+            <button type="submit" name="action" value="reinstate" class="button secondary">Reinstate</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if left %}
+<div class="card">
+  <h2>Declined or left</h2>
+  <table>
+    <thead><tr><th>School</th><th>On</th><th>Note</th></tr></thead>
+    <tbody>
+    {% for item in left %}
+      <tr><td>{{ item.school.name }}</td><td class="muted">{{ item.exited_at|date:"Y-m-d" }}</td>
+          <td class="muted">{{ item.decision_note|default:"-" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}
