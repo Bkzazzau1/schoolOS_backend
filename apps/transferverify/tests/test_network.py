@@ -259,6 +259,9 @@ class NetworkMatchEndpointTests(NetworkTestCase):
         candidates = response.json()["candidates"]
         self.assertEqual(len(candidates), 1)
         self.assertEqual(candidates[0]["sourceSchoolName"], self.school.name)
+        # The admitting school is told it really is in a network, so an empty
+        # answer elsewhere can be told apart from "nothing to check against".
+        self.assertEqual(response.json()["associations"], 1)
 
     def test_a_role_without_admissions_access_cannot_search(self):
         self.client.force_authenticate(self.other_principal.user)

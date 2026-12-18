@@ -123,7 +123,11 @@ class NetworkPhoneMatchView(APIView):
         if not isinstance(phone, str):
             return Response({"code": "transferverify_error", "message": "phone is required."}, status=status.HTTP_400_BAD_REQUEST)
         candidates = network_services.match_by_phone(membership=membership, phone=phone)
-        return Response({"candidates": candidates})
+        # How many association networks this school is actually in, so the app
+        # can say "there was nothing to check against" instead of a misleading
+        # "no matches" when the school has not joined one yet.
+        associations = len(association_services.active_association_ids(membership.school))
+        return Response({"candidates": candidates, "associations": associations})
 
 
 class SendVerificationRequestView(APIView):
