@@ -3,9 +3,13 @@ own administrator - who is not staff and belongs to no school - decides which
 schools are members, and sees nothing else."""
 
 import re
+from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.urls import reverse
+from django.utils import timezone
+
+from apps.console.models import SignInLock
 
 from apps.staff.tests.helpers import StaffTestCase
 from apps.students.models import GuardianLink, Student
@@ -121,6 +125,52 @@ class UnionAdministratorTests(StaffTestCase):
         response = self.client.post(reverse("console:union_login"), {"username": "secretary@union.ng", "password": "wrong"})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "do not match")
+
+    def _try(self, password, email="secretary@union.ng"):
+        return self.client.post(reverse("console:union_login"), {"username": email, "password": password})
+
+    def test_five_wrong_passwords_pause_the_email_and_then_even_the_right_one_is_refused(self):
+        for _ in range(4):
+            self.assertEqual(self._try("wrong").status_code, 200)
+        fifth = self._try("wrong")
+        self.assertEqual(fifth.status_code, 429)
+        self.assertContains(fifth, "paused for", status_code=429)
+        self.assertContains(fifth, "15 minutes", status_code=429)
+
+        right = self._try(self.temporary)
+        self.assertEqual(right.status_code, 429)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_the_pause_ends_by_itself(self):
+        for _ in range(5):
+            self._try("wrong")
+        SignInLock.objects.update(locked_until=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(self._try(self.temporary).status_code, 302)
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_a_right_password_wipes_earlier_slips_and_old_slips_expire(self):
+        for _ in range(4):
+            self._try("wrong")
+        self.assertEqual(self._try(self.temporary).status_code, 302)
+        self.assertFalse(SignInLock.objects.exists())
+        self.client.logout()
+
+        for _ in range(4):
+            self._try("wrong")
+        SignInLock.objects.update(window_started_at=timezone.now() - timedelta(minutes=16))
+        self.assertEqual(self._try("wrong").status_code, 200)  # a fresh count, not the fifth
+
+    def test_the_pause_is_per_email_matches_any_spelling_and_treats_a_made_up_email_the_same(self):
+        for _ in range(5):
+            self._try("wrong", email="  Secretary@Union.NG ")
+        self.assertEqual(self._try(self.temporary).status_code, 429)
+
+        for _ in range(4):
+            self.assertEqual(self._try("wrong", email="nobody@nowhere.ng").status_code, 200)
+        self.assertEqual(self._try("wrong", email="nobody@nowhere.ng").status_code, 429)
+
+        self.client.force_login(self.owner.user)  # somebody else is unaffected
+        self.assertEqual(self.client.get(reverse("console:union_home")).status_code, 403)
 
     def test_a_visitor_is_sent_to_the_union_sign_in_not_the_staff_one(self):
         response = self.client.get(self.detail)

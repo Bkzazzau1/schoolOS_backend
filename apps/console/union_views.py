@@ -24,6 +24,7 @@ from django.views.decorators.http import require_POST
 
 from apps.core.errors import Rejected
 from apps.transferverify import associations
+from .models import SignInLock
 from apps.transferverify.models import (
     AssociationMembershipStatus,
     AssociationStatus,
@@ -102,11 +103,35 @@ def unions(request):
 
 
 class UnionLoginView(LoginView):
+    """Five wrong passwords for one email within fifteen minutes locks that
+    email for fifteen minutes (see SignInLock). While locked, even the right
+    password is refused, and the page says the same thing whether or not the
+    email belongs to anyone."""
+
     template_name = "console/union_login.html"
     redirect_authenticated_user = False
 
     def get_success_url(self):
         return reverse("console:union_home")
+
+    def post(self, request, *args, **kwargs):
+        minutes = SignInLock.minutes_locked(request.POST.get("username", ""))
+        if minutes:
+            return self._locked(minutes)
+        return super().post(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        SignInLock.clear(self.request.POST.get("username", ""))
+        return super().form_valid(form)
+
+    def form_invalid(self, form):
+        minutes = SignInLock.record_failure(self.request.POST.get("username", ""))
+        if minutes:
+            return self._locked(minutes)
+        return super().form_invalid(form)
+
+    def _locked(self, minutes: int):
+        return self.render_to_response(self.get_context_data(form=self.get_form_class()(self.request), locked_minutes=minutes), status=429)
 
 
 class UnionPasswordChangeView(PasswordChangeView):

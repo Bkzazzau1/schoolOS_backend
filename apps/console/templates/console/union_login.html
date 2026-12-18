@@ -5,7 +5,13 @@
   <h2>Union administrator sign-in</h2>
   <p class="muted">For the administrator of a proprietors' union on SkulGen TransferVerify.
     School staff sign in through the SkulGen app instead.</p>
-  {% if form.errors %}<ul class="messages"><li class="error">That email and password do not match.</li></ul>{% endif %}
+  {% if locked_minutes %}
+    <ul class="messages"><li class="error">Too many wrong attempts. Sign-in for this email is paused for
+      {{ locked_minutes }} minute{{ locked_minutes|pluralize }}. Try again after that.</li></ul>
+  {% elif form.errors %}
+    <ul class="messages"><li class="error">That email and password do not match. After 5 wrong attempts
+      sign-in for the email is paused for 15 minutes.</li></ul>
+  {% endif %}
   <form method="post">
     {% csrf_token %}
     <p><label>Email<br><input type="email" name="username" required autofocus style="width:100%"></label></p>
