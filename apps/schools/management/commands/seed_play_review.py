@@ -593,11 +593,12 @@ class Command(BaseCommand):
                     continue
                 marks = []
                 for index, student in enumerate(roster):
-                    turn = (taught + index) % 4
+                    # Mostly present: the second pupil misses one lesson in eight, the third
+                    # is late for one in eight, so the figures read like an ordinary class.
                     status = "present"
-                    if index and turn == 2:
+                    if index == 1 and taught % 8 == 4:
                         status = "absent"
-                    elif index and turn == 0:
+                    elif index == 2 and taught % 8 == 6:
                         status = "late"
                     marks.append({"studentId": student.student_code, "status": status, "note": ""})
                 taught += 1
@@ -670,27 +671,30 @@ class Command(BaseCommand):
                     "sequence": sequence, "title": title, "description": "",
                 })
 
-        # A Mathematics test scored and handed in by the teacher, now waiting for the Principal.
-        test_id = _id("assessment-js-mth-1")
-        base = {
-            "id": test_id, "classSubjectId": str(class_subject("JS-MTH").id), "termId": term_id,
-            "type": "test", "title": "First General Mathematics test", "maximumScore": 20, "weight": 10,
-        }
-        if self._state(school, "academic_assessment", test_id) is None:
-            self._step(teacher, teacher_membership, "academic_assessment", test_id, {**base, "action": "saveDraft"})
-        if self._state(school, "academic_assessment", test_id) == "draft":
-            self._step(teacher, teacher_membership, "academic_assessment", test_id, {**base, "action": "publish"})
-        if self._state(school, "academic_assessment", test_id) == "published":
-            record = SyncRecord.objects.get(school=school, entity_type="academic_assessment", entity_id=test_id)
-            marks = (16, 9, 13)
-            entries = [
-                {"studentId": entry["studentId"], "score": marks[index % len(marks)]}
-                for index, entry in enumerate(record.payload.get("entries") or [])
-            ]
-            self._step(teacher, teacher_membership, "academic_assessment", test_id,
-                       {"id": test_id, "action": "saveScores", "entries": entries})
-            self._step(teacher, teacher_membership, "academic_assessment", test_id,
-                       {"id": test_id, "action": "submit", "entries": []})
+        # Tests scored and handed in by the teacher, waiting for the Principal's review.
+        for slug, code, title, marks in (
+            ("assessment-js-mth-1", "JS-MTH", "First General Mathematics test", (16, 9, 13)),
+            ("assessment-js-eng-1", "JS-ENG", "First English Studies test", (15, 12, 17)),
+        ):
+            test_id = _id(slug)
+            base = {
+                "id": test_id, "classSubjectId": str(class_subject(code).id), "termId": term_id,
+                "type": "test", "title": title, "maximumScore": 20, "weight": 10,
+            }
+            if self._state(school, "academic_assessment", test_id) is None:
+                self._step(teacher, teacher_membership, "academic_assessment", test_id, {**base, "action": "saveDraft"})
+            if self._state(school, "academic_assessment", test_id) == "draft":
+                self._step(teacher, teacher_membership, "academic_assessment", test_id, {**base, "action": "publish"})
+            if self._state(school, "academic_assessment", test_id) == "published":
+                record = SyncRecord.objects.get(school=school, entity_type="academic_assessment", entity_id=test_id)
+                entries = [
+                    {"studentId": entry["studentId"], "score": marks[index % len(marks)]}
+                    for index, entry in enumerate(record.payload.get("entries") or [])
+                ]
+                self._step(teacher, teacher_membership, "academic_assessment", test_id,
+                           {"id": test_id, "action": "saveScores", "entries": entries})
+                self._step(teacher, teacher_membership, "academic_assessment", test_id,
+                           {"id": test_id, "action": "submit", "entries": []})
 
         # What Secondary is charged this term, and who leads the section.
         term = f"{label} \u00b7 Term 1"

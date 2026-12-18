@@ -398,7 +398,7 @@ class SeedPlayReviewTests(APITestCase):
         records = self._pulled(login, logins[login])
         self.assertEqual({item["name"] for item in records["academic_class"] if item["section"] == "Secondary"}, {"JSS 1"})
         waiting = [item for item in records["academic_assessment"] if item["state"] == "submitted"]
-        self.assertEqual([item["title"] for item in waiting], ["First General Mathematics test"])
+        self.assertEqual(sorted(item["title"] for item in waiting), ["First English Studies test", "First General Mathematics test"])
         self.assertEqual(len(waiting[0]["entries"]), 3)
         self.assertEqual(len([item for item in records["academic_timetable_entry"] if item["className"] == "JSS 1"]), 13)
         # The spare subject teacher exists as staff but nobody is handed their password.
@@ -412,7 +412,8 @@ class SeedPlayReviewTests(APITestCase):
         school = School.objects.get(name="Play Review Academy")
         principal = Membership.objects.get(school=school, role="principal")
         waiting = next(
-            item for item in self._pulled(login, logins[login])["academic_assessment"] if item["state"] == "submitted"
+            item for item in self._pulled(login, logins[login])["academic_assessment"]
+            if item["state"] == "submitted" and item["subject"] == "General Mathematics"
         )
         self.assertIsNone(waiting["principalReview"])
         record = SyncRecord.objects.get(school=school, entity_type="academic_assessment", entity_id=waiting["id"])
