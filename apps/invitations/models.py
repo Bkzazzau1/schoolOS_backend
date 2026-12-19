@@ -74,6 +74,12 @@ class StaffLink(models.Model):
     membership = models.OneToOneField(Membership, on_delete=models.CASCADE, related_name="staff_link")
     linked_at = models.DateTimeField(auto_now_add=True)
     linked_via = models.ForeignKey(StaffInvitation, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    #: For a login made the moment the person was approved, with their phone number as
+    #: the first password (apps.invitations.welcome): when the email telling them how
+    #: to sign in was last accepted by the mail service. Not proof it was read.
+    welcome_sent_at = models.DateTimeField(null=True, blank=True)
+    #: The kind of error, when the last try to send that email failed. Never the password.
+    welcome_error = models.CharField(max_length=100, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["school", "staff_id"], name="one_login_per_staff_record")]

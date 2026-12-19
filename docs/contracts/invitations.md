@@ -563,5 +563,19 @@ implemented in the app.
 - **Link host**: `INVITATION_LINK_HOST` (live: `api.skulgen.com`) wins over the school's own address, because
   schools' `<name>.skulgen.com` addresses are not served yet; without it, the school's verified primary address,
   then `INVITATION_FALLBACK_HOST`.
+- **Login at approval, and the welcome email** (`apps/invitations/welcome.py`): approving someone whose email has
+  no account yet and whose phone is a real Nigerian number makes their login at once, with that phone number
+  (`080…`, 11 digits) as a first password they must change (`provision_staff_login`). No invitation is made. After
+  the approval is saved they get a welcome email, in the school's name like the invitation: where to sign in
+  (`SIGN_IN_WEB_URL`, `APP_DOWNLOAD_URL`), the email to sign in with, and that the first password is their phone
+  number, naming only its last three digits (left out if the number on the record no longer matches the
+  password). Never the password, a salary, a NIN or a link. When it was sent, or the kind of error, is kept on
+  the `StaffLink` (`welcome_sent_at`, `welcome_error`).
+- **Owner, about a login**: `GET .../invitation/` also returns `login {email, passwordChosen, madeAtApproval,
+  welcomeSentAt, welcomeFailed}` once the staff member has a login. `POST owner/schools/<school>/staff/<staffId>/welcome/`
+  (owner, principal, administrator) sends the welcome email again, answering like `GET .../invitation/`; refused
+  with `not_linked` (404), `already_signed_in` (409: they chose their own password, or the login came from an
+  invitation), `too_soon` (429, within a minute of the last one) or `email_failed` (422). `POST .../invitation/`
+  for someone who already has a login is refused (`already_linked`, 409) before anything is changed.
 - **Still open**: file upload of documents on the web page (it records a note for each required document instead),
   and the app screens (accept page, onboarding form). No Flutter integration yet.

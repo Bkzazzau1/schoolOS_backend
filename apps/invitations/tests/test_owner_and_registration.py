@@ -319,16 +319,21 @@ class EndToEndTests(InviteTestCase):
         self.assertTrue(Notification.objects.filter(recipient=self.owner, kind="staff_invitation_accepted").exists())
 
     def test_from_proposal_to_a_registered_staff_member_by_instant_bootstrap(self):
-        """The now-default whole journey - no email at all: proposed, approved
+        """The now-default whole journey - no link to follow: proposed, approved
         (which immediately provisions a login with the phone number as a
-        temporary password), signs in, registered, owner told."""
+        temporary password, and emails how to sign in), signs in, registered,
+        owner told."""
         mail.outbox.clear()
         phone = fresh_phone()
         self.ok(self.propose(name="Zainab Musa", systemRole="teacher", email="zainab@school.ng", phone=phone))
         with self.captureOnCommitCallbacks(execute=True):
             approved = self.approve(self.owner, self.last_proposal_id)
         staff_id = approved.json()["staffId"]
-        self.assertEqual(mail.outbox, [])  # nobody was emailed a link
+        # Only the welcome email: how to sign in, with no link and not the password.
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].subject, "Your SkulGen login for BrightGate")
+        self.assertNotIn("/invite/", mail.outbox[0].body)
+        self.assertNotIn(phone, mail.outbox[0].body)
 
         user = User.objects.get(email="zainab@school.ng")
         self.assertTrue(user.must_change_password)

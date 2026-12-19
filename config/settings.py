@@ -219,6 +219,10 @@ INVITATION_FALLBACK_HOST = env("INVITATION_FALLBACK_HOST", default="")
 # (<name>.skulgen.com) are not served by this server, a link on them would lead
 # nowhere; this host serves the invitation pages (/invite/...) itself.
 INVITATION_LINK_HOST = env("INVITATION_LINK_HOST", default="")
+# Where the welcome email tells a new staff member to sign in (apps.invitations.welcome):
+# the web app, and the page the Android app is downloaded from.
+SIGN_IN_WEB_URL = env("SIGN_IN_WEB_URL", default="https://app.skulgen.com").rstrip("/")
+APP_DOWNLOAD_URL = env("APP_DOWNLOAD_URL", default="https://skulgen.com/download/")
 
 # How email leaves the server: EMAIL_URL (any SMTP relay, e.g. Brevo's with an SMTP key),
 # or BREVO_API_KEY (Brevo's web API). With neither, production refuses to send rather

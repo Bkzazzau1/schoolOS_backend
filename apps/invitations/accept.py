@@ -146,7 +146,7 @@ def _finish_linking(school, staff_id: str, user, role: str, *, joined_message: s
         membership=membership
     ).exists():
         raise InvitationError("already_linked", "This staff record or this account is already linked.", 409)
-    StaffLink.objects.create(school=school, staff_id=staff_id, membership=membership, linked_via=linked_via)
+    link = StaffLink.objects.create(school=school, staff_id=staff_id, membership=membership, linked_via=linked_via)
 
     # The staff record now says whose it is. Only the server ever writes this.
     profile = records.read(school, PROFILE, staff_id) or {}
@@ -160,7 +160,7 @@ def _finish_linking(school, staff_id: str, user, role: str, *, joined_message: s
         f"{directory.get('name', 'A staff member')} {joined_message}",
         {"staffId": staff_id},
     )
-    return {"user": user, "membership": membership, "staffId": staff_id}
+    return {"user": user, "membership": membership, "staffId": staff_id, "link": link}
 
 
 def _resolve_user(invitation, signed_in_user, password, first_name, last_name):

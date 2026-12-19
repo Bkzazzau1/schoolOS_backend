@@ -6,7 +6,8 @@ from apps.core.permissions import require_membership
 from apps.staff.constants import DIRECTORY, INVITE_PENDING, INVITER_ROLES, PROFILE
 from apps.sync import records
 
-from . import service, unlink as unlinking
+from . import service, unlink as unlinking, welcome
+from .models import StaffLink
 from .service import InvitationError
 from .views_public import error_response
 
@@ -36,6 +37,9 @@ class StaffInvitationView(APIView):
         if profile is None or records.read(school, DIRECTORY, staff_id) is None:
             return error_response(InvitationError("not_found", "That staff member was not found.", 404))
         email = (body.validated_data.get("email") or profile.get("onboardingEmail") or "").lower()
+        if StaffLink.objects.filter(school=school, staff_id=staff_id).exists():
+            # Checked before anything is written, so a submitted registration is not reopened.
+            return error_response(InvitationError("already_linked", "This staff member already has a login.", 409))
         try:
             if email != profile.get("onboardingEmail") or profile.get("onboardingStatus") != INVITE_PENDING:
                 # A resend reopens the request, with the corrected email.
@@ -51,6 +55,23 @@ class StaffInvitationView(APIView):
         if not service.revoke(owner.school, staff_id, by=owner):
             return error_response(InvitationError("not_found", "There is no pending invitation.", 404))
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class WelcomeEmailView(APIView):
+    """POST owner/schools/<school>/staff/<staffId>/welcome/  - owner, principal, administrator
+
+    Email again how to sign in, to a staff member whose login was made when they were
+    approved, for as long as they have not signed in. Answers with the same status as
+    GET .../invitation/.
+    """
+
+    def post(self, request, school_id, staff_id):
+        member = require_membership(request.user, school_id, roles=sorted(INVITER_ROLES))
+        try:
+            welcome.send_again(member.school, staff_id)
+        except InvitationError as error:
+            return error_response(error)
+        return Response(service.describe(member.school, staff_id))
 
 
 class UnlinkView(APIView):

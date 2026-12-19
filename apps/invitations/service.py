@@ -76,21 +76,37 @@ def revoke(school, staff_id: str, *, by=None) -> bool:
 
 
 def describe(school, staff_id: str) -> dict:
-    """The newest invitation for a staff record, for the owner. Never the link."""
+    """The newest invitation for a staff record, and their login if they have one,
+    for the owner. Never the link or a password."""
     latest = StaffInvitation.objects.filter(school=school, staff_id=staff_id).first()
-    linked = StaffLink.objects.filter(school=school, staff_id=staff_id).exists()
+    link = StaffLink.objects.select_related("membership__user").filter(school=school, staff_id=staff_id).first()
+    extra = {"login": _describe_login(link)} if link is not None else {}
     if latest is None:
-        return {"status": "none", "linked": linked}
+        return {"status": "none", "linked": link is not None, **extra}
     status = latest.status
     if status == StaffInvitation.Status.PENDING and latest.is_expired:
         status = "expired"
     last = latest.events.last()
     return {
         "status": status,
-        "linked": linked,
+        "linked": link is not None,
         "email": latest.email,
         "sentAt": latest.sent_at.isoformat() if latest.sent_at else None,
         "expiresAt": latest.expires_at.isoformat(),
         "acceptedAt": latest.accepted_at.isoformat() if latest.accepted_at else None,
         "lastEvent": {"event": last.event, "at": last.at.isoformat(), "detail": last.detail} if last else None,
+        **extra,
+    }
+
+
+def _describe_login(link: StaffLink) -> dict:
+    """The login's email, whether they have signed in and chosen their own password
+    yet, and the welcome email (apps.invitations.welcome) for a login made at approval."""
+    user = link.membership.user
+    return {
+        "email": user.email,
+        "passwordChosen": not user.must_change_password,
+        "madeAtApproval": link.linked_via_id is None,
+        "welcomeSentAt": link.welcome_sent_at.isoformat() if link.welcome_sent_at else None,
+        "welcomeFailed": bool(link.welcome_error),
     }

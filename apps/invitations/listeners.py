@@ -1,6 +1,7 @@
 """Reacting to the staff feature: when someone is asked to register, give them a
 working login - immediately, with their own phone number as a temporary password
-they must change on first sign-in, the same as a student/parent account. An emailed
+they must change on first sign-in, the same as a student/parent account - and email
+them how to sign in (apps.invitations.welcome; never the password). An emailed
 registration link is only the fallback, for the one case that needs a person present
 to prove they own the address (their email already belongs to an existing account).
 The staff feature does not know this feature exists."""
@@ -12,6 +13,7 @@ from django.dispatch import receiver
 
 from apps.staff.signals import registration_requested
 
+from . import welcome
 from .accept import provision_staff_login
 from .models import StaffLink
 from .service import InvitationError, create_invitation
@@ -40,6 +42,10 @@ def give_login_when_registration_is_requested(
         logger.exception("Could not provision a login directly for %s", staff_id)
         provisioned = None
     if provisioned is not None:
+        # Sent after the change that made the login is saved, so a rolled-back
+        # approval never tells anyone they have a login.
+        link_id = provisioned["link"].id
+        transaction.on_commit(lambda: welcome.send_welcome(link_id))
         return
 
     try:
