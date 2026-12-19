@@ -83,11 +83,14 @@ INSTALLED_APPS = [
     "apps.transferverify",
     "apps.unions",
     "apps.terminals",
+    "apps.releases",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "apps.core.web_app.WebAppAccessMiddleware",
+    # After the web app's access headers, so a browser can read the "update required" answer.
+    "apps.releases.middleware.UpdateRequiredMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "apps.domains.middleware.SchoolHostMiddleware",
@@ -223,6 +226,8 @@ INVITATION_LINK_HOST = env("INVITATION_LINK_HOST", default="")
 # the web app, and the page the Android app is downloaded from.
 SIGN_IN_WEB_URL = env("SIGN_IN_WEB_URL", default="https://app.skulgen.com").rstrip("/")
 APP_DOWNLOAD_URL = env("APP_DOWNLOAD_URL", default="https://skulgen.com/download/")
+# Where an app installed from Google Play is sent to update (apps.releases).
+PLAY_STORE_URL = env("PLAY_STORE_URL", default="https://play.google.com/store/apps/details?id=com.skulgen.app")
 
 # How email leaves the server: EMAIL_URL (any SMTP relay, e.g. Brevo's with an SMTP key),
 # or BREVO_API_KEY (Brevo's web API). With neither, production refuses to send rather

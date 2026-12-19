@@ -28,4 +28,5 @@ urlpatterns = [
     path("", include("apps.smartcollect.urls")),
     path("", include("apps.mandates.urls")),
     path("", include("apps.media.urls")),
+    path("", include("apps.releases.urls")),
 ]

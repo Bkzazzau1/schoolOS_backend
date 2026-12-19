@@ -76,6 +76,28 @@ sudo -u skulgen .venv/bin/python manage.py collectstatic --noinput
 systemctl restart skulgen-api.service
 ```
 
+## Releasing the app: every release blocks the one before
+
+The app tells the API which build it is and where it came from (`X-SkulGen-Channel`,
+`X-SkulGen-Build`); `apps.releases.middleware` refuses any build older than the newest
+release recorded for its channel (426 `update_required`), and the app then shows
+"Update SkulGen" and nothing else. Builds before 28 do not send the headers and are
+never blocked.
+
+Record a release as the **last** step, once its files can be downloaded, because
+everyone on an older build of that channel is blocked at that moment:
+
+```
+# web app: after the new build is in /var/www/skulgen-site/app
+sudo -u skulgen .venv/bin/python manage.py record_app_release web 28 --app-version 1.0.0
+# APK: after skulgen.com/download/ offers it
+sudo -u skulgen .venv/bin/python manage.py record_app_release apk 28 --app-version 1.0.0
+```
+
+Google Play builds are made with `--dart-define=APP_CHANNEL=play` and recorded in the
+console (Releases) only once Google shows the build as live. A release recorded by
+mistake is withdrawn there, and the one before it applies again.
+
 ## Prepared but not installed: billing automation timers
 
 `skulgen-roster-meters.{service,timer}` and `skulgen-billing-cycles.{service,timer}`

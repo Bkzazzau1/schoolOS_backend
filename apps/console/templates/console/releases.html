@@ -1,0 +1,87 @@
+{% extends "console/base.html" %}
+{% block title %}App releases · SkulGen console{% endblock %}
+{% block content %}
+<h1>App releases</h1>
+<p class="muted">Every release blocks the one before it. Once a build is recorded for a channel, anyone on an
+  older build there sees "Update SkulGen" and cannot continue until they update. Apps from before build 28 do not
+  say which build they are, so they are never blocked.</p>
+
+<div class="card">
+  <h2>Current builds</h2>
+  <table>
+    <thead><tr><th>Channel</th><th>Newest build</th><th>Released</th><th>Older builds are sent to</th></tr></thead>
+    <tbody>
+    {% for row in channels %}
+      <tr>
+        <td>{{ row.label }}</td>
+        <td>{% if row.latest %}<strong>{{ row.latest.build }}</strong>{% if row.latest.version %} <span class="muted">({{ row.latest.version }})</span>{% endif %}{% else %}<span class="muted">none recorded</span>{% endif %}</td>
+        <td class="muted">{% if row.latest %}{{ row.latest.released_at|date:"Y-m-d H:i" }}{% endif %}</td>
+        <td class="muted">{{ row.download_url }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Record a release</h2>
+  <p class="muted">Use this for Google Play, once Google shows the new build as live. The web app and the APK on
+    skulgen.com are recorded by the release itself. Record a build only after it can be downloaded: everyone on an
+    older build is blocked at once.</p>
+  <form method="post" class="action-row"
+        onsubmit="return confirm('Everyone on an older build of this channel will be blocked until they update. Record this release?');">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="record">
+    <label>Channel
+      <select name="channel" required>
+        {% for value, label in channel_choices %}<option value="{{ value }}"{% if value == "play" %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Build <input type="number" name="build" min="1" required style="width:6rem" placeholder="28"></label>
+    <label>Version <input type="text" name="version" size="8" placeholder="1.0.0"></label>
+    <label>Note <input type="text" name="note" size="24" placeholder="optional"></label>
+    <button type="submit">Record release</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>History</h2>
+  {% if history %}
+    <table>
+      <thead><tr><th>Channel</th><th>Build</th><th>Version</th><th>Released</th><th>Recorded by</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for release in history %}
+        <tr>
+          <td>{{ release.channel_label }}</td>
+          <td>{{ release.build }}</td>
+          <td class="muted">{{ release.version }}</td>
+          <td class="muted">{{ release.released_at|date:"Y-m-d H:i" }}</td>
+          <td class="muted">{{ release.recorded_by.email|default:"release script" }}</td>
+          <td>
+            {% if release.withdrawn_at %}
+              <span class="pill tone-muted">withdrawn {{ release.withdrawn_at|date:"Y-m-d" }}</span>
+            {% else %}
+              <span class="pill tone-good">released</span>
+            {% endif %}
+            {% if release.note %}<div class="muted">{{ release.note }}</div>{% endif %}
+          </td>
+          <td>
+            {% if not release.withdrawn_at %}
+              <form method="post" class="inline"
+                    onsubmit="return confirm('Withdraw build {{ release.build }}? It stops blocking older builds.');">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="withdraw">
+                <input type="hidden" name="release_id" value="{{ release.id }}">
+                <button type="submit" class="button secondary">Withdraw</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No releases recorded yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

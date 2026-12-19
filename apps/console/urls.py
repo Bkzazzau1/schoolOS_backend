@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import terminal_views, union_views, views
+from . import release_views, terminal_views, union_views, views
 
 app_name = "console"
 
@@ -15,6 +15,7 @@ urlpatterns = [
     path("duplicate-payments/", views.duplicate_payments, name="duplicate_payments"),
     path("announcements/", views.announcements, name="announcements"),
     path("terminals/", terminal_views.terminals, name="terminals"),
+    path("releases/", release_views.releases, name="releases"),
     # SkulGen's own staff: which proprietors' unions exist and who administers each.
     path("unions/", union_views.unions, name="unions"),
     # The union's own administrator - not SkulGen staff, and nothing above is open to them.

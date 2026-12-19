@@ -15,7 +15,8 @@ from django.conf import settings
 from django.http import HttpResponse
 
 _PATHS = ("/api/",)
-_ALLOW_HEADERS = "authorization, content-type, accept"
+# x-skulgen-*: which build of the app is calling (apps.releases.middleware).
+_ALLOW_HEADERS = "authorization, content-type, accept, x-skulgen-channel, x-skulgen-build"
 _ALLOW_METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 
 
