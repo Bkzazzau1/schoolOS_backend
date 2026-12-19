@@ -1,5 +1,8 @@
+import re
+
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.test import Client
 
 from apps.invitations.models import StaffInvitation, StaffLink
 from apps.notifications.models import Notification
@@ -202,8 +205,23 @@ class WebPageTests(InviteTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "BrightGate")
         self.assertContains(response, "Musa Ibrahim")
-        self.assertEqual(response["Referrer-Policy"], "no-referrer")
+        self.assertEqual(response["Referrer-Policy"], "same-origin")
+        self.assertContains(response, '<meta name="referrer" content="same-origin">')
         self.assertIn("no-store", response["Cache-Control"])
+        self.assertNotContains(response, "SchoolOS")
+        self.assertNotContains(response, "schoolos://")
+
+    def test_a_browser_can_post_the_form_past_the_csrf_check(self):
+        # A browser sends the page's own origin with its form, unless the page's referrer
+        # policy is "no-referrer": then it sends "Origin: null", which the CSRF check refuses.
+        browser = Client(enforce_csrf_checks=True)
+        page = browser.get(self.page, **self.host).content.decode()
+        token = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', page).group(1)
+        form = {"csrfmiddlewaretoken": token, "password": "a-good-long-password-1",
+                "password2": "a-good-long-password-1", "first_name": "Musa", "last_name": "Ibrahim"}
+        self.assertEqual(browser.post(self.page, form, HTTP_ORIGIN="null", **self.host).status_code, 403)
+        response = browser.post(self.page, form, HTTP_ORIGIN="http://brightgate.schoolos.ng", **self.host)
+        self.assertEqual((response.status_code, response["Location"]), (302, "/invite/registration/"))
 
     def test_a_bad_link_shows_a_plain_page_with_a_404(self):
         self.assertEqual(self.client.get("/invite/nope/", **self.host).status_code, 404)

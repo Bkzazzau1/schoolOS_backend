@@ -29,7 +29,9 @@ BACKEND = "django.contrib.auth.backends.ModelBackend"
 
 def _page(request, template: str, context: dict | None = None, status: int = 200) -> HttpResponse:
     response = render(request, f"invitations/{template}.html", context or {}, status=status)
-    response["Referrer-Policy"] = "no-referrer"  # never pass the link on to another site
+    # Never pass the link on to another site. Not "no-referrer": with that, browsers
+    # send "Origin: null" on this page's own form, and the CSRF check refuses it.
+    response["Referrer-Policy"] = "same-origin"
     return response
 
 

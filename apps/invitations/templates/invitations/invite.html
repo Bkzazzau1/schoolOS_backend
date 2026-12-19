@@ -9,7 +9,7 @@
   <form method="post" autocomplete="off">
     {% csrf_token %}
     {% if info.accountExists %}
-      <p class="hint">You already have a SchoolOS account with this email. Enter your password to continue.</p>
+      <p class="hint">You already have a SkulGen account with this email. Enter your password to continue.</p>
       <label for="password">Your password</label>
       <input id="password" name="password" type="password" required autocomplete="current-password">
     {% else %}
@@ -25,7 +25,7 @@
     {% endif %}
     <button type="submit">Continue</button>
   </form>
-  <p class="hint">This link works until {{ info.expiresAt|slice:":10" }}. Have the SchoolOS app?
-     <a href="schoolos://invite/{{ token }}">Open it in the app</a>.</p>
+  <p class="hint">This link works until {{ info.expiresAt|slice:":10" }}. Using the SkulGen app instead? Tap
+     "I have an invitation link" on its sign-in screen and paste the link from your email.</p>
 </div>
 {% endblock %}
