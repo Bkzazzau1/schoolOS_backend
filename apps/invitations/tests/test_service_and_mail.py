@@ -112,10 +112,12 @@ class EmailTests(InviteTestCase):
                 pass
         self.assertEqual(len(mail.outbox), 0)
 
-    def test_it_comes_from_the_schools_official_address_to_the_person(self):
+    def test_it_comes_in_the_schools_name_and_replies_go_to_the_school(self):
         staff_id, token = self.staff_with_link(email="musa@school.ng")
         message = mail.outbox[-1]
-        self.assertEqual(message.from_email, '"BrightGate Academy Office" <office@brightgate.schoolos.ng>')
+        # The mail service only sends from SkulGen's own, verified domain.
+        self.assertEqual(message.from_email, "BrightGate Academy Office via SkulGen <no-reply@skulgen.com>")
+        self.assertEqual(message.reply_to, ["office@brightgate.schoolos.ng"])
         self.assertEqual(message.to, ["musa@school.ng"])
         self.assertIn("BrightGate", message.subject)
 
@@ -135,11 +137,12 @@ class EmailTests(InviteTestCase):
         for private in ["345678", "12345678901", "08031234567", "Mathematics"]:
             self.assertNotIn(private, body)
 
-    def test_without_an_official_address_the_platform_sender_is_used(self):
+    def test_without_an_official_address_there_is_no_reply_address(self):
         self.school.official_email = ""
         self.school.save()
         self.staff_with_link()
-        self.assertEqual(mail.outbox[-1].from_email, "SkulGen <no-reply@skulgen.com>")
+        self.assertEqual(mail.outbox[-1].reply_to, [])
+        self.assertTrue(mail.outbox[-1].from_email.endswith("via SkulGen <no-reply@skulgen.com>"))
 
     def test_a_sent_email_is_recorded(self):
         staff_id, _ = self.staff_with_link()

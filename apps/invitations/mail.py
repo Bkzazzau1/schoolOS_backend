@@ -1,12 +1,15 @@
 """Sending the invitation email.
 
-It is sent from the school's own official address, and contains the school, the
+It is sent in the school's name from SkulGen's sending address, with replies going
+to the school's own official address, and contains the school, the
 person's name and role, who invited them, when the link expires, and the link. It
 never contains a salary, a NIN or anything else personal.
 
 The link is never logged or stored. A failed send is recorded as an event (with the
 kind of error, not the link), so the owner can see it and resend.
 """
+
+from email.utils import formataddr, parseaddr
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
@@ -40,10 +43,18 @@ def link_url(school, token: str) -> str:
 
 
 def sender_for(school) -> str:
-    if school.official_email:
-        name = school.official_sender_name or school.name
-        return f'"{name}" <{school.official_email}>'
-    return settings.DEFAULT_FROM_EMAIL
+    """Who the email says it is from: the school, by name, at SkulGen's own
+    sending address. The mail service only sends from addresses on a domain
+    SkulGen has proven it owns, so a school's own address (often a Gmail) cannot
+    be the sender itself; replies still go to the school (see reply_to_for)."""
+    _, address = parseaddr(settings.DEFAULT_FROM_EMAIL)
+    name = (school.official_sender_name or school.name or "").replace('"', "").strip()
+    return formataddr((f"{name} via SkulGen", address)) if name and address else settings.DEFAULT_FROM_EMAIL
+
+
+def reply_to_for(school) -> list[str]:
+    """Replies go to the school's official address, when it has one."""
+    return [school.official_email] if school.official_email else []
 
 
 def _compose(invitation: StaffInvitation, url: str) -> tuple[str, str]:
@@ -72,7 +83,9 @@ def send_invitation(invitation_id, token: str) -> None:
         return
     try:
         subject, body = _compose(invitation, link_url(invitation.school, token))
-        EmailMultiAlternatives(subject, body, sender_for(invitation.school), [invitation.email]).send()
+        EmailMultiAlternatives(
+            subject, body, sender_for(invitation.school), [invitation.email], reply_to=reply_to_for(invitation.school)
+        ).send()
     except Exception as error:  # noqa: BLE001 - recorded, and the owner can resend
         InvitationEvent.objects.create(
             invitation=invitation, event="failed", detail={"error": type(error).__name__, "message": str(error)[:200]}
