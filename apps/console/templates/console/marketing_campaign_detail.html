@@ -1,0 +1,156 @@
+{% extends "console/base.html" %}
+{% block title %}{{ campaign.title }} · SkulGen console{% endblock %}
+{% block content %}
+<style>
+  .preview { max-width: 24rem; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: #fff; box-shadow: 0 8px 24px rgba(8,45,91,.12); }
+  .preview img { display: block; width: 100%; }
+  .preview .inner { padding: 1.1rem 1.25rem 1.25rem; }
+  .preview h3 { font-size: 1.1rem; color: var(--navy-ink); margin: 0 0 .5rem; }
+  .preview p { margin: 0 0 .6rem; font-size: .92rem; line-height: 1.5; }
+  .preview .buttons { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .9rem; }
+  .sms-bubble { max-width: 22rem; background: #EEF0F3; border-radius: 14px 14px 14px 4px; padding: .7rem .9rem; font-size: .9rem; white-space: pre-wrap; }
+  .side-by-side { display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: flex-start; }
+  .problems { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: .7rem 1rem; margin: 0 0 1rem; font-weight: 600; font-size: .88rem; }
+  .problems li { margin: .2rem 0; }
+  dl.facts { display: grid; grid-template-columns: 9rem 1fr; gap: .45rem 1rem; margin: 0; font-size: .9rem; }
+  dl.facts dt { color: var(--muted); font-weight: 600; }
+  dl.facts dd { margin: 0; }
+</style>
+
+<div class="page-head">
+  <div>
+    <a href="{% url 'console:marketing' %}" class="muted" style="text-decoration:none">← Marketing</a>
+    <h1 style="margin-top:.35rem">{{ campaign.title }}</h1>
+  </div>
+  <div class="action-row">
+    {% if campaign.status == "draft" %}
+      <a class="button secondary" href="{% url 'console:campaign_edit' campaign.id %}">Edit</a>
+    {% endif %}
+    <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="copy"><button type="submit" class="button secondary">Copy</button></form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="side-by-side" style="justify-content:space-between">
+    <dl class="facts" style="flex:1 1 26rem">
+      <dt>Status</dt>
+      <dd>
+        {% if campaign.status == "draft" %}<span class="pill tone-muted">draft - not sent</span>
+        {% elif campaign.status == "scheduled" %}<span class="pill tone-info">scheduled</span> starts {{ campaign.effective_from|date:"d M Y, H:i" }}
+        {% elif ended %}<span class="pill tone-muted">ended</span> {{ campaign.effective_until|date:"d M Y, H:i" }}
+        {% elif campaign.status == "sending" %}<span class="pill tone-warn">sending</span>
+        {% else %}<span class="pill tone-good">sent</span>{% if campaign.by_popup %} · pop-up showing{% endif %}{% endif %}
+      </dd>
+      <dt>Kind</dt><dd>{% if campaign.is_marketing %}Marketing{% else %}Service notice (goes to people who turned off SkulGen news too){% endif %}</dd>
+      <dt>Sent by</dt><dd>{{ campaign.channels|join:", "|default:"Nothing ticked yet" }}</dd>
+      <dt>For</dt><dd>{{ groups_text }}</dd>
+      <dt>Schools</dt><dd>{{ schools_text }}</dd>
+      <dt>Starts</dt><dd>{{ campaign.effective_from|date:"d M Y, H:i"|default:"When sent" }}</dd>
+      <dt>Pop-up stops</dt><dd>{{ campaign.effective_until|date:"d M Y, H:i"|default:"When ended" }}</dd>
+      {% if campaign.sent_at %}<dt>Went out</dt><dd>{{ campaign.sent_at|date:"d M Y, H:i" }}{% if campaign.finished_at %} · done {{ campaign.finished_at|date:"H:i" }}{% endif %}</dd>{% endif %}
+    </dl>
+    <div style="flex:0 0 auto">
+      {% if campaign.status == "draft" %}
+        {% if problems %}
+          <ul class="problems">{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+        {% else %}
+          <form method="post" onsubmit="return confirm('Send this campaign to {{ reach.people }} people at {{ reach.schools }} schools?');">
+            {% csrf_token %}<input type="hidden" name="action" value="send">
+            <button type="submit">{% if starts_later %}Schedule it{% else %}Send now{% endif %}</button>
+          </form>
+        {% endif %}
+      {% elif campaign.status == "scheduled" %}
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="unschedule"><button type="submit" class="button secondary">Take back to draft</button></form>
+      {% elif not ended %}
+        <form method="post" onsubmit="return confirm('End this campaign? The pop-up stops and nothing more is sent.');">
+          {% csrf_token %}<input type="hidden" name="action" value="end"><button type="submit" class="button danger">End now</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>{% if not_sent %}Who it reaches, as things stand{% else %}Who it reached when it went out{% endif %}</h2>
+  <div class="stat-grid">
+    <div class="stat"><div class="n">{{ reach.schools }}</div><div class="label">schools</div></div>
+    <div class="stat"><div class="n">{{ reach.people }}</div><div class="label">people</div></div>
+    {% if campaign.by_inbox %}<div class="stat"><div class="n">{{ reach.inbox }}</div><div class="label">inbox messages</div></div>{% endif %}
+    {% if campaign.by_email %}<div class="stat"><div class="n">{{ reach.emails }}</div><div class="label">emails{% if reach.emailsOptedOut %} · {{ reach.emailsOptedOut }} turned off{% endif %} · {{ reach.noEmail }} with no email</div></div>{% endif %}
+    {% if campaign.by_sms %}<div class="stat"><div class="n">{{ reach.phones }}</div><div class="label">phones{% if reach.smsOptedOut %} · {{ reach.smsOptedOut }} turned off{% endif %} · {{ reach.noPhone }} with no number · {{ sms_cost_pages }} SMS page(s) in all</div></div>{% endif %}
+  </div>
+  {% if reach_groups %}
+    <p class="muted" style="margin-bottom:0">{% for label, n in reach_groups %}{{ label }}: <b>{{ n }}</b>{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% if sample_schools %}
+    <details style="margin-top:.75rem"><summary class="muted">The schools{% if reach.schools > 30 %} (first 30){% endif %}</summary>
+      <p>{% for school in sample_schools %}{{ school.name }}{% if school.state %} <span class="muted">({{ school.get_state_display }}{% if school.lga %}, {{ school.lga }}{% endif %})</span>{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+    </details>
+  {% endif %}
+</div>
+
+{% if numbers %}
+<div class="card">
+  <h2>Numbers</h2>
+  <table>
+    <thead><tr><th>Way</th><th>What happened</th></tr></thead>
+    <tbody>
+      {% if campaign.by_popup %}<tr><td>Pop-up</td><td><b>{{ numbers.popup.seen }}</b> saw it · <b>{{ numbers.popup.clicked }}</b> pressed the button</td></tr>{% endif %}
+      {% if campaign.by_inbox %}<tr><td>Inbox</td><td><b>{{ numbers.inbox.delivered }}</b> delivered · <b>{{ numbers.inbox.read }}</b> read</td></tr>{% endif %}
+      {% if campaign.by_email %}<tr><td>Email</td><td><b>{{ numbers.email.sent }}</b> sent · {{ numbers.email.waiting }} waiting · {{ numbers.email.failed }} failed · {{ numbers.email.optedOut }} turned off{% if numbers.email.notSentEnded %} · {{ numbers.email.notSentEnded }} not sent (ended){% endif %} · <b>{{ numbers.email.clicked }}</b> pressed the button · {{ numbers.email.unsubscribed }} stopped SkulGen news</td></tr>{% endif %}
+      {% if campaign.by_sms %}<tr><td>SMS</td><td><b>{{ numbers.sms.sent }}</b> sent · {{ numbers.sms.waiting }} waiting{% if numbers.sms.waiting %} (texts go out between 8 AM and 8 PM){% endif %} · {{ numbers.sms.failed }} failed · {{ numbers.sms.optedOut }} turned off{% if numbers.sms.notSentEnded %} · {{ numbers.sms.notSentEnded }} not sent (ended){% endif %}</td></tr>{% endif %}
+    </tbody>
+  </table>
+  {% if failures %}
+    <h3 style="margin-top:1.25rem">Recent problems</h3>
+    <table>
+      <thead><tr><th>To</th><th>Way</th><th>Tries</th><th>Status</th><th>Why</th></tr></thead>
+      <tbody>{% for d in failures %}<tr><td>{{ d.address }}</td><td>{{ d.get_channel_display }}</td><td>{{ d.attempts }}</td><td>{{ d.get_status_display }}</td><td class="muted">{{ d.detail }}</td></tr>{% endfor %}</tbody>
+    </table>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>How it looks</h2>
+  <div class="side-by-side">
+    <div>
+      <p class="chart-subtitle">Pop-up, inbox and email</p>
+      <div class="preview">
+        {% if picture_url %}<img src="{{ picture_url }}" alt="">{% endif %}
+        <div class="inner">
+          <h3>{{ campaign.title }}</h3>
+          {% for p in paragraphs %}<p>{{ p }}</p>{% endfor %}
+          <div class="buttons">
+            <span class="button secondary">Close</span>
+            {% if campaign.button_label %}<a class="button" href="{{ campaign.button_url }}" target="_blank" rel="noopener">{{ campaign.button_label }}</a>{% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+    {% if campaign.by_sms %}
+    <div>
+      <p class="chart-subtitle">SMS{% if reach.smsPages %} · {{ reach.smsPages }} page(s){% endif %}</p>
+      <div class="sms-bubble">{{ campaign.sms_text|default:"(no text written yet)" }}</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Send yourself a test</h2>
+  <div class="action-row">
+    <form method="post" class="action-row">{% csrf_token %}<input type="hidden" name="action" value="test_email">
+      <input type="email" name="to" value="{{ request.user.email }}" size="28" aria-label="Email address">
+      <button type="submit" class="button secondary">Send test email</button>
+    </form>
+    {% if campaign.by_sms %}
+    <form method="post" class="action-row">{% csrf_token %}<input type="hidden" name="action" value="test_sms">
+      <input type="text" name="phone" size="14" placeholder="080..." aria-label="Phone number">
+      <button type="submit" class="button secondary" {% if not sms_ready %}disabled title="SMS is not connected yet"{% endif %}>Send test SMS</button>
+    </form>
+    {% endif %}
+  </div>
+  <p class="muted" style="margin-bottom:0">Tests aren't counted, and the email's button goes straight to its link.</p>
+</div>
+{% endblock %}

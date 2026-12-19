@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ campaign.title }}</title>
+</head>
+<body style="margin:0;padding:0;background:#F4F7FB;font-family:Arial,Helvetica,sans-serif;color:#172B4D;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F7FB;">
+    <tr><td align="center" style="padding:24px 12px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#FFFFFF;border-radius:12px;overflow:hidden;">
+        <tr><td style="background:#082D5B;border-bottom:3px solid #00C896;padding:14px 24px;color:#FFFFFF;font-size:18px;font-weight:bold;">SkulGen</td></tr>
+        {% if picture %}<tr><td><img src="{{ picture }}" alt="" width="560" style="display:block;width:100%;max-width:560px;height:auto;border:0;"></td></tr>{% endif %}
+        <tr><td style="padding:24px;">
+          <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#082D5B;">{{ campaign.title }}</h1>
+          {% for paragraph in paragraphs %}<p style="margin:0 0 14px;font-size:16px;line-height:1.55;">{{ paragraph }}</p>{% endfor %}
+          {% if button %}
+          <table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 6px;"><tr>
+            <td style="background:#00C896;border-radius:8px;">
+              <a href="{{ button }}" style="display:inline-block;padding:12px 22px;font-size:16px;font-weight:bold;color:#0A2647;text-decoration:none;">{{ campaign.button_label }}</a>
+            </td>
+          </tr></table>
+          {% endif %}
+        </td></tr>
+        <tr><td style="padding:16px 24px;border-top:1px solid #E2E6EC;font-size:12px;line-height:1.5;color:#5A6B85;">
+          {% if school_name %}You get this because you use SkulGen at {{ school_name }}.<br>{% endif %}
+          <a href="{{ sign_in }}" style="color:#00A87C;">Open SkulGen</a>{% if unsubscribe %} · <a href="{{ unsubscribe }}" style="color:#5A6B85;">Stop SkulGen news by email</a>{% endif %}
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

@@ -74,6 +74,16 @@ class User(AbstractUser):
     # placeholder kept only so a school's history still has something to point at.
     deleted_at = models.DateTimeField(null=True, blank=True)
 
+    # The number SkulGen may text this person on (11 digits, 080...), given by
+    # the person themselves - an owner when registering, anyone in their account
+    # settings. Blank means "use the number my school has for me", if any.
+    phone = models.CharField(max_length=11, blank=True, default="", db_default="")
+    # Whether this person wants SkulGen's own news and offers (apps.announcements
+    # campaigns marked as marketing) by email and by SMS. Service notices, and
+    # everything their school sends them, are not affected.
+    marketing_emails = models.BooleanField(default=True, db_default=True)
+    marketing_sms = models.BooleanField(default=True, db_default=True)
+
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS: list[str] = []
 

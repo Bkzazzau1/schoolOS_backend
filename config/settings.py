@@ -242,6 +242,18 @@ else:
     EMAIL_BACKEND = "apps.invitations.mail.NotConfiguredBackend"
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="SkulGen <no-reply@skulgen.com>")
 
+# Campaigns (apps.announcements): the address this server is reached on from the
+# internet, for links and pictures in campaign emails (https://api.skulgen.com).
+PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", default="https://api.skulgen.com").rstrip("/")
+CAMPAIGN_FROM_EMAIL = env("CAMPAIGN_FROM_EMAIL", default="") or DEFAULT_FROM_EMAIL
+# Campaign texts go through Termii (apps.announcements.termii). The base URL is the
+# account's own, from the Termii dashboard; the sender ID must be approved by Termii.
+# With no key, campaigns cannot be sent by SMS and the console says so.
+TERMII_API_KEY = env("TERMII_API_KEY", default="")
+TERMII_BASE_URL = env("TERMII_BASE_URL", default="").rstrip("/")
+TERMII_SENDER_ID = env("TERMII_SENDER_ID", default="SkulGen")
+TERMII_CHANNEL = env("TERMII_CHANNEL", default="generic")
+
 # SkulGen SaaS payment collection. Secret keys are server-only; native/web
 # clients receive only provider checkout URLs/access codes created by this API.
 PAYSTACK_SECRET_KEY = env("PAYSTACK_SECRET_KEY", default="")

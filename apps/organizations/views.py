@@ -1,11 +1,13 @@
 from collections.abc import Mapping
 
+from django.db import transaction
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.schools.models import School
+from apps.schools.places import STATE_LABELS, STATE_VALUES, set_place
 
 from .models import OrganizationMembership
 from .services import (
@@ -45,6 +47,9 @@ def _school_payload(school: School) -> dict:
         "name": school.name,
         "schoolType": school.school_type,
         "location": school.location,
+        "state": school.state,
+        "stateLabel": STATE_LABELS.get(school.state, ""),
+        "lga": school.lga,
         "isActive": school.is_active,
     }
 
@@ -108,13 +113,24 @@ class OrganizationSchoolsView(APIView):
         if not isinstance(location, str):
             raise ValidationError({"message": "Enter the school location."})
 
-        school, membership = provision_school(
-            actor=request.user,
-            organization_id=organization_id,
-            name=name,
-            school_type=school_type,
-            location=location,
-        )
+        # State and LGA are asked for by builds from 29 on; older builds don't send them.
+        state = payload.get("state") or ""
+        lga = payload.get("lga") or ""
+        if not isinstance(state, str) or (state and state not in STATE_VALUES):
+            raise ValidationError({"message": "Choose the school's state from the list."})
+        if not isinstance(lga, str):
+            raise ValidationError({"message": "Enter the school's LGA."})
+
+        with transaction.atomic():
+            school, membership = provision_school(
+                actor=request.user,
+                organization_id=organization_id,
+                name=name,
+                school_type=school_type,
+                location=location,
+            )
+            if state or lga:
+                set_place(school, state=state, lga=lga)
         return Response(
             {
                 "school": _school_payload(school),
@@ -122,3 +138,30 @@ class OrganizationSchoolsView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+class OrganizationSchoolPlaceView(APIView):
+    """PUT organizations/<org>/schools/<school>/place/ {state, lga}
+
+    Which state and LGA one of the organization's schools is in - for schools
+    created before the app asked. Only the account's owner or administrator.
+    """
+
+    def put(self, request, organization_id, school_id):
+        membership = _organization_membership(request.user, organization_id)
+        if not membership.can_create_schools:
+            raise PermissionDenied("Your account role cannot change this organization's schools.")
+        school = School.objects.filter(id=school_id, organization_id=organization_id, is_active=True).first()
+        if school is None:
+            raise PermissionDenied("This school is not in your organization.")
+        payload = _request_payload(request)
+        state, lga = payload.get("state"), payload.get("lga")
+        if not isinstance(state, str) or not state:
+            raise ValidationError({"message": "Choose the school's state."})
+        if not isinstance(lga, str) or not lga.strip():
+            raise ValidationError({"message": "Enter the school's LGA."})
+        try:
+            set_place(school, state=state, lga=lga)
+        except ValueError as problem:
+            raise ValidationError({"message": str(problem)}) from problem
+        return Response({"school": _school_payload(school)})

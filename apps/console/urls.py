@@ -1,6 +1,7 @@
 from django.urls import path
+from django.views.generic import RedirectView
 
-from . import release_views, terminal_views, union_views, views
+from . import marketing_views, release_views, terminal_views, union_views, views
 
 app_name = "console"
 
@@ -13,7 +14,12 @@ urlpatterns = [
     path("schools/<uuid:school_id>/discount/", views.school_discount, name="school_discount"),
     path("census/", views.census_exceptions, name="census_exceptions"),
     path("duplicate-payments/", views.duplicate_payments, name="duplicate_payments"),
-    path("announcements/", views.announcements, name="announcements"),
+    # Campaigns took over from the pop-up-only announcements page; old links still land.
+    path("announcements/", RedirectView.as_view(pattern_name="console:marketing"), name="announcements"),
+    path("marketing/", marketing_views.campaigns, name="marketing"),
+    path("marketing/campaigns/new/", marketing_views.campaign_edit, name="campaign_new"),
+    path("marketing/campaigns/<uuid:campaign_id>/", marketing_views.campaign_detail, name="campaign_detail"),
+    path("marketing/campaigns/<uuid:campaign_id>/edit/", marketing_views.campaign_edit, name="campaign_edit"),
     path("terminals/", terminal_views.terminals, name="terminals"),
     path("releases/", release_views.releases, name="releases"),
     # SkulGen's own staff: which proprietors' unions exist and who administers each.

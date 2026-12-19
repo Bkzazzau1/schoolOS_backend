@@ -1,0 +1,17 @@
+[Unit]
+Description=Start due SkulGen campaigns and send their waiting emails and texts (send_campaigns)
+After=network.target postgresql.service
+
+[Service]
+Type=oneshot
+User=skulgen
+Group=skulgen
+WorkingDirectory=/opt/skulgen/backend
+EnvironmentFile=/opt/skulgen/backend/.env
+ExecStart=/opt/skulgen/backend/.venv/bin/python manage.py send_campaigns
+TimeoutStartSec=120
+ProtectSystem=strict
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+ReadWritePaths=/opt/skulgen/backend/media

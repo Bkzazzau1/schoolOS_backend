@@ -1,0 +1,186 @@
+{% extends "console/base.html" %}
+{% block title %}{% if campaign %}Edit {{ campaign.title }}{% else %}New campaign{% endif %} · SkulGen console{% endblock %}
+{% block content %}
+<style>
+  .form-grid { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+  .field label.top { display: block; margin-bottom: .35rem; }
+  .field input[type=text], .field input[type=url], .field textarea { width: 100%; }
+  .field .hint { color: var(--muted); font-size: .78rem; margin-top: .3rem; font-weight: 400; }
+  .checks { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; }
+  .checks label { font-weight: 500; display: inline-flex; gap: .4rem; align-items: center; }
+  .pick-box { max-height: 15rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; columns: 3 12rem; }
+  .pick-box label { display: block; font-weight: 500; padding: .12rem 0; break-inside: avoid; }
+  .scope-part { margin-top: .9rem; padding: 1rem; border: 1px dashed var(--line); border-radius: 10px; }
+  .scope-part h3 { font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: .9rem 0 .4rem; }
+  .scope-part h3:first-child { margin-top: 0; }
+  input[type=datetime-local], input[type=url] { padding: .45rem .6rem; border: 1px solid #CBD2DC; border-radius: 8px; font-family: inherit; font-size: .88rem; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  @media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
+</style>
+
+<div class="page-head">
+  <h1>{% if campaign %}Edit draft{% else %}New campaign{% endif %}</h1>
+  <a class="button secondary" href="{% if campaign %}{% url 'console:campaign_detail' campaign.id %}{% else %}{% url 'console:marketing' %}{% endif %}">Cancel</a>
+</div>
+
+<form method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+
+  <div class="card">
+    <h2>The message</h2>
+    <div class="form-grid">
+      <div class="field">
+        <label class="top" for="title">Title</label>
+        <input type="text" id="title" name="title" maxlength="120" required value="{{ values.title }}" placeholder="e.g. Pay for the year, get 2 months free">
+        <div class="hint">The pop-up's heading, the inbox message's title and the email's subject.</div>
+      </div>
+      <div class="field">
+        <label class="top" for="body">Message</label>
+        <textarea id="body" name="body" rows="6" required placeholder="Write it the way you'd say it to an owner.">{{ values.body }}</textarea>
+      </div>
+      <div class="field">
+        <label class="top" for="picture">Picture (optional)</label>
+        {% if picture_url %}<img src="{{ picture_url }}" alt="" style="display:block;max-width:22rem;border-radius:8px;margin-bottom:.5rem">
+          <label><input type="checkbox" name="remove_picture"> Remove this picture</label>{% endif %}
+        <input type="file" id="picture" name="picture" accept="image/png,image/jpeg">
+        <div class="hint">PNG or JPEG, up to 1 MB. Shown above the message in the pop-up and the email; a wide picture (about 1200 × 600) looks best.</div>
+      </div>
+      <div class="two">
+        <div class="field">
+          <label class="top" for="button_label">Button words (optional)</label>
+          <input type="text" id="button_label" name="button_label" maxlength="40" value="{{ values.button_label }}" placeholder="e.g. See the offer">
+        </div>
+        <div class="field">
+          <label class="top" for="button_url">Button link</label>
+          <input type="url" id="button_url" name="button_url" maxlength="500" value="{{ values.button_url }}" placeholder="https://skulgen.com/..." style="width:100%">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>How it's sent</h2>
+    <div class="checks">
+      <label><input type="checkbox" name="by_popup" {% if values.by_popup %}checked{% endif %}> Pop-up in the app</label>
+      <label><input type="checkbox" name="by_inbox" {% if values.by_inbox %}checked{% endif %}> In-app inbox</label>
+      <label><input type="checkbox" name="by_email" {% if values.by_email %}checked{% endif %}> Email</label>
+      <label><input type="checkbox" name="by_sms" id="by_sms" {% if values.by_sms %}checked{% endif %}> SMS{% if not sms_ready %} <span class="pill tone-warn">not connected yet</span>{% endif %}</label>
+    </div>
+    <div class="field" style="margin-top:1rem">
+      <label class="top" for="sms_text">Text message (for SMS)</label>
+      <textarea id="sms_text" name="sms_text" rows="3" maxlength="480" placeholder="Short and plain. e.g. SkulGen: pay for the year before Jan 31 and get 2 months free. Open the app to see.">{{ values.sms_text }}</textarea>
+      <div class="hint"><span id="sms_count">0</span> characters · <span id="sms_pages">0</span> SMS page(s) per person. One page is 160 characters; longer texts cost a page per 153.</div>
+    </div>
+    <h3 style="margin-top:1.25rem">What kind of message</h3>
+    <div class="checks" style="margin-top:.5rem">
+      <label><input type="radio" name="kind" value="marketing" {% if values.kind != "service" %}checked{% endif %}> Marketing - not sent by email or SMS to people who turned SkulGen news off</label>
+      <label><input type="radio" name="kind" value="service" {% if values.kind == "service" %}checked{% endif %}> Service notice - goes to everyone (planned downtime, a price change)</label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Who it's for</h2>
+    <div class="checks">
+      {% for value, label in groups %}
+        <label><input type="checkbox" name="audience_groups" value="{{ value }}" {% if value in chosen.audience_groups %}checked{% endif %}> {{ label }}</label>
+      {% endfor %}
+    </div>
+
+    <h3 style="margin-top:1.25rem">Which schools</h3>
+    <div class="checks" style="margin-top:.5rem">
+      <label><input type="radio" name="school_scope" value="all" {% if values.school_scope == "all" or not values.school_scope %}checked{% endif %}> Every school</label>
+      <label><input type="radio" name="school_scope" value="filtered" {% if values.school_scope == "filtered" %}checked{% endif %}> Schools that match…</label>
+      <label><input type="radio" name="school_scope" value="chosen" {% if values.school_scope == "chosen" %}checked{% endif %}> Schools I pick</label>
+    </div>
+
+    <div class="scope-part" data-scope="filtered">
+      <p class="muted" style="margin-top:0">A school must match every group you tick something in. Leave a group empty to not filter by it.</p>
+      <h3>State</h3>
+      <div class="pick-box">
+        {% for value, label in states %}<label><input type="checkbox" name="states" value="{{ value }}" {% if value in chosen.states %}checked{% endif %}> {{ label }}</label>{% endfor %}
+      </div>
+      <h3>LGA</h3>
+      {% if lgas %}
+        <div class="pick-box">
+          {% for lga in lgas %}<label><input type="checkbox" name="lgas" value="{{ lga }}" {% if lga in chosen.lgas %}checked{% endif %}> {{ lga }}</label>{% endfor %}
+        </div>
+      {% else %}
+        <p class="muted">No school has given its LGA yet.</p>
+      {% endif %}
+      <h3>Plan status</h3>
+      <div class="checks">
+        {% for value, label in plan_statuses %}<label><input type="checkbox" name="plan_statuses" value="{{ value }}" {% if value in chosen.plan_statuses %}checked{% endif %}> {{ label }}</label>{% endfor %}
+      </div>
+      <h3>School type</h3>
+      <div class="checks">
+        {% for value, label in school_types %}<label><input type="checkbox" name="school_types" value="{{ value }}" {% if value in chosen.school_types %}checked{% endif %}> {{ label }}</label>{% endfor %}
+      </div>
+      <h3>Union (with all its chapters)</h3>
+      {% if unions %}
+        <div class="pick-box" style="columns:1">
+          {% for union, depth in unions %}<label style="margin-left:{{ depth }}.25rem"><input type="checkbox" name="unions" value="{{ union.id }}" {% if union.id|stringformat:"s" in chosen.unions %}checked{% endif %}> {{ union.name }}{% if union.level %} <span class="muted">· {{ union.level }}</span>{% endif %}</label>{% endfor %}
+        </div>
+      {% else %}
+        <p class="muted">No unions yet.</p>
+      {% endif %}
+    </div>
+
+    <div class="scope-part" data-scope="chosen">
+      <input type="text" id="school_filter" placeholder="Find a school by name or place" style="width:100%;margin-bottom:.6rem">
+      <div class="pick-box" id="school_box" style="columns:2 16rem">
+        {% for school in schools %}<label data-search="{{ school.name|lower }} {{ school.location|lower }} {{ school.lga|lower }}"><input type="checkbox" name="schools" value="{{ school.id }}" {% if school.id|stringformat:"s" in chosen.schools %}checked{% endif %}> {{ school.name }} <span class="muted">· {{ school.location|default:"-" }}</span></label>{% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>When</h2>
+    <div class="two">
+      <div class="field">
+        <label class="top" for="effective_from">Starts (Lagos time)</label>
+        <input type="datetime-local" id="effective_from" name="effective_from" value="{{ values.effective_from }}">
+        <div class="hint">Leave empty to start the moment you send it.</div>
+      </div>
+      <div class="field">
+        <label class="top" for="effective_until">Pop-up stops (optional)</label>
+        <input type="datetime-local" id="effective_until" name="effective_until" value="{{ values.effective_until }}">
+        <div class="hint">Leave empty to keep the pop-up until you end it. People see each pop-up only once.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="action-row">
+    <button type="submit">Save draft</button>
+    <span class="muted">Nothing is sent yet. You'll see who it reaches and can send a test first.</span>
+  </div>
+</form>
+
+<script>
+(function () {
+  var sms = document.getElementById("sms_text");
+  function count() {
+    var n = sms.value.length;
+    document.getElementById("sms_count").textContent = n;
+    document.getElementById("sms_pages").textContent = n === 0 ? 0 : (n <= 160 ? 1 : Math.ceil(n / 153));
+  }
+  sms.addEventListener("input", count); count();
+
+  function showScope() {
+    var picked = document.querySelector("input[name=school_scope]:checked");
+    document.querySelectorAll(".scope-part").forEach(function (part) {
+      part.style.display = picked && part.getAttribute("data-scope") === picked.value ? "" : "none";
+    });
+  }
+  document.querySelectorAll("input[name=school_scope]").forEach(function (r) { r.addEventListener("change", showScope); });
+  showScope();
+
+  var filter = document.getElementById("school_filter");
+  filter.addEventListener("input", function () {
+    var q = filter.value.trim().toLowerCase();
+    document.querySelectorAll("#school_box label").forEach(function (label) {
+      label.style.display = !q || label.getAttribute("data-search").indexOf(q) >= 0 || label.querySelector("input").checked ? "" : "none";
+    });
+  });
+})();
+</script>
+{% endblock %}

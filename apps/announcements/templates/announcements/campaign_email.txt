@@ -1,0 +1,12 @@
+{% autoescape off %}{{ campaign.title }}
+
+{% for paragraph in paragraphs %}{{ paragraph }}
+
+{% endfor %}{% if button %}{{ campaign.button_label }}: {{ button }}
+
+{% endif %}Open SkulGen: {{ sign_in }}
+
+--
+SkulGen{% if school_name %} · You get this because you use SkulGen at {{ school_name }}.{% endif %}
+{% if unsubscribe %}Stop SkulGen news by email: {{ unsubscribe }}
+{% endif %}{% endautoescape %}

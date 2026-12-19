@@ -1,0 +1,19 @@
+{% extends "invitations/base.html" %}
+{% block title %}SkulGen news{% endblock %}
+{% block content %}
+<div class="card">
+  {% if done %}
+    <h1>You won't get SkulGen news by email</h1>
+    <p>We've stopped sending SkulGen's news and offers to {{ masked }}. Messages from your school, and important notices
+       about your SkulGen account, still come through.</p>
+    <p class="hint">Changed your mind? In the SkulGen app, open your account menu and choose <b>SkulGen messages</b>.</p>
+  {% else %}
+    <h1>Stop SkulGen news by email?</h1>
+    <p>We'll stop sending SkulGen's news and offers to {{ masked }}. Messages from your school, and important notices about
+       your SkulGen account, still come through.</p>
+    <form method="post">
+      <button type="submit">Stop SkulGen news</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

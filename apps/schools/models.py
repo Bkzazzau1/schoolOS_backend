@@ -3,6 +3,8 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from .places import LGA_MAX_LENGTH, STATES
+
 
 class SchoolType(models.TextChoices):
     NURSERY = "nursery", "Nursery"
@@ -44,6 +46,10 @@ class School(models.Model):
         default="",
     )
     location = models.CharField(max_length=250, blank=True, default="")
+    #: Which state and local government area the school is in (apps.schools.places),
+    #: so SkulGen can reach schools by where they are. Blank until the owner says.
+    state = models.CharField(max_length=20, choices=STATES, blank=True, default="", db_default="")
+    lga = models.CharField(max_length=LGA_MAX_LENGTH, blank=True, default="", db_default="")
     is_active = models.BooleanField(default=True)
     #: The address emails to this school's people are sent from (for example
     #: office@brightgate.school.ng), and the name shown beside it. Set up for each

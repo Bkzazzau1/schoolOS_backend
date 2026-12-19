@@ -12,6 +12,7 @@ from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from rest_framework.exceptions import ValidationError
 
+from apps.core.identity import normalize_phone
 from apps.organizations.services import create_organization
 
 User = get_user_model()
@@ -36,8 +37,12 @@ def register_proprietor_account(
     email,
     password,
     organization_name,
+    phone=None,
 ):
-    """Create one person and their first organization owner membership atomically."""
+    """Create one person and their first organization owner membership atomically.
+
+    ``phone`` is optional: the number SkulGen may text the owner on (User.phone).
+    """
 
     clean_first_name = _required_text(first_name, label="your first name", max_length=150)
     clean_last_name = _required_text(last_name, label="your last name", max_length=150)
@@ -62,6 +67,12 @@ def register_proprietor_account(
 
     if not isinstance(password, str):
         raise ValidationError({"message": "Choose a password."})
+
+    clean_phone = ""
+    if phone not in (None, ""):
+        clean_phone = normalize_phone(phone) if isinstance(phone, str) else None
+        if not clean_phone:
+            raise ValidationError({"message": "Enter your phone number as 11 digits, e.g. 08031234567."})
 
     candidate = User(
         email=clean_email,
@@ -88,6 +99,7 @@ def register_proprietor_account(
                 password,
                 first_name=clean_first_name,
                 last_name=clean_last_name,
+                phone=clean_phone,
             )
     except IntegrityError as problem:
         raise ValidationError(

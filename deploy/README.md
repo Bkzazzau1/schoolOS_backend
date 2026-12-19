@@ -100,6 +100,35 @@ Google Play builds are made with `--dart-define=APP_CHANNEL=play` and recorded i
 console (Releases) only once Google shows the build as live. A release recorded by
 mistake is withdrawn there, and the one before it applies again.
 
+## Campaigns: the sender timer, and connecting SMS
+
+Campaigns are written and sent from the console (Marketing). The pop-up shows at
+once; inbox messages, emails and texts are made and sent by `send_campaigns`, run
+every minute by `skulgen-campaigns.timer` (installed and enabled):
+
+```
+sudo cp deploy/skulgen-campaigns.service deploy/skulgen-campaigns.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now skulgen-campaigns.timer
+systemctl list-timers skulgen-campaigns.timer
+journalctl -u skulgen-campaigns.service -n 20     # "Started 1, sent or tried 40, finished 1."
+```
+
+Email goes through Brevo like every other email. Links and pictures in campaign
+emails use `PUBLIC_BASE_URL` (default `https://api.skulgen.com`).
+
+SMS goes through Termii. Until these three are in `/opt/skulgen/backend/.env`, the
+console says SMS is not connected and refuses to send a campaign with SMS ticked:
+
+```
+TERMII_API_KEY=...          # Termii dashboard
+TERMII_BASE_URL=https://... # your account's own base URL, on the Termii dashboard
+TERMII_SENDER_ID=SkulGen    # must be approved by Termii first (3-11 letters)
+# TERMII_CHANNEL=generic    # the default; promotional, no texts 8 PM-8 AM (MTN)
+```
+
+then `systemctl restart skulgen-api.service`. The timer reads `.env` on each run.
+
 ## Prepared but not installed: billing automation timers
 
 `skulgen-roster-meters.{service,timer}` and `skulgen-billing-cycles.{service,timer}`
@@ -126,9 +155,6 @@ sudo systemctl enable --now skulgen-roster-meters.timer skulgen-billing-cycles.t
   "Process types" section of the main `README.md`. None of these have a
   systemd unit or cron entry on this server yet.
 - **Backups** for the `skulgen` Postgres database — nothing is scheduled yet.
-- **EMAIL_URL** — unset, so invitation emails and the password-reset email
-  (`apps/credentials/password_reset.py`) will fail until a real SMTP
-  provider is chosen and configured in `/opt/skulgen/backend/.env`.
 - A firewall layer on this VPS (`firewalld`/`ufw`) is inactive; whatever
   network-level filtering exists is at the cloud provider, outside this
   repo's scope to change.

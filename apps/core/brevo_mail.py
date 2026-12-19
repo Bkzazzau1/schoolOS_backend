@@ -43,6 +43,8 @@ def payload_for(message) -> dict:
         body["bcc"] = [_address(a) for a in message.bcc]
     if message.reply_to:
         body["replyTo"] = _address(message.reply_to[0])
+    if message.extra_headers:
+        body["headers"] = {str(k): str(v) for k, v in message.extra_headers.items()}
     html = next((content for content, kind in getattr(message, "alternatives", []) if kind == "text/html"), None)
     if message.content_subtype == "html":
         html = message.body

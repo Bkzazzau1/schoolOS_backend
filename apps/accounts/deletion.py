@@ -135,5 +135,8 @@ def delete_account(user, password) -> None:
     user.password_reset_expires_at = None
     user.password_reset_sent_at = None
     user.password_reset_attempts = 0
+    user.phone = ""
+    user.marketing_emails = False
+    user.marketing_sms = False
     user.deleted_at = timezone.now()
     user.save()

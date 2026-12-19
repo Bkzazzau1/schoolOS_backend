@@ -1,0 +1,45 @@
+{% extends "console/base.html" %}
+{% block title %}Marketing · SkulGen console{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Marketing</h1>
+    <p class="muted" style="margin:.35rem 0 0">Campaigns to schools: a pop-up in the app, the in-app inbox, email and SMS -
+      to every school, to schools by state, LGA, plan, type or union, or to schools you pick.</p>
+  </div>
+  <a class="button" href="{% url 'console:campaign_new' %}">New campaign</a>
+</div>
+
+<div class="card">
+  <h2>Campaigns</h2>
+  {% if rows %}
+    <table>
+      <thead><tr><th>Campaign</th><th>Sent by</th><th>To</th><th>Schools</th><th>Starts</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        {% with c=row.campaign %}
+        <tr>
+          <td><a class="row-link" href="{% url 'console:campaign_detail' c.id %}">{{ c.title }}</a>
+            <div class="muted">{% if c.is_marketing %}Marketing{% else %}Service notice{% endif %}</div></td>
+          <td>{{ c.channels|join:", "|default:"-" }}</td>
+          <td>{{ row.groups }}</td>
+          <td class="muted">{{ row.schools }}</td>
+          <td class="muted">{{ c.effective_from|date:"d M Y, H:i"|default:"When sent" }}</td>
+          <td>
+            {% if c.status == "draft" %}<span class="pill tone-muted">draft</span>
+            {% elif c.status == "scheduled" %}<span class="pill tone-info">scheduled</span>
+            {% elif row.ended %}<span class="pill tone-muted">ended</span>
+            {% elif c.status == "sending" %}<span class="pill tone-warn">sending</span>
+            {% elif c.by_popup %}<span class="pill tone-good">pop-up showing</span>
+            {% else %}<span class="pill tone-good">sent</span>{% endif %}
+          </td>
+        </tr>
+        {% endwith %}
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No campaigns yet. <a href="{% url 'console:campaign_new' %}">Write the first one.</a></p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -66,6 +66,7 @@ class ProprietorRegisterView(APIView):
             email=request.data.get("email"),
             password=request.data.get("password"),
             organization_name=request.data.get("organizationName"),
+            phone=request.data.get("phone"),
         )
 
         # Mail delivery is best-effort. The account remains valid if SMTP is
