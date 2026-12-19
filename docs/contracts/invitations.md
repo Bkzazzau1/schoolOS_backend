@@ -554,9 +554,14 @@ implemented in the app.
   are all the same `invitation_invalid` 404, and a link opened on another school's web address is one too.
 - **Rate limits**: preview 20/min and accept 5/min per address (DRF throttles), plus 10 wrong tries per link and
   address per 15 minutes on the web page.
-- **Email**: sent after the change is saved, from the school's `official_email`. If sending fails, the failure is
-  recorded on the invitation (never the link) and the owner can send again. In production, without `EMAIL_URL`, every
-  send fails loudly instead of silently doing nothing. Settings: `EMAIL_URL`, `DEFAULT_FROM_EMAIL`,
-  `INVITATION_TTL_DAYS`, `INVITATION_LINK_SCHEME`, `INVITATION_FALLBACK_HOST`.
+- **Email**: sent after the change is saved, in the school's name ("<School> via SkulGen") from SkulGen's own
+  sending address, with replies going to the school's `official_email`. If sending fails, the failure is
+  recorded on the invitation (never the link) and the owner can send again. In production, without `EMAIL_URL` or
+  `BREVO_API_KEY`, every send fails loudly instead of silently doing nothing. Settings: `EMAIL_URL`,
+  `BREVO_API_KEY`, `DEFAULT_FROM_EMAIL`, `INVITATION_TTL_DAYS`, `INVITATION_LINK_SCHEME`,
+  `INVITATION_LINK_HOST`, `INVITATION_FALLBACK_HOST`.
+- **Link host**: `INVITATION_LINK_HOST` (live: `api.skulgen.com`) wins over the school's own address, because
+  schools' `<name>.skulgen.com` addresses are not served yet; without it, the school's verified primary address,
+  then `INVITATION_FALLBACK_HOST`.
 - **Still open**: file upload of documents on the web page (it records a note for each required document instead),
   and the app screens (accept page, onboarding form). No Flutter integration yet.

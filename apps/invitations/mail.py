@@ -36,7 +36,7 @@ class LinkUnavailable(Exception):
 
 
 def link_url(school, token: str) -> str:
-    host = link_host(school) or settings.INVITATION_FALLBACK_HOST
+    host = settings.INVITATION_LINK_HOST or link_host(school) or settings.INVITATION_FALLBACK_HOST
     if not host:
         raise LinkUnavailable("This school has no web address yet.")
     return f"{settings.INVITATION_LINK_SCHEME}://{host}/invite/{token}/"
@@ -69,8 +69,8 @@ def _compose(invitation: StaffInvitation, url: str) -> tuple[str, str]:
         f"{school.name} has appointed you as {role}. Please complete your registration: "
         "add your details, your bank account for salary, and the documents we need.\n\n"
         f"Open this link to start:\n{url}\n\n"
-        f"It works until {expires}. If you have the SkulGen app it opens there; "
-        "otherwise it opens a page in your browser.\n\n"
+        f"It works until {expires} and opens in your browser. If you use the SkulGen app "
+        "instead, tap \"I have an invitation link\" on its sign-in screen and paste this link there.\n\n"
         "If you were not expecting this, you can ignore this email.\n"
     )
     return subject, body

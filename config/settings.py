@@ -214,6 +214,11 @@ UNION_SITE_URL = env("UNION_SITE_URL", default="").rstrip("/")
 # A browser on one of these may call the API; see apps.core.web_app. Empty: none may.
 WEB_APP_ORIGINS = [o.strip().rstrip("/") for o in env("WEB_APP_ORIGINS", default="").split(",") if o.strip()]
 INVITATION_FALLBACK_HOST = env("INVITATION_FALLBACK_HOST", default="")
+# When set (e.g. api.skulgen.com), every emailed invitation link uses this host,
+# whatever web address the school has. For as long as schools' own addresses
+# (<name>.skulgen.com) are not served by this server, a link on them would lead
+# nowhere; this host serves the invitation pages (/invite/...) itself.
+INVITATION_LINK_HOST = env("INVITATION_LINK_HOST", default="")
 
 # How email leaves the server: EMAIL_URL (any SMTP relay, e.g. Brevo's with an SMTP key),
 # or BREVO_API_KEY (Brevo's web API). With neither, production refuses to send rather

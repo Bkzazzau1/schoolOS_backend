@@ -196,6 +196,16 @@ class WhenEmailCannotBeSentTests(InviteTestCase):
         self.new_link(self.staff_id)
         self.assertIn("//join.schoolos.ng/invite/", mail.outbox[-1].body)
 
+    @override_settings(INVITATION_LINK_HOST="api.skulgen.com")
+    def test_the_link_host_setting_wins_over_the_schools_own_address(self):
+        # A school's own address that this server does not serve yet must not end up in the email.
+        self.assertTrue(self.school.domains.filter(is_primary=True).exists())
+        self.new_link(self.staff_id)
+        body = mail.outbox[-1].body
+        self.assertIn("://api.skulgen.com/invite/", body)
+        self.assertNotIn(".schoolos.ng/invite/", body)
+        self.assertIn('"I have an invitation link"', body)
+
     def test_a_revoked_invitation_is_never_emailed(self):
         with self.captureOnCommitCallbacks(execute=False) as callbacks:
             service.create_invitation(self.school, self.staff_id, "musa@school.ng", "staff")
