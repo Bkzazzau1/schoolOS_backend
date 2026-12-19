@@ -215,9 +215,15 @@ UNION_SITE_URL = env("UNION_SITE_URL", default="").rstrip("/")
 WEB_APP_ORIGINS = [o.strip().rstrip("/") for o in env("WEB_APP_ORIGINS", default="").split(",") if o.strip()]
 INVITATION_FALLBACK_HOST = env("INVITATION_FALLBACK_HOST", default="")
 
-_email_url = env("EMAIL_URL", default="consolemail://" if DEBUG else "")
+# How email leaves the server: EMAIL_URL (any SMTP relay, e.g. Brevo's with an SMTP key),
+# or BREVO_API_KEY (Brevo's web API). With neither, production refuses to send rather
+# than dropping mail silently.
+BREVO_API_KEY = env("BREVO_API_KEY", default="")
+_email_url = env("EMAIL_URL", default="" if BREVO_API_KEY or not DEBUG else "consolemail://")
 if _email_url:
     vars().update(env.email_url_config(_email_url))
+elif BREVO_API_KEY:
+    EMAIL_BACKEND = "apps.core.brevo_mail.BrevoAPIBackend"
 else:
     EMAIL_BACKEND = "apps.invitations.mail.NotConfiguredBackend"
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="SkulGen <no-reply@skulgen.com>")
