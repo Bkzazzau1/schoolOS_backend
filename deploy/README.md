@@ -84,8 +84,10 @@ release recorded for its channel (426 `update_required`), and the app then shows
 "Update SkulGen" and nothing else. Builds before 28 do not send the headers and are
 never blocked.
 
-Record a release as the **last** step, once its files can be downloaded, because
-everyone on an older build of that channel is blocked at that moment:
+`deploy/release-app.sh BUILD VERSION APK_SHA256` does a whole release of the web app and
+the APK (files, download page, then recording both), from uploads placed in `/root`; see
+its header. By hand, record a release as the **last** step, once its files can be
+downloaded, because everyone on an older build of that channel is blocked at that moment:
 
 ```
 # web app: after the new build is in /var/www/skulgen-site/app
