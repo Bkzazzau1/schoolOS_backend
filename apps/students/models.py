@@ -5,6 +5,38 @@ from django.db import models
 from django.db.models import Q
 
 from apps.schools.models import Membership, School
+from apps.schools.places import LGA_MAX_LENGTH, STATES
+
+
+def _detail(max_length, **extra):
+    # db_default so rows written by older migrations' historical models (which
+    # know nothing of these columns) still insert.
+    return models.CharField(max_length=max_length, blank=True, default="", db_default="", **extra)
+
+
+class StudentDetails(models.Model):
+    """A student's full details beyond name and class - see profile.py. On both
+    the registration and the canonical Student, which is copied from it."""
+
+    nationality = _detail(60)
+    state_of_origin = _detail(20, choices=STATES)
+    lga_of_origin = _detail(LGA_MAX_LENGTH)
+    religion = _detail(20)
+    nin = _detail(11)
+    blood_group = _detail(3)
+    genotype = _detail(2)
+    allergies = _detail(500)
+    medical_conditions = models.TextField(blank=True, default="", db_default="")
+    other_parent_name = _detail(200)
+    other_parent_relationship = _detail(60)
+    other_parent_phone = _detail(40)
+    other_parent_occupation = _detail(120)
+    emergency_name = _detail(200)
+    emergency_relationship = _detail(60)
+    emergency_phone = _detail(40)
+
+    class Meta:
+        abstract = True
 
 
 class AdmissionStage(models.TextChoices):
@@ -96,7 +128,7 @@ class StudentStatus(models.TextChoices):
     INACTIVE = "inactive", "Inactive"
 
 
-class Student(models.Model):
+class Student(StudentDetails):
     """Canonical tenant-scoped student identity.
 
     The UUID is safe for QR/barcode references. Admission number and student code
@@ -160,7 +192,7 @@ class Student(models.Model):
         return f"{self.student_code} · {self.full_name}"
 
 
-class StudentRegistration(models.Model):
+class StudentRegistration(StudentDetails):
     """Registration workflow record before and after canonical activation."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -202,6 +234,7 @@ class StudentRegistration(models.Model):
     relationship = models.CharField(max_length=60, blank=True)
     guardian_phone = models.CharField(max_length=40)
     guardian_email = models.EmailField(blank=True)
+    guardian_occupation = _detail(120)
     family_account_ref = models.CharField(max_length=160, blank=True)
     sibling_link = models.CharField(max_length=160, blank=True)
     birth_certificate_status = models.CharField(max_length=120, blank=True)
@@ -258,6 +291,7 @@ class GuardianLink(models.Model):
     relationship = models.CharField(max_length=60, blank=True)
     phone = models.CharField(max_length=40)
     email = models.EmailField(blank=True)
+    occupation = _detail(120)
     is_primary = models.BooleanField(default=False)
     family_account_ref = models.CharField(max_length=160, blank=True)
     sibling_link = models.CharField(max_length=160, blank=True)

@@ -5,8 +5,14 @@ from rest_framework.views import APIView
 from apps.core.permissions import require_membership
 from apps.schools.models import Role
 
-from .models import AdmissionApplication, Student, StudentStatus
-from .services import serialize_admission, serialize_roster_summary, serialize_student
+from . import passport, profile
+from .models import AdmissionApplication, Student, StudentRegistration, StudentStatus
+from .services import (
+    primary_guardian,
+    serialize_admission,
+    serialize_roster_summary,
+    serialize_student,
+)
 
 
 _ROSTER_READ_ROLES = {
@@ -68,6 +74,15 @@ class SchoolStudentDetailView(APIView):
         except Student.DoesNotExist as exc:
             raise PermissionDenied("This student is not available to this school.") from exc
         payload = serialize_student(student)
+        guardian = primary_guardian(student)
+        payload["details"] = {
+            **profile.serialize(student),
+            "guardianOccupation": guardian.occupation if guardian else "",
+        }
+        registration = StudentRegistration.objects.filter(student=student).only("registration_id").first()
+        photo = passport.current(membership.school, registration.registration_id) if registration else None
+        payload["registrationId"] = registration.registration_id if registration else None
+        payload["passportAssetId"] = str(photo.id) if photo else None
         payload["enrollmentHistory"] = [
             {
                 "id": str(enrollment.id),

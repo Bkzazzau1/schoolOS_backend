@@ -8,6 +8,7 @@ from django.utils.dateparse import parse_date
 from apps.core.errors import Rejected
 from apps.schools.models import School
 
+from . import profile
 from .models import (
     AdmissionApplication,
     AdmissionStage,
@@ -278,6 +279,8 @@ def upsert_registration_from_sync(*, membership, payload: dict) -> StudentRegist
         "guardian_identification_status": payload["guardianIdentificationStatus"],
         "finance_setup_status": payload["financeSetupStatus"],
         "transport_meal_status": payload["transportMealStatus"],
+        "guardian_occupation": payload.get(profile.GUARDIAN_OCCUPATION_KEY, ""),
+        **profile.model_values(payload),
         "created_by": existing.created_by if existing else membership,
     }
     registration, _ = StudentRegistration.objects.update_or_create(
@@ -311,6 +314,7 @@ def _activate_registration(registration: StudentRegistration) -> Student:
             address=registration.address,
             status=StudentStatus.ACTIVE,
             activated_at=now,
+            **{field: getattr(registration, field) for field in profile.FIELD_NAMES.values()},
         )
         registration.student = student
         registration.save(update_fields=["student", "updated_at"])
@@ -333,6 +337,7 @@ def _activate_registration(registration: StudentRegistration) -> Student:
         student.gender = registration.gender
         student.previous_school = registration.previous_school
         student.address = registration.address
+        details = profile.copy_onto(student, registration)
         student.save(
             update_fields=[
                 "first_name",
@@ -342,6 +347,7 @@ def _activate_registration(registration: StudentRegistration) -> Student:
                 "gender",
                 "previous_school",
                 "address",
+                *details,
                 "updated_at",
             ]
         )
@@ -353,6 +359,7 @@ def _activate_registration(registration: StudentRegistration) -> Student:
             "name": registration.primary_guardian,
             "relationship": registration.relationship,
             "email": registration.guardian_email,
+            "occupation": registration.guardian_occupation,
             "is_primary": True,
             "family_account_ref": registration.family_account_ref,
             "sibling_link": registration.sibling_link,

@@ -4,6 +4,7 @@ from apps.core.errors import Rejected
 from apps.core.validation import boolean, choice, text
 from apps.sync.registry import EntityHandler, MutationContext
 
+from . import profile
 from .account_provisioning import provision_registration_accounts
 from .models import (
     AdmissionDocumentStatus,
@@ -244,6 +245,7 @@ class StudentRegistrationHandler(EntityHandler):
                 p, "sourceApplicantReference", max_len=128
             ),
         }
+        cleaned.update(profile.clean(p, existing))
 
         note = _transfer_verify_note(ctx)
         if note is not None:
