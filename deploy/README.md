@@ -19,6 +19,7 @@ TGCG's `tgcg-api.service`, or the `tgcg` Postgres role/database.
 | Postgres | database `skulgen`, role `skulgen`, same Postgres 16 server as `tgcg` |
 | App process | `skulgen-api.service` (systemd), gunicorn bound to `127.0.0.1:8001` |
 | Static files | `/opt/skulgen/backend/staticfiles` (nginx serves `/static/` directly) |
+| Uploaded files | `/opt/skulgen/backend/media` — `MEDIA_LOCAL_ROOT` in `.env` must point here: it is the only directory the hardened units may write to (`ReadWritePaths`), and nginx refuses `/media/`, so files (passport photographs among them) are only ever served through the API's own permission checks |
 | nginx | `/etc/nginx/conf.d/skulgen.conf` |
 | TLS | `/etc/letsencrypt/live/skulgen.com/` (one cert covering skulgen.com, www, api, admin, app); certbot's own systemd timer renews it |
 | Cache | Valkey (Redis-compatible), `valkey.service`, `127.0.0.1:6379`, password in `/opt/skulgen/backend/.env`'s `REDIS_URL` — shared with nothing else on this box |
@@ -154,7 +155,8 @@ sudo systemctl enable --now skulgen-roster-meters.timer skulgen-billing-cycles.t
   `run_collection_jobs --loop`) and `expire_transferverify_alerts` — see the
   "Process types" section of the main `README.md`. None of these have a
   systemd unit or cron entry on this server yet.
-- **Backups** for the `skulgen` Postgres database — nothing is scheduled yet.
+- **Backups** for the `skulgen` Postgres database and the uploaded files in
+  `/opt/skulgen/backend/media` — nothing is scheduled yet.
 - A firewall layer on this VPS (`firewalld`/`ufw`) is inactive; whatever
   network-level filtering exists is at the cloud provider, outside this
   repo's scope to change.
