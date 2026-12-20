@@ -149,14 +149,66 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now skulgen-roster-meters.timer skulgen-billing-cycles.timer
 ```
 
+## Backups
+
+Every night at 03:00 UTC (04:00 in Nigeria) `skulgen-backup.timer` runs
+`/usr/local/sbin/skulgen-backup` (`deploy/skulgen-backup.sh`), which makes
+`/var/backups/skulgen/<UTC time>/` (root only) holding the whole `skulgen`
+database (`skulgen.dump`), every uploaded file (`media.tar.gz`), the server
+settings needed to rebuild SkulGen (`config.tar.gz`: `.env` with its secrets,
+the nginx site, the `skulgen-*` systemd units), a `manifest.txt` and
+`SHA256SUMS`. `/var/backups/skulgen/latest` points at the newest. It keeps every
+night for 14 days, Sundays for 8 weeks and the 1st of each month for 6 months,
+and refuses to run if it would leave less than 20 GB free on the disk the other
+sites share. It reads only SkulGen's own database, files and settings.
+
+If a backup fails, `skulgen-backup-alert.service` emails `OPS_ALERT_EMAIL`
+(hello@skulgen.com) the failed run's log lines through Brevo.
+
+Install or update (after `git pull`):
+
+```
+sudo install -m 700 deploy/skulgen-backup.sh /usr/local/sbin/skulgen-backup
+sudo install -d -m 700 /var/backups/skulgen
+sudo install -m 644 deploy/skulgen-backup.service deploy/skulgen-backup.timer \
+        deploy/skulgen-backup-alert.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now skulgen-backup.timer
+```
+
+Run one now: `sudo systemctl start skulgen-backup.service`; see how it went:
+`journalctl -u skulgen-backup.service -n 20`.
+
+### Restoring
+
+Check the copy first: `cd /var/backups/skulgen/latest && sha256sum -c SHA256SUMS`.
+
+- **Database** (stop the API and the timers first so nothing writes meanwhile:
+  `systemctl stop skulgen-api.service skulgen-campaigns.timer`):
+
+  ```
+  sudo -u postgres dropdb skulgen
+  sudo -u postgres createdb -O skulgen skulgen
+  sudo -u postgres pg_restore -d skulgen /var/backups/skulgen/latest/skulgen.dump
+  ```
+
+  On a new server, create the role first with the password in the backed-up
+  `.env`'s `DATABASE_URL`: `sudo -u postgres createuser -P skulgen`.
+- **Uploaded files**: `sudo tar -C /opt/skulgen/backend -xzf .../media.tar.gz`,
+  then `sudo chown -R skulgen:skulgen /opt/skulgen/backend/media`.
+- **Settings**: `tar -tzf .../config.tar.gz` lists them; extract only what you
+  need, e.g. `sudo tar -C / -xzf .../config.tar.gz opt/skulgen/backend/.env`.
+
+Then `systemctl start skulgen-api.service skulgen-campaigns.timer`.
+
 ## Not yet wired up here
 
 - **Background workers** (`run_media_jobs --loop`, `run_mandate_jobs --loop`,
   `run_collection_jobs --loop`) and `expire_transferverify_alerts` — see the
   "Process types" section of the main `README.md`. None of these have a
   systemd unit or cron entry on this server yet.
-- **Backups** for the `skulgen` Postgres database and the uploaded files in
-  `/opt/skulgen/backend/media` — nothing is scheduled yet.
+- **Off-site copies** of the nightly backups (see "Backups") — they are on this
+  server's own disk only, so they do not survive losing the server itself.
 - A firewall layer on this VPS (`firewalld`/`ufw`) is inactive; whatever
   network-level filtering exists is at the cloud provider, outside this
   repo's scope to change.

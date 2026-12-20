@@ -241,6 +241,8 @@ elif BREVO_API_KEY:
 else:
     EMAIL_BACKEND = "apps.invitations.mail.NotConfiguredBackend"
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="SkulGen <no-reply@skulgen.com>")
+# Who hears about trouble on the server itself, e.g. a nightly backup that failed (send_ops_alert).
+OPS_ALERT_EMAIL = env("OPS_ALERT_EMAIL", default="hello@skulgen.com")
 
 # Campaigns (apps.announcements): the address this server is reached on from the
 # internet, for links and pictures in campaign emails (https://api.skulgen.com).

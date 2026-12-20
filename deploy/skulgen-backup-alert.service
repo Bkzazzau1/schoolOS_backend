@@ -1,0 +1,18 @@
+[Unit]
+Description=Email SkulGen's operators that the nightly backup failed (send_ops_alert)
+After=network.target
+
+[Service]
+Type=oneshot
+User=skulgen
+Group=skulgen
+# Only to read the failed backup's own lines (journalctl -u skulgen-backup.service) for the email.
+SupplementaryGroups=systemd-journal
+WorkingDirectory=/opt/skulgen/backend
+EnvironmentFile=/opt/skulgen/backend/.env
+ExecStart=/bin/sh -c 'journalctl -u skulgen-backup.service -n 40 --no-pager -o short-iso | /opt/skulgen/backend/.venv/bin/python manage.py send_ops_alert --subject "SkulGen nightly backup FAILED" --body-stdin'
+TimeoutStartSec=120
+ProtectSystem=strict
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
