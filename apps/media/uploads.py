@@ -3,6 +3,8 @@ verify it, build its thumbnail, retire it, purge a retired file's bytes, and ope
 call this module; this module never touches the request/response directly.
 """
 
+import dataclasses
+
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
@@ -79,9 +81,23 @@ def initiate(
         status=Status.PENDING_UPLOAD,
         caption=caption[:500],
     )
-    instructions = storage.initiate_upload(intent.storage_key, mime_type=intent.mime_type, asset_id=asset.id)
+    instructions = _addressed(
+        storage.initiate_upload(intent.storage_key, mime_type=intent.mime_type, asset_id=asset.id), membership
+    )
     audit.record(membership.school, "upload_initiated", actor=membership, obj=asset, owner_type=owner_type, category=category, byte_size=byte_size)
     return asset, instructions
+
+
+def _addressed(instructions, membership):
+    """A direct upload's address in full, as the device must call it: under this school's media path (the
+    storage only knows the asset's own part) and as the membership that started it - so a person with two roles
+    here is never asked which one they are, and the bytes always reach `UploadBodyView`."""
+    if instructions.mode != "direct":
+        return instructions
+    return dataclasses.replace(
+        instructions,
+        upload_url=f"schools/{membership.school_id}/media/{instructions.upload_url}?membership={membership.id}",
+    )
 
 
 def receive_body(asset: MediaAsset, data: bytes) -> None:

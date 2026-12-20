@@ -152,7 +152,12 @@ class MediaTestCase(APITestCase):
         created = self.initiate(owner_type=owner_type, owner_id=owner_id, category=category, data=data, file_name=file_name, mime_type=mime_type, who=who, **over)
         self.assertEqual(created.status_code, 201, created.content)
         asset_id = created.json()["asset"]["id"]
-        put = self.put_body(f"assets/{asset_id}/upload/", data, mime_type, who=who)
+        # Sent exactly where the server says, the way the app does - never a path the test rebuilds itself.
+        upload_url = created.json()["upload"]["uploadUrl"]
+        uploader = who or self.owner
+        self.assertEqual(upload_url, f"schools/{self.school.id}/media/assets/{asset_id}/upload/?membership={uploader.id}")
+        self.client.force_authenticate(uploader.user)
+        put = self.client.generic("PUT", f"/api/v1/{upload_url}", data=data, content_type=mime_type)
         self.assertEqual(put.status_code, 200, put.content)
         done = self.post(f"assets/{asset_id}/complete/", who=who)
         self.assertEqual(done.status_code, 200, done.content)
