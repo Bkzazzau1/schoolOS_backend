@@ -169,6 +169,18 @@ It is tied to the API (`PartOf=`, `WantedBy=skulgen-api.service`): a redeploy's
 keeps running old code, and starting or stopping the API does the same to it.
 `journalctl -u skulgen-media-jobs.service` for its log.
 
+Video previews come from `ffmpeg` (`/usr/bin/ffmpeg`, EPEL's `ffmpeg-free` with
+Cisco's `openh264` for H.264), installed with:
+
+```
+sudo dnf install --enablerepo=crb --setopt=install_weak_deps=False ffmpeg-free openh264
+```
+
+(`--enablerepo=crb` only for that install: EPEL's `rubberband` needs `ladspa`
+from AlmaLinux's CRB; CRB stays disabled.) It reads H.264 (most phone videos),
+VP8/VP9, AV1, MPEG-4 and ProRes, but not HEVC/H.265 (iPhones' default): such a
+video, like a damaged one, stays available with no preview - never failed.
+
 ## Backups
 
 Every night at 03:00 UTC (04:00 in Nigeria) `skulgen-backup.timer` runs
@@ -227,10 +239,9 @@ Then `systemctl start skulgen-api.service skulgen-campaigns.timer`.
   and `expire_transferverify_alerts` — see the "Process types" section of the
   main `README.md`. None of these have a systemd unit or cron entry on this
   server yet.
-- **Malware scanning and video thumbnails**: `clamscan` and `ffmpeg` are not
-  installed, so uploads verify without a scan and videos get no thumbnail (the
-  media service's own graceful fallback; both start working the day the binary
-  is on the PATH).
+- **Malware scanning**: `clamscan` is not installed, so uploads verify without
+  a scan (the media service's own fallback; it starts scanning the day the
+  binary is on the PATH).
 - **Off-site copies** of the nightly backups (see "Backups") — they are on this
   server's own disk only, so they do not survive losing the server itself.
 - A firewall layer on this VPS (`firewalld`/`ufw`) is inactive; whatever

@@ -67,6 +67,24 @@ class AssetDetailView(APIView):
         return Response({"asset": serializers.asset(asset)})
 
 
+def _read_body(request, *, limit: int) -> bytes:
+    """The raw upload, read straight from the request stream - never through `request.body`, which Django caps at
+    DATA_UPLOAD_MAX_MEMORY_SIZE (2.5 MB, meant for form and JSON bodies) and so refused every photo or video bigger
+    than that. Reads at most `limit` bytes (one more than the upload declared, so a longer body is still caught as
+    a size mismatch) and never anything past it."""
+    stream = request.stream
+    if stream is None:
+        return b""
+    chunks, total = [], 0
+    while total < limit:
+        chunk = stream.read(min(1024 * 1024, limit - total))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+    return b"".join(chunks)
+
+
 class UploadBodyView(APIView):
     """PUT the file's raw bytes here - local storage only. Only the person who started the upload may send its
     bytes, and only while it is still waiting for them."""
@@ -77,11 +95,14 @@ class UploadBodyView(APIView):
         permissions.require_contribute(membership, asset.owner_type, asset.owner_id)
         if permissions.uploaded_by_id(asset) != str(membership.id):
             raise PermissionDenied("Only the person who started this upload may send its bytes.")
-        declared = request.META.get("CONTENT_LENGTH")
-        if declared and int(declared) > _MAX_DIRECT_BODY_BYTES:
+        try:
+            declared = int(request.META.get("CONTENT_LENGTH") or 0)
+        except ValueError:
+            declared = 0
+        if declared > _MAX_DIRECT_BODY_BYTES:
             return Response({"code": "file_too_large", "message": "That file is too large."}, status=413)
         try:
-            uploads.receive_body(asset, request.body)
+            uploads.receive_body(asset, _read_body(request, limit=asset.byte_size + 1))
         except MediaError as error:
             return _refused(error)
         return Response({"asset": serializers.asset(asset)})
