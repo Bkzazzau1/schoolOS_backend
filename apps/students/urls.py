@@ -5,10 +5,12 @@ from .views import (
     SchoolRosterSummaryView,
     SchoolStudentDetailView,
     SchoolStudentListView,
+    StudentPassportView,
 )
 
 urlpatterns = [
     path("schools/<uuid:school_id>/students/", SchoolStudentListView.as_view()),
+    path("schools/<uuid:school_id>/students/passport/", StudentPassportView.as_view()),
     path(
         "schools/<uuid:school_id>/students/<uuid:student_id>/",
         SchoolStudentDetailView.as_view(),

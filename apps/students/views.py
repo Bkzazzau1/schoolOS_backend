@@ -1,6 +1,10 @@
+from django.http import HttpResponse
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from apps.media.storage import get_storage
+from apps.media.storage.base import MediaStorageError
 
 from apps.core.permissions import require_membership
 from apps.schools.models import Role
@@ -130,3 +134,27 @@ class SchoolRosterSummaryView(APIView):
     def get(self, request, school_id):
         membership = _membership(request, school_id, roles=_ROSTER_READ_ROLES)
         return Response(serialize_roster_summary(membership.school))
+
+
+class StudentPassportView(APIView):
+    """A student's current passport photograph, as the image itself - for a
+    report card or an ID card. `?student=` is the school's student ID (the one
+    report cards carry). Anyone who may not see it is told it does not exist,
+    never whether the student does."""
+
+    def get(self, request, school_id):
+        membership = _membership(request, school_id, roles=None)
+        code = (request.query_params.get("student") or "").strip()
+        student = Student.objects.filter(school=membership.school, student_code=code).first() if code else None
+        if student is None or not passport.may_see(membership, student):
+            return Response({"code": "not_found", "message": "No such student here."}, status=404)
+        photo = passport.of_student(student)
+        if photo is None:
+            return Response({"code": "no_passport", "message": "This student has no passport photograph yet."}, status=404)
+        try:
+            data = get_storage().read_bytes(photo.storage_key, max_bytes=passport.MAX_BYTES)
+        except MediaStorageError:
+            return Response({"code": "storage_error", "message": "The passport photograph could not be read just now."}, status=503)
+        response = HttpResponse(data, content_type=photo.mime_type)
+        response["Cache-Control"] = "private, max-age=300"
+        return response

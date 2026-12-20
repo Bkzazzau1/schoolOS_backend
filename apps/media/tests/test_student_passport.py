@@ -67,3 +67,71 @@ class StudentPassportTests(MediaTestCase):
         )
         self.assertEqual(missing.status_code, 404)
         self.assertIsNone(passport.current(self.school, "REG-NOT-HERE"))
+
+
+class StudentPassportImageTests(MediaTestCase):
+    """The passport itself, by student ID, for a report card or an ID card -
+    to the school's leadership, to the student, and to the student's own
+    parent; to nobody else."""
+
+    def setUp(self):
+        super().setUp()
+        from django.contrib.auth import get_user_model
+
+        from apps.schools.models import Membership, Role
+        from apps.students.models import GuardianLink, Student, StudentRegistration
+
+        User = get_user_model()
+        self.child = Student.objects.create(
+            school=self.school, admission_number="BG/001", student_code="STU-PP-1",
+            first_name="Amina", surname="Bello", account_user=self.student.user,
+        )
+        StudentRegistration.objects.create(
+            school=self.school, registration_id="REG-PP-1", student=self.child, first_name="Amina", surname="Bello",
+            gender="Female", academic_section="Primary", proposed_class="Primary 1", primary_guardian="Sani Bello",
+            guardian_phone="08039998877", admission_number="BG/001", student_code="STU-PP-1", status="active",
+        )
+        SyncRecord.objects.create(
+            school=self.school, entity_type="student_registration", entity_id="REG-PP-1",
+            payload={"registrationId": "REG-PP-1", "status": "Active"},
+        )
+        GuardianLink.objects.create(student=self.child, account_user=self.parent.user, name="Sani Bello", phone="08039998877", is_primary=True)
+        self.other_parent = Membership.objects.create(
+            user=User.objects.create_user("parent2@school.ng", "a-long-test-password-1"), school=self.school, role=Role.PARENT,
+        )
+        self.other_student = Membership.objects.create(
+            user=User.objects.create_user("student2@school.ng", "a-long-test-password-1"), school=self.school, role=Role.STUDENT,
+        )
+
+    def passport_of(self, code, who):
+        self.client.force_authenticate(who.user)
+        return self.client.get(f"/api/v1/schools/{self.school.id}/students/passport/?student={code}&membership={who.id}")
+
+    def test_no_passport_yet_is_said_plainly(self):
+        answer = self.passport_of("STU-PP-1", self.administrator)
+        self.assertEqual(answer.status_code, 404)
+        self.assertEqual(answer.json()["code"], "no_passport")
+
+    def test_the_school_the_student_and_their_own_parent_get_the_image(self):
+        image = make_png(30, 40)
+        self.upload_all(
+            owner_type="student_registration", owner_id="REG-PP-1", category="profile_photo",
+            data=image, file_name="passport.png", who=self.administrator,
+        )
+        for who in (self.owner, self.principal, self.administrator, self.student, self.parent):
+            answer = self.passport_of("STU-PP-1", who)
+            self.assertEqual(answer.status_code, 200, who.role)
+            self.assertEqual(answer["Content-Type"], "image/png")
+            self.assertEqual(answer.content, image)
+            self.assertIn("private", answer["Cache-Control"])
+
+    def test_nobody_else_learns_anything(self):
+        self.upload_all(
+            owner_type="student_registration", owner_id="REG-PP-1", category="profile_photo",
+            data=make_png(), file_name="passport.png", who=self.administrator,
+        )
+        for who in (self.teacher, self.other_parent, self.other_student):
+            answer = self.passport_of("STU-PP-1", who)
+            self.assertEqual(answer.status_code, 404, who.role)
+            self.assertEqual(answer.json()["code"], "not_found")
+        self.assertEqual(self.passport_of("STU-NOBODY", self.administrator).json()["code"], "not_found")
