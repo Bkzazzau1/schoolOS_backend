@@ -1,0 +1,31 @@
+[Unit]
+Description=SkulGen media worker: verifies uploads, builds thumbnails, purges retired files (run_media_jobs --loop)
+After=network.target postgresql.service skulgen-api.service
+Wants=postgresql.service
+# Restarted (and stopped) with the API, so a redeploy's `systemctl restart skulgen-api.service` also
+# puts the new code in the worker; and started whenever the API is (WantedBy below).
+PartOf=skulgen-api.service
+
+[Service]
+Type=simple
+User=skulgen
+Group=skulgen
+WorkingDirectory=/opt/skulgen/backend
+EnvironmentFile=/opt/skulgen/backend/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/skulgen/backend/.venv/bin/python manage.py run_media_jobs --loop
+# A lost database connection or any other crash ends the loop; systemd starts it again, and a job it was
+# holding is picked up once its lease runs out (apps/media/jobs.py).
+Restart=always
+RestartSec=5
+Nice=5
+# The disk and memory are shared with other sites: one oversized picture must not take the server with it.
+MemoryMax=1G
+ProtectSystem=strict
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+ReadWritePaths=/opt/skulgen/backend/media
+
+[Install]
+WantedBy=multi-user.target skulgen-api.service

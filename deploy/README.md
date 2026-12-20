@@ -149,6 +149,26 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now skulgen-roster-meters.timer skulgen-billing-cycles.timer
 ```
 
+## Media worker
+
+`skulgen-media-jobs.service` runs `manage.py run_media_jobs --loop` all the
+time: it verifies uploads, builds thumbnails, retries what failed and purges
+retired files' bytes. The API still runs a few seconds of that work itself
+right after an upload (`MEDIA_INLINE_JOBS`), so a new photo is ready at once;
+the worker takes everything else. Both claim jobs safely, never twice. It
+restarts by itself if it stops, and is capped at 1 GB of memory.
+
+```
+sudo install -m 644 deploy/skulgen-media-jobs.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now skulgen-media-jobs.service
+```
+
+It is tied to the API (`PartOf=`, `WantedBy=skulgen-api.service`): a redeploy's
+`systemctl restart skulgen-api.service` restarts the worker too, so it never
+keeps running old code, and starting or stopping the API does the same to it.
+`journalctl -u skulgen-media-jobs.service` for its log.
+
 ## Backups
 
 Every night at 03:00 UTC (04:00 in Nigeria) `skulgen-backup.timer` runs
@@ -203,10 +223,14 @@ Then `systemctl start skulgen-api.service skulgen-campaigns.timer`.
 
 ## Not yet wired up here
 
-- **Background workers** (`run_media_jobs --loop`, `run_mandate_jobs --loop`,
-  `run_collection_jobs --loop`) and `expire_transferverify_alerts` — see the
-  "Process types" section of the main `README.md`. None of these have a
-  systemd unit or cron entry on this server yet.
+- **Background workers** `run_mandate_jobs --loop`, `run_collection_jobs --loop`
+  and `expire_transferverify_alerts` — see the "Process types" section of the
+  main `README.md`. None of these have a systemd unit or cron entry on this
+  server yet.
+- **Malware scanning and video thumbnails**: `clamscan` and `ffmpeg` are not
+  installed, so uploads verify without a scan and videos get no thumbnail (the
+  media service's own graceful fallback; both start working the day the binary
+  is on the PATH).
 - **Off-site copies** of the nightly backups (see "Backups") — they are on this
   server's own disk only, so they do not survive losing the server itself.
 - A firewall layer on this VPS (`firewalld`/`ufw`) is inactive; whatever
