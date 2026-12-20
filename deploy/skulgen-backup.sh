@@ -53,12 +53,16 @@ prune() {
     done
 }
 
+# The half-made backup a failed run leaves behind; global, because the EXIT trap that removes it runs
+# after main() has returned.
+work=""
+
 main() {
-    local stamp work final
+    local stamp final
     stamp=$(date -u +%Y%m%dT%H%M%SZ)
     work="$BACKUP_ROOT/.in-progress-$stamp"
     final="$BACKUP_ROOT/$stamp"
-    trap 'rm -rf -- "$work"' EXIT
+    trap '[[ -n $work ]] && rm -rf -- "$work"' EXIT
     trap 'fail "step failed at line $LINENO: $BASH_COMMAND"' ERR
 
     mkdir -p "$BACKUP_ROOT"
