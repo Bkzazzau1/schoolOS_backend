@@ -151,45 +151,27 @@ class StoreSaleHandler(EntityHandler):
     def _family_for(ctx: MutationContext, student_id: str):
         """The student a sale on account is for, and the family that will pay. Only a student on the school's register, at a school that
         collects through a provider (or whose family already has its store account), can buy on account."""
-        from apps.receivables import collection_accounts, families
-        from apps.receivables.models import AccountPurpose
         from apps.students.models import Student
 
-        from .accounts import active_connection
+        from . import ledger
 
         school = ctx.membership.school
         student = Student.objects.filter(school=school, student_code=student_id).first()
         if student is None:
             raise Rejected("This student is not on the school's register yet, so the sale cannot go on a family account.")
-        family = families.family_of(student)
-        has_account = family is not None and collection_accounts.live_account(family, AccountPurpose.STORE) is not None
-        if not has_account and active_connection(school) is None:
-            raise Rejected(
-                "Connect a collection provider (Paystack or Monnify) before putting a sale on a family's account: the family needs an "
-                "account number to pay into."
-            )
-        if family is None:
-            family, _ = families.ensure_family_for_student(school, student, actor=ctx.membership)
-        if family.status != "active" or family.merged_into_id:
-            raise Rejected("This student's family is closed, so the sale cannot go on its account.")
-        return student, family
+        try:
+            return student, ledger.family_for_purchase(school, student, actor=ctx.membership)
+        except ledger.StoreRefused as refused:
+            raise Rejected(refused.message.replace("nothing can go on its account", "the sale cannot go on its account"))
 
     @staticmethod
     def _adjust_stock(ctx: MutationContext, lines: list[dict[str, Any]], *, sign: int) -> None:
-        for line in lines:
-            item = SyncRecord.objects.select_for_update().filter(
-                school=ctx.membership.school, entity_type=STORE_ITEM, entity_id=line["itemId"], deleted=False,
-            ).first()
-            if item is None:
-                if sign < 0:
-                    raise Rejected(f"{line['itemName']} is no longer in the store.")
-                continue  # Restocking an item since removed from the catalog: nothing to restock onto.
-            new_stock = item.payload.get("stock", 0) + sign * line["quantity"]
-            if new_stock < 0:
-                raise Rejected(f"Only {item.payload.get('stock', 0)} of {line['itemName']} left in stock.")
-            item.payload = {**item.payload, "stock": new_stock}
-            item.version += 1
-            item.save()
+        from .ledger import StoreRefused
+
+        try:
+            adjust_stock(ctx.membership.school, lines, sign=sign)
+        except StoreRefused as refused:
+            raise Rejected(refused.message)
 
     @staticmethod
     def _reference_already_recorded(ctx: MutationContext, reference: str) -> bool:
@@ -201,3 +183,28 @@ class StoreSaleHandler(EntityHandler):
             not (row.get("voidedReason") or "") and (row.get("reference") or "").strip().lower() == lowered
             for row in rows
         )
+
+
+def adjust_stock(school, lines: list[dict[str, Any]], *, sign: int) -> None:
+    """Take `lines` off the store's stock (sign -1) or put them back (+1), in the caller's transaction. Taking more than is left is
+    refused (`StoreRefused`, code "out_of_stock"), and nothing is taken. Stock is what is still free to sell: a parent's order holds
+    its items by taking them off here when it is placed."""
+    from .ledger import StoreRefused
+
+    for line in lines:
+        item = SyncRecord.objects.select_for_update().filter(
+            school=school, entity_type=STORE_ITEM, entity_id=line["itemId"], deleted=False,
+        ).first()
+        if item is None:
+            if sign < 0:
+                raise StoreRefused(f"{line['itemName']} is no longer in the store.", "out_of_stock")
+            continue  # Restocking an item since removed from the catalog: nothing to restock onto.
+        new_stock = item.payload.get("stock", 0) + sign * line["quantity"]
+        if new_stock < 0:
+            left = item.payload.get("stock", 0)
+            raise StoreRefused(
+                f"{line['itemName']} is out of stock." if left <= 0 else f"Only {left} of {line['itemName']} left in stock.", "out_of_stock",
+            )
+        item.payload = {**item.payload, "stock": new_stock}
+        item.version += 1
+        item.save()

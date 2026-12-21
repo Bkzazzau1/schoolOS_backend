@@ -174,3 +174,68 @@ class StoreAccountRequest(models.Model):
                 fields=["school", "family"], condition=Q(status__in=["queued", "working"]), name="one_open_store_account_request_per_family",
             ),
         ]
+
+
+class StoreSettings(models.Model):
+    """How a school runs its store in the app. Parents can only order once the owner or the Finance Office turns ordering on."""
+
+    school = models.OneToOneField(School, primary_key=True, on_delete=models.CASCADE, related_name="+")
+    parents_can_order = models.BooleanField(default=False)
+    updated_by = models.ForeignKey(Membership, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class OrderStatus(models.TextChoices):
+    #: Placed and not yet collected: waiting for payment, or paid and ready to collect (see the order's charge).
+    OPEN = "open", "Open"
+    COLLECTED = "collected", "Collected"
+    CANCELLED = "cancelled", "Cancelled"
+
+
+class StoreOrder(models.Model):
+    """A parent's order from the school store, placed in the app for one of their own children.
+
+    PAY FIRST, THEN COLLECT: placing it charges the family's STORE account at once (a `StoreCharge`, so the family has its store account
+    number to pay into), and the Finance Office hands the items over only once that charge is paid. The ordered items are HELD: they come
+    off the item's stock when the order is placed, so the counter and other parents see fewer, and go back on the shelf if the order is
+    cancelled. Handing an order over writes the store's own sale record (with the order's `sale_id`), so it is in the store's sales like
+    any other sale, and voiding that sale later puts the items back and makes what was paid store credit."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="+")
+    family = models.ForeignKey("receivables.Family", on_delete=models.PROTECT, related_name="store_orders")
+    student = models.ForeignKey("students.Student", on_delete=models.PROTECT, related_name="store_orders")
+    #: "ORD-000012": what the parent and the Finance Office call it.
+    number = models.CharField(max_length=20)
+    #: The id of its charge and, once handed over, of the store's sale record.
+    sale_id = models.CharField(max_length=64)
+    #: [{itemId, itemName, quantity, unitPrice (naira)}], priced from the store's own items when it was placed.
+    lines = models.JSONField(default=list)
+    amount_minor = models.BigIntegerField()
+    charge = models.OneToOneField(StoreCharge, on_delete=models.PROTECT, related_name="order")
+    status = models.CharField(max_length=10, choices=OrderStatus.choices, default=OrderStatus.OPEN)
+    note = models.CharField(max_length=300, blank=True)
+    #: Sent by the app with each try, so placing the same order twice (a double tap, a retry) makes one order.
+    request_id = models.CharField(max_length=64, blank=True)
+    placed_by = models.ForeignKey(Membership, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    placed_at = models.DateTimeField(auto_now_add=True)
+    #: The store sale's receipt number, once handed over.
+    receipt_number = models.CharField(max_length=20, blank=True)
+    collected_at = models.DateTimeField(null=True, blank=True)
+    collected_by = models.ForeignKey(Membership, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(Membership, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    cancel_reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-placed_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["school", "number"], name="one_store_order_per_number"),
+            models.UniqueConstraint(fields=["school", "sale_id"], name="one_store_order_per_sale"),
+            models.UniqueConstraint(fields=["school", "request_id"], condition=~Q(request_id=""), name="one_store_order_per_request"),
+            models.CheckConstraint(condition=Q(amount_minor__gt=0), name="store_order_amount_positive"),
+        ]
+        indexes = [models.Index(fields=["school", "status"]), models.Index(fields=["school", "family"])]
+
+    def delete(self, *args, **kwargs):
+        raise models.ProtectedError("A store order is never deleted: cancel it.", [self])

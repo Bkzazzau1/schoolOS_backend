@@ -88,6 +88,10 @@ def _settle(charge: StoreCharge, amount: int, kind: str, *, transaction_row=None
     if outstanding(charge) == 0:
         charge.status = ChargeStatus.PAID
         charge.save(update_fields=["status"])
+        from . import orders
+
+        charge_id = charge.id
+        transaction.on_commit(lambda: orders.charge_paid(charge_id))  # a parent's order is now ready to collect: tell them
     return settlement
 
 
@@ -132,6 +136,28 @@ def sync_account(family: Family, *, actor=None) -> None:
 
 
 # -- putting a sale on the family's account -----------------------------------------------------------------
+
+
+def family_for_purchase(school, student, *, actor=None) -> Family:
+    """The family that pays for what `student` takes from the store on account, made if the student has none yet. Only at a school
+    that collects through a provider (or for a family that already has its store account): the family needs a number to pay into."""
+    from apps.receivables import collection_accounts, families
+
+    from .accounts import active_connection
+
+    family = families.family_of(student)
+    has_account = family is not None and collection_accounts.live_account(family, AccountPurpose.STORE) is not None
+    if not has_account and active_connection(school) is None:
+        raise StoreRefused(
+            "Connect a collection provider (Paystack or Monnify) before putting a sale on a family's account: the family needs an "
+            "account number to pay into.",
+            "no_provider",
+        )
+    if family is None:
+        family, _ = families.ensure_family_for_student(school, student, actor=actor)
+    if family.status != "active" or family.merged_into_id:
+        raise StoreRefused("This student's family is closed, so nothing can go on its account.", "family_closed")
+    return family
 
 
 @transaction.atomic
@@ -283,10 +309,11 @@ def refund_credit(actor, family_id, *, amount_naira, method, reference="", reaso
 def move_family(source: Family, into: Family) -> dict:
     """Two families became one (apps.receivables.merging): what the source owed the store, paid it, and holds as store credit is now the
     survivor's. Called inside the merge's own transaction."""
-    from .models import RequestStatus, StoreAccountRequest
+    from .models import RequestStatus, StoreAccountRequest, StoreOrder
 
     moved = {
         "storeCharges": StoreCharge.objects.filter(family=source).update(family=into),
+        "storeOrders": StoreOrder.objects.filter(family=source).update(family=into),
         "storeSettlements": StoreSettlement.objects.filter(family=source).update(family=into),
         "storeCreditEntries": StoreCreditEntry.objects.filter(family=source).update(family=into),
     }

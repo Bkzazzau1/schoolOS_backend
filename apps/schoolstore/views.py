@@ -1,5 +1,6 @@
 """The Finance Office's view of what families owe the school store: who owes what, their store account numbers, payments taken at the
-counter for things bought on account, refunds of store credit, and asking again for a store account the provider did not make."""
+counter for things bought on account, refunds of store credit, asking again for a store account the provider did not make - and the
+orders parents place in the app (see orders.py): turning ordering on, handing a paid order over, cancelling one."""
 
 from django.db.models import Sum
 from rest_framework.response import Response
@@ -8,7 +9,7 @@ from apps.receivables.http import ReceivablesView, body, found, paging, uuid_arg
 from apps.receivables.models import Family
 from apps.receivables.permissions import acting_membership
 
-from . import accounts, ledger
+from . import accounts, ledger, orders
 from .ledger import StoreRefused
 from .models import ChargeStatus, StoreCharge, StoreCreditEntry
 
@@ -89,3 +90,51 @@ class StoreAccountRetryView(StoreView):
         membership = acting_membership(request, school_id)
         request_row = accounts.try_again(membership, uuid_arg(family_id, "family"))
         return Response(ledger.statement(request_row.family, staff=True), status=202)
+
+
+class StoreOrdersView(StoreView):
+    """GET the orders parents placed in the app. ?state= open (default: not yet collected, oldest first), ready, awaiting_payment,
+    collected, cancelled or all. Also says how many of each item are held for orders, and whether parents can order."""
+
+    def get(self, request, school_id):
+        membership = acting_membership(request, school_id)
+        limit, offset = paging(request)
+        return Response(orders.staff_list(membership.school, state=request.query_params.get("state") or "open", limit=limit, offset=offset))
+
+
+class StoreOrderHandOverView(StoreView):
+    """POST: the family collects a paid order. Refused until it is fully paid."""
+
+    def post(self, request, school_id, order_id):
+        membership = acting_membership(request, school_id)
+        order = orders.hand_over(membership, uuid_arg(order_id, "order"))
+        return Response({"order": orders.rows([order], staff=True)[0]})
+
+
+class StoreOrderCancelView(StoreView):
+    """POST {reason}: cancel an order not yet collected. Its items go back on the shelf; anything paid becomes store credit."""
+
+    def post(self, request, school_id, order_id):
+        membership = acting_membership(request, school_id)
+        order = orders.cancel_by_school(membership, uuid_arg(order_id, "order"), reason=body(request).get("reason", ""))
+        return Response({"order": orders.rows([order], staff=True)[0]})
+
+
+class StoreSettingsView(StoreView):
+    """GET / PUT {parentsCanOrder}: whether parents can order from the store in the app."""
+
+    def get(self, request, school_id):
+        membership = acting_membership(request, school_id)
+        return Response(self._body(membership.school))
+
+    def put(self, request, school_id):
+        membership = acting_membership(request, school_id)
+        orders.set_parents_can_order(membership, body(request).get("parentsCanOrder"))
+        return Response(self._body(membership.school))
+
+    @staticmethod
+    def _body(school) -> dict:
+        return {
+            "parentsCanOrder": orders.settings_for(school).parents_can_order, "closedReason": orders.closed_reason(school),
+            "hasProvider": accounts.active_connection(school) is not None,
+        }
