@@ -25,6 +25,8 @@ import urllib.request
 
 from django.conf import settings
 
+from apps.core.outbound import USER_AGENT
+
 TIMEOUT_SECONDS = 20
 
 
@@ -56,7 +58,7 @@ def send(to: str, text: str) -> str:
     request = urllib.request.Request(
         settings.TERMII_BASE_URL.rstrip("/") + "/api/sms/send",
         data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": USER_AGENT},
         method="POST",
     )
     try:

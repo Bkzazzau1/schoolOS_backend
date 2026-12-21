@@ -18,6 +18,8 @@ from urllib import request as urlrequest
 
 from django.conf import settings
 
+from apps.core.outbound import USER_AGENT
+
 from .base import ProviderUnavailable
 
 DEFAULT_TIMEOUT = 20
@@ -49,7 +51,7 @@ class UrllibTransport(Transport):
         if params:
             url = f"{url}?{urlparse.urlencode(params)}"
         data = None
-        merged = {"Accept": "application/json", **(headers or {})}
+        merged = {"Accept": "application/json", "User-Agent": USER_AGENT, **(headers or {})}
         if json_body is not None:
             data = json.dumps(json_body).encode()
             merged.setdefault("Content-Type", "application/json")
@@ -63,6 +65,11 @@ class UrllibTransport(Transport):
             return _result(http_error.code, http_error.read(MAX_RESPONSE_BYTES))
         except (urlerror.URLError, TimeoutError, OSError):
             raise ProviderUnavailable() from None
+
+
+def turned_away_before_provider(result: HttpResult) -> bool:
+    """A 403 from something in front of the provider rather than the provider itself: a Cloudflare error, or a page that is not JSON."""
+    return result.status == 403 and (result.data is None or "cloudflare" in result.text.lower())
 
 
 def _allow_http() -> bool:

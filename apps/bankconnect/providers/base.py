@@ -40,6 +40,18 @@ class BadCredentials(ConnectorError):
         super().__init__("bad_credentials", "The provider did not accept these credentials.")
 
 
+class ProviderBlocked(ConnectorError):
+    """Something in front of the provider (its firewall) turned SkulGen's server away, so the provider itself never saw the request and
+    checked nothing. Not the school's credentials: telling them so would send them hunting for a fault in a key that may be fine."""
+
+    def __init__(self, provider: str):
+        super().__init__(
+            "provider_blocked",
+            f"{provider} turned SkulGen's server away before checking anything, so your keys were not checked. "
+            "This is not a problem with your keys. Try again later, and tell SkulGen if it keeps happening.",
+        )
+
+
 class InvalidSignature(ConnectorError):
     def __init__(self):
         super().__init__("invalid_signature", "The callback's signature is not valid.")

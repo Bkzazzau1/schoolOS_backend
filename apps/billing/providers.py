@@ -13,6 +13,8 @@ from urllib import request as urlrequest
 
 from django.conf import settings
 
+from apps.core.outbound import USER_AGENT
+
 
 class PaymentProviderError(Exception):
     pass
@@ -47,6 +49,8 @@ class PaystackProvider:
                 "Authorization": f"Bearer {self.secret_key}",
                 "Content-Type": "application/json",
                 "Accept": "application/json",
+                # Paystack's firewall turns away Python's default client name (see apps.core.outbound).
+                "User-Agent": USER_AGENT,
             },
         )
         try:

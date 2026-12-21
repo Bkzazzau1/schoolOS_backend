@@ -20,6 +20,7 @@ Account and Webhooks guides at docs-v2.paystack.com):
 import hashlib
 import hmac
 import json
+import logging
 from datetime import datetime, timezone
 
 from django.conf import settings
@@ -38,6 +39,7 @@ from .base import (
     MerchantProfile,
     NormalizedTransaction,
     ProviderAccountState,
+    ProviderBlocked,
     ProviderInfo,
     ProviderRejected,
     ProviderUnavailable,
@@ -51,6 +53,7 @@ from .base import (
 )
 from .transport import HttpResult, get_transport
 
+logger = logging.getLogger(__name__)
 SIGNATURE_HEADER = "x-paystack-signature"
 LIVE_BANKS = ("wema-bank", "titan-paystack")
 TEST_BANK = "test-bank"
@@ -85,6 +88,11 @@ def _call(secret: dict, method: str, path: str, *, body=None, params=None) -> di
         method, _base() + path, headers={"Authorization": f"Bearer {key}"}, json_body=body, params=params
     )
     if result.status in (401, 403):
+        # Paystack's own refusal always says {"status": false, ...}. Anything else came from in front of Paystack (its firewall's
+        # "Error 1010" is {"status": 403, ...}), so the key was never looked at.
+        if not (isinstance(result.data, dict) and result.data.get("status") is False):
+            logger.error("Paystack call refused before reaching Paystack (HTTP %s)", result.status)
+            raise ProviderBlocked("Paystack")
         raise BadCredentials()
     if result.status >= 500 or (result.status == 429):
         raise ProviderUnavailable()

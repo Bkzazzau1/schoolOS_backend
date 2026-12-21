@@ -44,6 +44,7 @@ from .base import (
     MerchantProfile,
     NormalizedTransaction,
     ProviderAccountState,
+    ProviderBlocked,
     ProviderInfo,
     ProviderRejected,
     ProviderUnavailable,
@@ -55,7 +56,7 @@ from .base import (
     WebhookOutcome,
     WebhookSetup,
 )
-from .transport import HttpResult, get_transport
+from .transport import HttpResult, get_transport, turned_away_before_provider
 
 SIGNATURE_HEADER = "monnify-signature"
 BASE_URLS = {ENV_TEST: "https://sandbox.monnify.com", ENV_LIVE: "https://api.monnify.com"}
@@ -107,6 +108,8 @@ def _token(secret: dict, environment: str, *, force: bool = False) -> str:
     result = get_transport().request(
         "POST", BASE_URLS[environment] + "/api/v1/auth/login", headers={"Authorization": f"Basic {basic}"}
     )
+    if turned_away_before_provider(result):
+        raise ProviderBlocked("Monnify")
     if result.status in (400, 401, 403):
         raise BadCredentials()
     if result.status >= 500 or result.status == 429 or not isinstance(result.data, dict):
@@ -131,6 +134,8 @@ def _call(secret: dict, environment: str, method: str, path: str, *, body=None, 
         break
     if result.status == 401:
         raise BadCredentials()
+    if turned_away_before_provider(result):
+        raise ProviderBlocked("Monnify")
     if result.status >= 500 or result.status == 429:
         raise ProviderUnavailable()
     if result.status in allow:

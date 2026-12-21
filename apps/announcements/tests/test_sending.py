@@ -241,6 +241,7 @@ class TermiiTests(TestCase):
             self.assertEqual(termii.send("2348030000001", "Hello"), "3017")
         request = urlopen.call_args.args[0]
         self.assertEqual(request.full_url, "https://example.termii.test/api/sms/send")
+        self.assertEqual(request.get_header("User-agent"), "SkulGen/1.0 (+https://skulgen.com)")  # not Python's default name
         self.assertEqual(
             json.loads(request.data),
             {"api_key": "test-key", "to": "2348030000001", "from": "SkulGen", "sms": "Hello", "type": "plain", "channel": "generic"},
