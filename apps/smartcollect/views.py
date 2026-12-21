@@ -20,7 +20,7 @@ from apps.bankconnect.serializers import serialize_connection
 from apps.academics.models import AcademicSession, AcademicTerm
 from apps.receivables import periods
 from apps.receivables.errors import Refused
-from apps.receivables.models import LIVE_STATUSES, Family, FamilyCollectionAccount
+from apps.receivables.models import LIVE_STATUSES, AccountPurpose, Family, FamilyCollectionAccount
 from django.db.models import Count, Q
 
 from . import batches, exports, identity, jobs, policy, switching, running
@@ -443,8 +443,9 @@ class DashboardView(CollectView):
         connections = list(CollectionProviderConnection.objects.filter(school=school).exclude(status=ConnectionStatus.REVOKED).order_by("created_at"))
         active = next((c for c in connections if c.is_active_provider), None)
         session, term = periods.current_period(school)
-        by_status = {r["status"]: r["n"] for r in FamilyCollectionAccount.objects.filter(school=school).values("status").annotate(n=Count("id"))}
-        live_families = FamilyCollectionAccount.objects.filter(school=school, status__in=LIVE_STATUSES).values("family_id").distinct().count()
+        fee_accounts = FamilyCollectionAccount.objects.filter(school=school, purpose=AccountPurpose.FEES)
+        by_status = {r["status"]: r["n"] for r in fee_accounts.values("status").annotate(n=Count("id"))}
+        live_families = fee_accounts.filter(status__in=LIVE_STATUSES).values("family_id").distinct().count()
         active_families = Family.objects.filter(school=school, status="active", merged_into__isnull=True).count()
         rows = CollectionGenerationBatch.objects.select_related("session", "term", "provider_connection", "prepared_by__user").filter(school=school)
         counts = {r["status"]: r["n"] for r in rows.values("status").annotate(n=Count("id"))}

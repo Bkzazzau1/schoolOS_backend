@@ -12,6 +12,9 @@ that has not set up families:
 
 A person's decision always wins over the account: if someone assigns a payment to a particular student,
 that is what is settled, even if the payment came in through a family account.
+
+A payment into a family's STORE account is never fees: it belongs to the school store's own ledger
+(apps.schoolstore.ledger), and `settle` refuses to put it towards any fee charge.
 """
 
 from dataclasses import dataclass
@@ -21,7 +24,7 @@ from django.db import transaction
 from apps.bankconnect.models import BankTransaction, TransactionAllocation
 
 from . import allocation, collection_accounts, families
-from .models import Family
+from .models import AccountPurpose, Family
 
 
 @dataclass
@@ -41,10 +44,23 @@ def identify_family(tx: BankTransaction) -> Family | None:
     return families.surviving(account.family) if account is not None else None
 
 
+def receiving_account(tx: BankTransaction):
+    """The family account a payment was made into, if SkulGen knows it."""
+    if not tx.connection_id:
+        return None
+    return collection_accounts.find_by_receiving_reference(tx.school, tx.provider, tx.receiving_account_ref)
+
+
+def is_store_payment(tx: BankTransaction) -> bool:
+    """Paid into a family's STORE account: money for store items, never for fees."""
+    account = receiving_account(tx)
+    return account is not None and account.purpose == AccountPurpose.STORE
+
+
 def settle(tx: BankTransaction, *, decision=None, actor=None) -> list[Outcome]:
     """Put a payment towards charges. Uses the student(s) somebody chose if there are any, otherwise the
     family of the account it was paid into. Returns what was done (empty if there was nothing to settle)."""
-    if tx.direction != "credit":
+    if tx.direction != "credit" or is_store_payment(tx):
         return []
     with transaction.atomic():
         chosen = list(TransactionAllocation.objects.select_for_update().filter(transaction=tx, receivable__isnull=True, superseded=False).select_related("student"))

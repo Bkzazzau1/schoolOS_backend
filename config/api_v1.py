@@ -25,6 +25,7 @@ urlpatterns = [
     path("", include("apps.transferverify.urls")),
     path("", include("apps.bankconnect.urls")),
     path("", include("apps.receivables.urls")),
+    path("", include("apps.schoolstore.urls")),
     path("", include("apps.smartcollect.urls")),
     path("", include("apps.mandates.urls")),
     path("", include("apps.media.urls")),

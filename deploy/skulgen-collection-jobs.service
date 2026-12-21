@@ -1,0 +1,30 @@
+[Unit]
+Description=SkulGen Smart Money Collection worker: makes and retires families' collection accounts (fees and store), retries provider calls, ends grace periods, checks planned provider switches (run_collection_jobs --loop)
+After=network.target postgresql.service skulgen-api.service
+Wants=postgresql.service
+# Restarted (and stopped) with the API, so a redeploy's `systemctl restart skulgen-api.service` also
+# puts the new code in the worker; and started whenever the API is (WantedBy below).
+PartOf=skulgen-api.service
+
+[Service]
+Type=simple
+User=skulgen
+Group=skulgen
+WorkingDirectory=/opt/skulgen/backend
+EnvironmentFile=/opt/skulgen/backend/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/skulgen/backend/.venv/bin/python manage.py run_collection_jobs --loop --interval 15
+# A lost database connection or a provider outage that escapes a job ends the loop; systemd starts it again.
+# Every provider call is idempotent (the same key on every try), so a job cut off half-way is safe to run again.
+Restart=always
+RestartSec=10
+Nice=5
+# The server is shared with other sites.
+MemoryMax=512M
+ProtectSystem=strict
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target skulgen-api.service

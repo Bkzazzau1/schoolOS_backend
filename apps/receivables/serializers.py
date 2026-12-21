@@ -47,7 +47,8 @@ def account(a, *, history: bool = False) -> dict:
 
 def _account(a) -> dict:
     return {
-        "id": str(a.id), "familyId": str(a.family_id), "provider": a.provider, "bankName": a.bank_name,
+        "id": str(a.id), "familyId": str(a.family_id), "provider": a.provider, "purpose": a.purpose, "purposeLabel": a.get_purpose_display(),
+        "bankName": a.bank_name,
         "accountNumber": a.account_number, "numberLabel": account_shapes.label_for(a.provider), "accountName": a.account_name,
         "details": a.public_details, "connectionId": str(a.connection_id) if a.connection_id else None, "isTest": bool(a.provider_meta.get("test")),
         "currency": a.currency, "status": a.status, "origin": a.origin, "mode": a.account_mode,

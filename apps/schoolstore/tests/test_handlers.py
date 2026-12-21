@@ -1,5 +1,6 @@
-"""The School Store: the owner or Finance Office stocks it and sells from it; a sale always pays at
-the point of sale (never "on account"), and selling or voiding always keeps stock and sales in sync."""
+"""The School Store: the owner or Finance Office stocks it and sells from it; a sale pays at the point of
+sale (or goes on the family's store account - see test_store_accounts), and selling or voiding always
+keeps stock and sales in sync."""
 
 from apps.schoolstore.constants import STORE_ITEM, STORE_SALE
 from apps.staff.tests.helpers import StaffTestCase

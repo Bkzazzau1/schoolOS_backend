@@ -1,7 +1,9 @@
 """A family's collection account and its lifecycle.
 
-The accounting identity is the FAMILY, so a family has at most ONE live collection account per school (a database rule), however many
-children it has. It is made by the school's active collection provider through Smart Money Collection (`create_from_provider`);
+The accounting identity is the FAMILY, so a family has at most ONE live collection account per school for each PURPOSE (a database
+rule), however many children it has: one for school fees, and - once the school store has put something on its account - one for store
+items. The two never mix: money paid into the fees account only pays fees, and money paid into the store account only pays for store items
+(see apps.schoolstore.ledger). It is made by the school's active collection provider through Smart Money Collection (`create_from_provider`);
 recording one by hand is a restricted, legacy act (`register`). Closed and failed accounts are history and stay queryable: an account
 is never deleted, and a closed one still identifies its family for any payment the provider confirms into it.
 
@@ -35,6 +37,7 @@ from .models import (
     LIVE_STATUSES,
     AccountMode,
     AccountOrigin,
+    AccountPurpose,
     AccountStatus,
     Family,
     FamilyCollectionAccount,
@@ -48,9 +51,9 @@ _STAMPS = {
 }
 
 
-def live_account(family: Family) -> FamilyCollectionAccount | None:
-    """The family's one live collection account at its school, if it has one."""
-    return FamilyCollectionAccount.objects.filter(school=family.school, family=family, status__in=LIVE_STATUSES).first()
+def live_account(family: Family, purpose: str = AccountPurpose.FEES) -> FamilyCollectionAccount | None:
+    """The family's one live collection account at its school for this purpose (school fees unless asked), if it has one."""
+    return FamilyCollectionAccount.objects.filter(school=family.school, family=family, purpose=purpose, status__in=LIVE_STATUSES).first()
 
 
 def _set(account: FamilyCollectionAccount, status: str, actor, why: str, *, reason: str = "", grace_until=None, after_grace: str = "") -> tuple:
@@ -78,11 +81,13 @@ def _set(account: FamilyCollectionAccount, status: str, actor, why: str, *, reas
 
 
 def sync_state(family: Family, position=None, *, actor=None) -> list[tuple]:
-    """Make the family's accounts agree with what it owes. Returns `[(account, before, after)]` for those that changed."""
+    """Make the family's FEES accounts agree with what it owes in fees. Returns `[(account, before, after)]` for those that changed. (Its
+    store account follows what it owes the store: apps.schoolstore.ledger.)"""
     position = position or ledger.family_position(family)
     changes = []
     # Includes an account left on a family that was merged into this one: it still receives this family's money.
-    for account in FamilyCollectionAccount.objects.select_for_update().filter(Q(family=family) | Q(family__merged_into=family)):
+    accounts = FamilyCollectionAccount.objects.select_for_update().filter(Q(family=family) | Q(family__merged_into=family), purpose=AccountPurpose.FEES)
+    for account in accounts:
         if position.outstanding > 0 and account.status in (AccountStatus.DORMANT, AccountStatus.SETTLED, AccountStatus.GRACE):
             changes.append(_set(account, AccountStatus.ACTIVE, actor, "The family owes money again"))
         elif position.outstanding == 0 and account.status == AccountStatus.ACTIVE:
@@ -99,15 +104,22 @@ def set_state(account: FamilyCollectionAccount, status: str, *, actor, why: str,
     return _set(account, status, actor, why, reason=reason, grace_until=grace_until, after_grace=after_grace)
 
 
-def _ready_status(family: Family) -> str:
-    return AccountStatus.ACTIVE if ledger.family_position(family).outstanding > 0 else AccountStatus.DORMANT
+def _ready_status(account: FamilyCollectionAccount) -> str:
+    """ACTIVE while the family owes what this account collects for, DORMANT otherwise."""
+    if account.purpose == AccountPurpose.STORE:
+        from apps.schoolstore import ledger as store_ledger
+
+        owes = store_ledger.position(account.family).outstanding_minor > 0
+    else:
+        owes = ledger.family_position(account.family).outstanding > 0
+    return AccountStatus.ACTIVE if owes else AccountStatus.DORMANT
 
 
 @transaction.atomic
 def register(
     family: Family, *, provider: str, actor, account_number: str = "", external_account_ref: str = "",
     account_name: str = "", bank_name: str = "", connection=None, provider_meta=None, public_details=None,
-    provisioned: bool = True,
+    provisioned: bool = True, purpose: str = AccountPurpose.FEES,
 ) -> FamilyCollectionAccount:
     """LEGACY and RESTRICTED: record by hand an account that was made outside Smart Money Collection. It is never the normal journey - a
     family's account is made by the school's active provider (see `create_from_provider`) - so it needs the same authority as managing the
@@ -133,12 +145,14 @@ def register(
     from . import credit
 
     family = credit.lock_family(family)
-    if live_account(family) is not None:
+    if purpose not in AccountPurpose.values:
+        raise Refused("That is not a kind of account SkulGen keeps.", "invalid_purpose")
+    if live_account(family, purpose) is not None:
         raise Refused("This family already has a collection account.", "account_exists")
     try:
         with transaction.atomic():
             account = FamilyCollectionAccount.objects.create(
-                school=family.school, family=family, provider=provider, connection=connection, origin=AccountOrigin.LEGACY_MANUAL,
+                school=family.school, family=family, provider=provider, purpose=purpose, connection=connection, origin=AccountOrigin.LEGACY_MANUAL,
                 external_account_ref=external_account_ref, account_number=account_number, account_name=account_name[:200],
                 bank_name=bank_name[:120], provider_meta=provider_meta or {}, public_details=public_details, status=AccountStatus.PROVISIONING,
             )
@@ -152,7 +166,7 @@ def register(
 def create_from_provider(
     family: Family, connection, provisioned, *, actor=None, mode: str = AccountMode.STATIC, scope_session=None, scope_term=None,
     valid_from=None, valid_until=None, target_minor: int | None = None, idempotency_key: str = "", checkpoint: dict | None = None,
-    reuse_scope: str = "", reuse_count: int | None = None,
+    reuse_scope: str = "", reuse_count: int | None = None, purpose: str = AccountPurpose.FEES,
 ) -> FamilyCollectionAccount:
     """Record the account the school's ACTIVE provider made for this family. Idempotent: the same `idempotency_key` gives back the account
     it made the first time, so a retry, a double click or a worker race can never make a second one.
@@ -173,13 +187,13 @@ def create_from_provider(
         raise Refused("That provider is no longer the school's active collection provider.", "provider_not_active")
     if family.status != FamilyStatus.ACTIVE or family.merged_into_id:
         raise Refused("Only an active family can be given an account.", "family_inactive")
-    if live_account(family) is not None:
+    if live_account(family, purpose) is not None:
         raise Refused("This family already has a collection account.", "account_exists")
     meta = {**(provisioned.provider_meta or {}), **(checkpoint or {})}
     try:
         with transaction.atomic():
             account = FamilyCollectionAccount.objects.create(
-                school=family.school, family=family, provider=connection.provider, connection=connection, origin=AccountOrigin.PROVIDER,
+                school=family.school, family=family, provider=connection.provider, purpose=purpose, connection=connection, origin=AccountOrigin.PROVIDER,
                 account_mode=mode, scope_session=scope_session, scope_term=scope_term, valid_from=valid_from, valid_until=valid_until,
                 reuse_scope=reuse_scope, reuse_count=reuse_count, collection_target_minor=target_minor, idempotency_key=idempotency_key, external_account_ref=provisioned.provider_account_ref,
                 account_number=provisioned.account_number, account_name=provisioned.account_name[:200], bank_name=provisioned.bank_name[:120],
@@ -189,7 +203,7 @@ def create_from_provider(
         raise Refused("That account number or reference is already in use.", "identifier_in_use")
     audit.record(
         family.school, "collection_account_generated", actor=actor, obj=account, family=str(family.id), provider=connection.provider,
-        mode=mode, ready=provisioned.ready,
+        mode=mode, ready=provisioned.ready, purpose=purpose,
     )
     return _provisioned(account, actor=actor, why="Generated by the provider") if provisioned.ready else account
 
@@ -198,7 +212,7 @@ def _provisioned(account: FamilyCollectionAccount, *, actor, why: str) -> Family
     account = FamilyCollectionAccount.objects.select_for_update().get(pk=account.pk)
     if account.status != AccountStatus.PROVISIONING:
         return account
-    _set(account, _ready_status(account.family), actor, why)
+    _set(account, _ready_status(account), actor, why)
     return account
 
 
@@ -228,7 +242,7 @@ def on_provider_account_event(connection, event) -> bool:
     if account is None:
         return False
     if event.kind == "ready":
-        _set(account, _ready_status(account.family), None, "The provider finished making the account")
+        _set(account, _ready_status(account), None, "The provider finished making the account")
     else:
         _set(account, AccountStatus.FAILED, None, "The provider could not make the account")
     return True
@@ -255,7 +269,7 @@ def reinstate(account: FamilyCollectionAccount, *, actor) -> FamilyCollectionAcc
     account = FamilyCollectionAccount.objects.select_for_update().get(pk=account.pk)
     if account.status != AccountStatus.SUSPENDED:
         raise Refused("This account is not suspended.", "not_suspended")
-    _set(account, _ready_status(account.family), actor, "Reinstated")
+    _set(account, _ready_status(account), actor, "Reinstated")
     return account
 
 

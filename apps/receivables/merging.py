@@ -31,7 +31,7 @@ from . import audit, ledger, lifecycle
 from .errors import Refused
 from .families import active_students
 from .models import (
-    LIVE_STATUSES, Family, FamilyCollectionAccount, FamilyCreditEntry, FamilyGuardian, FamilyStatement, FamilyStatus, FamilyStudent,
+    LIVE_STATUSES, AccountPurpose, Family, FamilyCollectionAccount, FamilyCreditEntry, FamilyGuardian, FamilyStatement, FamilyStatus, FamilyStudent,
     StudentReceivable,
 )
 from .permissions import require_billing_authority, require_operator
@@ -57,8 +57,9 @@ def _problems(source: Family, into: Family) -> list[tuple[str, str]]:
     return found
 
 
-def _has_live_account(family: Family) -> bool:
-    return FamilyCollectionAccount.objects.filter(family=family, status__in=LIVE_STATUSES).exists()
+def _has_live_account(family: Family, purpose: str | None = None) -> bool:
+    accounts = FamilyCollectionAccount.objects.filter(family=family, status__in=LIVE_STATUSES)
+    return (accounts.filter(purpose=purpose) if purpose else accounts).exists()
 
 
 def _brief(family: Family) -> dict:
@@ -75,7 +76,7 @@ def preview(source: Family, into: Family, *, actor) -> dict:
     require_operator(actor, source.school)
     if into.school_id != source.school_id:
         raise Refused("That family was not found.", "family_not_found")
-    keep = _has_live_account(into)
+    keep = {purpose: _has_live_account(into, purpose) for purpose in AccountPurpose.values}
     accounts = list(FamilyCollectionAccount.objects.filter(family=source, status__in=LIVE_STATUSES))
     theirs = {g.guardian_id for g in FamilyGuardian.objects.filter(family=into)}
     return {
@@ -89,8 +90,8 @@ def preview(source: Family, into: Family, *, actor) -> dict:
             "statements": FamilyStatement.objects.filter(family=source).count(),
             "payers": FamilyGuardian.objects.filter(family=source, is_active=True).exclude(guardian_id__in=theirs).count(),
         },
-        "accountsMoved": [{"provider": a.provider, "bankName": a.bank_name} for a in accounts if not keep],
-        "accountsKeptAsIs": [{"provider": a.provider, "bankName": a.bank_name} for a in accounts if keep],
+        "accountsMoved": [{"provider": a.provider, "bankName": a.bank_name, "purpose": a.purpose} for a in accounts if not keep[a.purpose]],
+        "accountsKeptAsIs": [{"provider": a.provider, "bankName": a.bank_name, "purpose": a.purpose} for a in accounts if keep[a.purpose]],
         "irreversible": True,
     }
 
@@ -124,17 +125,17 @@ def _move_payers(source: Family, into: Family) -> int:
 
 
 def _move_accounts(source: Family, into: Family) -> tuple[int, int]:
-    """Move the source's accounts. A family has at most one live account per school, so a live account moves only if the target has none;
-    otherwise it stays on the old family (which now points at the survivor) and still credits the survivor. Closed and failed accounts are
-    history and always move with it."""
-    keep = _has_live_account(into)
+    """Move the source's accounts. A family has at most one live account per school for each purpose (fees, store), so a live account moves
+    only if the target has none for that purpose; otherwise it stays on the old family (which now points at the survivor) and still credits
+    the survivor. Closed and failed accounts are history and always move with it."""
+    keep = {purpose: _has_live_account(into, purpose) for purpose in AccountPurpose.values}
     moved = left = 0
     for account in FamilyCollectionAccount.objects.select_for_update().filter(family=source).order_by("created_at", "id"):
-        if account.status in LIVE_STATUSES and keep:
+        if account.status in LIVE_STATUSES and keep[account.purpose]:
             left += 1
             continue
         FamilyCollectionAccount.objects.filter(pk=account.pk).update(family=into)
-        keep = keep or account.status in LIVE_STATUSES
+        keep[account.purpose] = keep[account.purpose] or account.status in LIVE_STATUSES
         moved += 1
     return moved, left
 
@@ -174,6 +175,9 @@ def merge(source: Family, into: Family, *, actor, reason) -> dict:
     TransactionAllocation.objects.filter(family=source).update(family=into)
     FamilyStatement.objects.filter(family=source).update(family=into)
     moved["accounts"], moved["accountsLeftInPlace"] = _move_accounts(source, into)
+    from apps.schoolstore import ledger as store_ledger
+
+    moved.update(store_ledger.move_family(source, into))  # what the source owes the school store, and its store credit, too
     Family.objects.filter(merged_into=source).update(merged_into=into)  # keep merges one level deep
 
     source.status, source.merged_into, source.merged_at = FamilyStatus.INACTIVE, into, timezone.now()

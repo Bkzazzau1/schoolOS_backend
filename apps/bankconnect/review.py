@@ -151,6 +151,11 @@ def decide(
             )
         if row.direction != Direction.CREDIT:
             raise BankRejected("Only money received can be reconciled.", "not_a_credit")
+        if receivable_payments.is_store_payment(row):
+            raise BankRejected(
+                "This payment was made into a family's store account, so it belongs to the school store and pays only for store items. "
+                "It is not reviewed here.", "store_payment",
+            )
         if expected_status and expected_status != row.reconciliation_status:
             raise BankRejected("Someone has changed this payment since you opened it. Refresh and look again.", "stale")
         current = row.reconciliation_status

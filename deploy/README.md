@@ -181,6 +181,26 @@ from AlmaLinux's CRB; CRB stays disabled.) It reads H.264 (most phone videos),
 VP8/VP9, AV1, MPEG-4 and ProRes, but not HEVC/H.265 (iPhones' default): such a
 video, like a damaged one, stays available with no preview - never failed.
 
+## Smart Money Collection worker
+
+`skulgen-collection-jobs.service` runs `manage.py run_collection_jobs --loop`:
+it makes and retires families' collection accounts (school-fees accounts from
+collection batches, and store accounts for things bought from the school store
+on the family's account), retries provider calls that timed out, ends grace
+periods that are over and looks again at planned provider switches. The API
+still makes an account straight after a request when it can
+(`SMART_COLLECTION_INLINE_JOBS`); the worker does the rest. Every provider call
+carries the same idempotency key on each try, so a job is never done twice.
+
+```
+sudo install -m 644 deploy/skulgen-collection-jobs.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now skulgen-collection-jobs.service
+```
+
+Like the media worker it is tied to the API, restarts by itself, and logs to
+`journalctl -u skulgen-collection-jobs.service`.
+
 ## Backups
 
 Every night at 03:00 UTC (04:00 in Nigeria) `skulgen-backup.timer` runs

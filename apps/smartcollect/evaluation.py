@@ -22,6 +22,7 @@ from apps.receivables.models import (
     CREDIT_OUT,
     LIVE_STATUSES,
     AccountMode,
+    AccountPurpose,
     AccountOrigin,
     AccountStatus,
     Family,
@@ -200,7 +201,8 @@ class Universe:
             sign = 1 if row["kind"] in CREDIT_IN else (-1 if row["kind"] in CREDIT_OUT else 0)
             self.credit[row["family_id"]] = self.credit.get(row["family_id"], 0) + sign * row["total"]
         self.accounts = {
-            a.family_id: a for a in FamilyCollectionAccount.objects.filter(school=school, family_id__in=ids, status__in=LIVE_STATUSES)
+            a.family_id: a
+            for a in FamilyCollectionAccount.objects.filter(school=school, family_id__in=ids, status__in=LIVE_STATUSES, purpose=AccountPurpose.FEES)
         }
         guardians: dict = {}
         for link in FamilyGuardian.objects.filter(school=school, is_active=True, family_id__in=ids).select_related("guardian"):

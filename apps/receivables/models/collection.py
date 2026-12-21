@@ -33,7 +33,15 @@ class AccountStatus(models.TextChoices):
     FAILED = "failed", "Failed"
 
 
-#: An account that still counts: a family has at most ONE of these per school. A closed or failed account is history.
+class AccountPurpose(models.TextChoices):
+    #: School fees: what the fee ledger (apps.receivables) charges. A family's fees account only ever pays fees.
+    FEES = "fees", "School fees"
+    #: Other things the school sells - books, uniforms, stationery - put on the family's account at the school store
+    #: (apps.schoolstore). Kept apart from fees on purpose: money paid into it only ever pays for store items.
+    STORE = "store", "Store items"
+
+
+#: An account that still counts: a family has at most ONE of these per school for each purpose. A closed or failed account is history.
 LIVE_STATUSES = (
     AccountStatus.PROVISIONING, AccountStatus.ACTIVE, AccountStatus.SETTLED, AccountStatus.GRACE,
     AccountStatus.DORMANT, AccountStatus.SUSPENDED, AccountStatus.CLOSING,
@@ -69,6 +77,8 @@ class FamilyCollectionAccount(models.Model):
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="+")
     family = models.ForeignKey(Family, on_delete=models.PROTECT, related_name="collection_accounts")
     provider = models.CharField(max_length=40)
+    #: What the money paid into this account is for. Fees and store money never mix: each has its own account number.
+    purpose = models.CharField(max_length=8, choices=AccountPurpose.choices, default=AccountPurpose.FEES)
     #: The school's provider connection this account was made under, and under which its payments arrive. Always set for an account
     #: made by Smart Money Collection; empty only for an account recorded by hand (legacy).
     connection = models.ForeignKey("bankconnect.CollectionProviderConnection", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
@@ -120,9 +130,11 @@ class FamilyCollectionAccount(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["school", "provider", "account_number"], condition=~Q(account_number=""), name="one_family_account_per_number"),
             models.UniqueConstraint(fields=["school", "provider", "external_account_ref"], condition=~Q(external_account_ref=""), name="one_family_account_per_provider_ref"),
-            # At most ONE live collection account per family per school, whatever the provider: the accounting identity is the family.
+            # At most ONE live collection account per family per school for each purpose, whatever the provider: the accounting identity is
+            # the family, and its fees and its store purchases are paid into different numbers.
             models.UniqueConstraint(
-                fields=["school", "family"], condition=~Q(status__in=["closed", "failed"]), name="one_live_collection_account_per_family_per_school",
+                fields=["school", "family", "purpose"], condition=~Q(status__in=["closed", "failed"]),
+                name="one_live_collection_account_per_family_purpose",
             ),
             models.UniqueConstraint(
                 fields=["school", "idempotency_key"], condition=~Q(idempotency_key=""), name="one_collection_account_per_generation_key",

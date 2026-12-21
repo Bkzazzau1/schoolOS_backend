@@ -155,7 +155,11 @@ class WhatAParentSeesTests(ReceivablesTestCase):
         (fact,) = self.facts()
         self.assertEqual((fact["numberLabel"], fact["accountNumber"], fact["canPay"], fact["isTest"]), ("Account number", "0123456789", True, False))
         self.assertIn("bank transfer", fact["note"])
-        self.assertEqual(set(fact), {"id", "provider", "bankName", "accountName", "status", "accountNumber", "numberLabel", "details", "note", "canPay", "isTest"})
+        self.assertEqual(set(fact), {
+            "id", "provider", "purpose", "purposeLabel", "bankName", "accountName", "status", "accountNumber", "numberLabel", "details", "note",
+            "canPay", "isTest",
+        })
+        self.assertEqual((fact["purpose"], fact["purposeLabel"]), ("fees", "School fees"))
 
     def test_an_account_being_set_up_or_paused_is_listed_but_its_number_is_withheld(self):
         setting_up = collection_accounts.register(self.family, provider="gtbank", account_number="0123456789", actor=self.owner, provisioned=False)

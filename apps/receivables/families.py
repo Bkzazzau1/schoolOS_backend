@@ -202,7 +202,7 @@ def search(school, term: str, *, limit: int = 30, offset: int = 0, accounts: str
     term = " ".join(str(term or "").split())[:60]
     families = Family.objects.filter(school=school)
     if accounts in ("with", "without"):
-        holders = FamilyCollectionAccount.objects.filter(school=school).exclude(status="closed").values("family_id")
+        holders = FamilyCollectionAccount.objects.filter(school=school, purpose="fees").exclude(status="closed").values("family_id")
         families = families.filter(id__in=holders) if accounts == "with" else families.exclude(id__in=holders)
     if term:
         families = families.filter(

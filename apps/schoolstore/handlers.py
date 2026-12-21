@@ -7,7 +7,9 @@ from apps.receivables.permissions import can_operate_receivables
 from apps.sync.models import SyncRecord
 from apps.sync.registry import EntityHandler, MutationContext
 
-from .constants import ID, MAX_AMOUNT, MAX_NOTE, MAX_QUANTITY, MAX_SALE_ITEMS, MAX_STOCK, STORE_ITEM, STORE_SALE
+from .constants import FAMILY_ACCOUNT, ID, MAX_AMOUNT, MAX_NOTE, MAX_QUANTITY, MAX_SALE_ITEMS, MAX_STOCK, STORE_ITEM, STORE_SALE
+
+SALE_METHODS = (*PAYMENT_METHODS, FAMILY_ACCOUNT)
 
 
 class StoreItemHandler(EntityHandler):
@@ -39,7 +41,7 @@ class StoreItemHandler(EntityHandler):
 
 
 class StoreSaleHandler(EntityHandler):
-    """Items sold to a student, paid for at the point of sale. The price and name of each line come
+    """Items sold to a student, paid for at the point of sale or put on the family's store account. The price and name of each line come
     from the store's own real item record, never from the app, and selling takes the quantity off that
     item's stock in the same transaction a sale is never recorded without really reducing stock, and
     voiding a sale (a mistake, with a reason) always puts it back. Never edited once stored except to
@@ -88,9 +90,13 @@ class StoreSaleHandler(EntityHandler):
             )
             total += unit_price * quantity
 
-        method = choice(p.get("method"), PAYMENT_METHODS, "method")
+        method = choice(p.get("method"), SALE_METHODS, "method")
         reference = text(p, "reference", max_len=80, required=False)
-        if method != "Cash" and not reference:
+        on_account = None
+        if method == FAMILY_ACCOUNT:
+            reference = ""  # nothing has been paid yet: the payment comes later, into the family's store account
+            on_account = self._family_for(ctx, text(p, "studentId", max_len=64))
+        elif method != "Cash" and not reference:
             raise Rejected("Enter the reference so the sale can be reconciled.")
         if reference and self._reference_already_recorded(ctx, reference):
             raise Rejected("That reference has already been recorded on another sale.")
@@ -110,6 +116,7 @@ class StoreSaleHandler(EntityHandler):
             "recordedBy": str(ctx.membership.id),
             "note": text(p, "note", max_len=MAX_NOTE, required=False),
             "voidedReason": "",
+            **({"familyId": str(on_account[1].id), "familyName": on_account[1].display_name} if on_account else {}),
         }
 
     def _void(self, ctx: MutationContext) -> dict[str, Any]:
@@ -121,13 +128,51 @@ class StoreSaleHandler(EntityHandler):
                     "method", "reference", "soldAt", "recordedBy", "note"):
             if p.get(key) != old.get(key):
                 raise Rejected("A sale cannot be changed, only voided.")
-        return {**old, "voidedReason": reason}
+        return {**old, "voidedReason": reason}  # everything else, the family it was charged to included, stays as stored
 
     def after_write(self, ctx: MutationContext, stored: dict[str, Any]) -> None:
+        from . import ledger
+
         if ctx.operation == "create":
             self._adjust_stock(ctx, stored["items"], sign=-1)
+            if stored["method"] == FAMILY_ACCOUNT:
+                student, family = self._family_for(ctx, stored["studentId"])
+                ledger.put_on_account(
+                    family=family, student=student, sale_id=stored["id"], receipt_number=stored["receiptNumber"],
+                    description=", ".join(f"{line['quantity']} x {line['itemName']}" for line in stored["items"]),
+                    amount_minor=stored["amount"] * ledger.N, actor=ctx.membership,
+                )
         elif ctx.operation == "update" and stored["voidedReason"] and not ctx.existing.get("voidedReason"):
             self._adjust_stock(ctx, stored["items"], sign=1)
+            if stored["method"] == FAMILY_ACCOUNT:
+                ledger.void_for_sale(ctx.membership.school, stored["id"], reason=stored["voidedReason"], actor=ctx.membership)
+
+    @staticmethod
+    def _family_for(ctx: MutationContext, student_id: str):
+        """The student a sale on account is for, and the family that will pay. Only a student on the school's register, at a school that
+        collects through a provider (or whose family already has its store account), can buy on account."""
+        from apps.receivables import collection_accounts, families
+        from apps.receivables.models import AccountPurpose
+        from apps.students.models import Student
+
+        from .accounts import active_connection
+
+        school = ctx.membership.school
+        student = Student.objects.filter(school=school, student_code=student_id).first()
+        if student is None:
+            raise Rejected("This student is not on the school's register yet, so the sale cannot go on a family account.")
+        family = families.family_of(student)
+        has_account = family is not None and collection_accounts.live_account(family, AccountPurpose.STORE) is not None
+        if not has_account and active_connection(school) is None:
+            raise Rejected(
+                "Connect a collection provider (Paystack or Monnify) before putting a sale on a family's account: the family needs an "
+                "account number to pay into."
+            )
+        if family is None:
+            family, _ = families.ensure_family_for_student(school, student, actor=ctx.membership)
+        if family.status != "active" or family.merged_into_id:
+            raise Rejected("This student's family is closed, so the sale cannot go on its account.")
+        return student, family
 
     @staticmethod
     def _adjust_stock(ctx: MutationContext, lines: list[dict[str, Any]], *, sign: int) -> None:

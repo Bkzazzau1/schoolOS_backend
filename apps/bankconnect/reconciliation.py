@@ -68,7 +68,8 @@ def _verdict_for(row: BankTransaction, directory: matching.Directory):
     if family is not None:
         # Paid into a family's own account: the account IS the identity. No narration guessing, and none of the
         # duplicate heuristics either - two transfers to a family account are two payments the provider reported.
-        note = f"Paid into the collection account of {family.display_name} ({family.code}), so the family is known for certain."
+        which = "store account" if receivable_payments.is_store_payment(row) else "collection account"
+        note = f"Paid into the {which} of {family.display_name} ({family.code}), so the family is known for certain."
         return matching.Verdict(ReconStatus.MATCHED, 100, [], [note], family=family), None
     if row.provider in SMART_PROVIDERS or row.provider in RETIRED_PROVIDERS or row.provider == "sandbox":
         # A payment reported by a collection provider identifies its family by the account it was paid into, or not at all. An account
@@ -133,6 +134,19 @@ def _settle(fresh: BankTransaction, verdict, decision) -> None:
     """Turn a match into money against the family's charges. Does nothing for a school with no families."""
     from apps.receivables import payments as receivable_payments
 
+    if verdict.family is not None and receivable_payments.is_store_payment(fresh):
+        # Paid into the family's STORE account: it pays only for what the family took from the school store, never fees.
+        from apps.schoolstore import ledger as store_ledger
+
+        applied = store_ledger.settle_bank_payment(fresh, verdict.family)
+        note = (
+            "Paid into the family's store account: it went to what the family owes the school store, never to fees."
+            if applied == fresh.amount_minor else
+            "Paid into the family's store account. What the family did not owe the store is held as store credit, for its next store purchase."
+        )
+        fresh.match_reasons = [*fresh.match_reasons, {"kind": "note", "text": note}]
+        fresh.save(update_fields=["match_reasons", "updated_at"])
+        return
     outcomes = receivable_payments.settle(fresh, decision=decision)
     if verdict.family is not None and not sum(o.result.allocated_minor for o in outcomes):
         # It came in through a family account, but the family owed nothing. The provider confirmed the money, so it is real: it goes through

@@ -17,6 +17,7 @@ from apps.students.models import Student
 from . import account_shapes, audit, credit, families, ledger, periods, reports
 from .errors import Refused
 from .models import (
+    AccountPurpose,
     AccountStatus, CreditKind, Family, FamilyCollectionAccount, FamilyCreditEntry, FamilyStatement, ReceivableStatus, StatementStatus,
     StudentReceivable,
 )
@@ -69,18 +70,22 @@ def collection_account_facts(family: Family) -> list[dict]:
     The account belongs to the FAMILY, so this is the same whichever child a payment is for. What it looks like depends on the
     provider: `numberLabel` is what that provider calls the number, `details` are the extra facts it needs the payer to know,
     and `note` is how to pay it. A family can hold accounts with several providers. An account that is not payable right now
-    is listed with its status but without its number."""
+    is listed with its status but without its number.
+
+    `purpose` says what the account is for: "fees" (school fees only) or "store" (books, uniforms and other store items only). Fees
+    accounts always come first: money paid into one never pays the other's charges."""
     rows = []
     for a in FamilyCollectionAccount.objects.filter(family=family).exclude(status=AccountStatus.CLOSED):
         payable = a.status in _PAYABLE
         rows.append({
-            "id": str(a.id), "provider": a.provider, "bankName": a.bank_name, "accountName": a.account_name, "status": a.status,
+            "id": str(a.id), "provider": a.provider, "purpose": a.purpose, "purposeLabel": a.get_purpose_display(),
+            "bankName": a.bank_name, "accountName": a.account_name, "status": a.status,
             "accountNumber": a.account_number if payable else "", "numberLabel": account_shapes.label_for(a.provider),
             "details": a.public_details if payable else [], "note": account_shapes.note_for(a.provider), "canPay": payable,
             "isTest": bool(a.provider_meta.get("test")),
         })
     order = {AccountStatus.ACTIVE: 0, AccountStatus.DORMANT: 1, AccountStatus.SETTLED: 1, AccountStatus.GRACE: 1}
-    return sorted(rows, key=lambda r: (order.get(r["status"], 2), r["bankName"], r["id"]))
+    return sorted(rows, key=lambda r: (r["purpose"] != AccountPurpose.FEES, order.get(r["status"], 2), r["bankName"], r["id"]))
 
 
 def _payment_entry(tx: BankTransaction, family: Family, allocations: list) -> dict:
@@ -211,6 +216,8 @@ def build(family: Family, *, session=None, term=None, today: date | None = None)
         entry["totals"] = _totals(entry["lines"])
     everything = [line for entry in ordered for line in entry["lines"]]
     overall = ledger.family_position(family, today=today)
+    from apps.schoolstore import ledger as store_ledger  # the store's own ledger: shown beside fees, never added to them
+
     return {
         "family": {"id": str(family.id), "code": family.code, "name": family.display_name, "status": family.status},
         "period": {"sessionId": str(session.id) if session else None, "termId": str(term.id) if term else None},
@@ -223,6 +230,7 @@ def build(family: Family, *, session=None, term=None, today: date | None = None)
             "currentMinor": overall.current, "creditMinor": overall.credit, "collectibleMinor": overall.collectible,
         },
         "collectionAccounts": collection_account_facts(family),
+        "store": store_ledger.statement(family),
         "asOf": today.isoformat(),
         "currency": "NGN",
     }

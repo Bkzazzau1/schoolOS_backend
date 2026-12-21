@@ -8,7 +8,8 @@ from apps.smartcollect import jobs, lifecycle, switching
 
 class Command(BaseCommand):
     help = (
-        "Carry out the provider calls Smart Money Collection has queued (making and retiring families' collection accounts), end grace "
+        "Carry out the provider calls Smart Money Collection has queued (making and retiring families' collection accounts, store accounts "
+        "included), end grace "
         "periods that are over, and look again at any planned provider switch. Run once from cron, or as a worker with --loop."
     )
 
@@ -18,7 +19,10 @@ class Command(BaseCommand):
         parser.add_argument("--limit", type=int, default=None, help="Run at most this many jobs per round.")
 
     def round(self, limit):
+        from apps.schoolstore import accounts as store_accounts
+
         ran = jobs.drain(limit=limit)
+        ran += store_accounts.drain(limit=limit)  # families' store account numbers waiting to be made
         moved = lifecycle.process_grace()
         from apps.schools.models import School
 

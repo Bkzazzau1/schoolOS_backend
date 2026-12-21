@@ -26,9 +26,12 @@ def _my_families(membership) -> list:
 
 
 class MyFamiliesView(ReceivablesView):
-    """The families this parent's children belong to, with what is owed and where to pay."""
+    """The families this parent's children belong to, with what is owed and where to pay: school fees, and separately anything bought
+    from the school store on the family's account."""
 
     def get(self, request, school_id):
+        from apps.schoolstore import ledger as store_ledger
+
         membership = _parent(request, school_id)
         found = _my_families(membership)
         return Response({
@@ -36,6 +39,8 @@ class MyFamiliesView(ReceivablesView):
                 {
                     **serializers.family(f), "position": serializers.position(ledger.family_position(f)),
                     "collectionAccounts": statements.collection_account_facts(f),
+                    # What the family owes the school store, apart from fees, and the store account it pays that into.
+                    "store": store_ledger.statement(f, limit=20),
                 }
                 for f in found
             ]

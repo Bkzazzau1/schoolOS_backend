@@ -1,15 +1,19 @@
 """Values the School Store shares with the app. Each mirrors the app's.
 
-A school's own shop - uniforms, books, stationery - sold to students at the point of sale. Unlike the
-old, deleted design this replaces, a sale is never "on account": a family pays cash, transfer or POS
-when the item changes hands, exactly like a fee payment (`apps.financeledger`) - there is no real
-"buy now, collect later" workflow anywhere in this product, so none is invented here.
+A school's own shop - uniforms, books, stationery - sold to students at the point of sale. A sale is
+paid there and then (cash, transfer or POS, like a fee payment in `apps.financeledger`), or - where the
+school collects through Smart Money Collection - put on the FAMILY'S ACCOUNT: the child takes the item
+now and the family pays later into its own store account number, which is never its school-fees
+account (see ledger.py and accounts.py).
 """
 
 import re
 
 STORE_ITEM = "finance_store_item"
 STORE_SALE = "finance_store_sale"
+
+#: The sale is not paid now: it goes on the family's store account (see ledger.py).
+FAMILY_ACCOUNT = "Family account"
 
 MAX_AMOUNT = 100_000_000
 MAX_NOTE = 300
