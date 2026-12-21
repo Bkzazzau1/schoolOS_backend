@@ -112,6 +112,33 @@ class SettingField:
     choices: tuple = ()
     default: str = ""
     required: bool = False
+    #: (value, label) pairs: what a person sees for each choice, e.g. ("wema-bank", "Wema Bank").
+    choice_labels: tuple = ()
+    #: (environment, values) pairs: the choices that apply in that environment. An environment not listed allows every choice.
+    environment_choices: tuple = ()
+
+    def label_for(self, value: str) -> str:
+        return dict(self.choice_labels).get(value, value)
+
+    def choices_for(self, environment: str) -> tuple:
+        return tuple(dict(self.environment_choices).get(environment, self.choices))
+
+    def match_choice(self, typed: str) -> str | None:
+        """The choice a person meant, forgiving how it was typed: its value or its label in any case, spacing or punctuation
+        ("Wema Bank", "wema bank", "WEMA-BANK"), or a clear start of one ("titan"). None when nothing, or more than one, matches."""
+        wanted = _squash(typed)
+        if not wanted:
+            return None
+        names = {value: {_squash(value), _squash(self.label_for(value))} for value in self.choices}
+        exact = [value for value, forms in names.items() if wanted in forms]
+        if exact:
+            return exact[0]
+        started = [value for value, forms in names.items() if len(wanted) >= 4 and any(form.startswith(wanted) for form in forms)]
+        return started[0] if len(started) == 1 else None
+
+
+def _squash(text: str) -> str:
+    return "".join(ch for ch in str(text or "").casefold() if ch.isalnum())
 
 
 @dataclass(frozen=True)

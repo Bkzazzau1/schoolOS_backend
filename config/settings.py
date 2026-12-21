@@ -247,6 +247,9 @@ OPS_ALERT_EMAIL = env("OPS_ALERT_EMAIL", default="hello@skulgen.com")
 # Campaigns (apps.announcements): the address this server is reached on from the
 # internet, for links and pictures in campaign emails (https://api.skulgen.com).
 PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", default="https://api.skulgen.com").rstrip("/")
+# The API's own public address, for the payment-notification (webhook) addresses a school pastes into its Paystack or Monnify
+# dashboard (apps.bankconnect, apps.mandates). Without it a school was shown only the tail of the address.
+SCHOOLOS_PUBLIC_API_URL = env("SCHOOLOS_PUBLIC_API_URL", default=f"{PUBLIC_BASE_URL}/api/v1").rstrip("/")
 CAMPAIGN_FROM_EMAIL = env("CAMPAIGN_FROM_EMAIL", default="") or DEFAULT_FROM_EMAIL
 # Campaign texts go through Termii (apps.announcements.termii). The base URL is the
 # account's own, from the Termii dashboard; the sender ID must be approved by Termii.

@@ -144,7 +144,11 @@ def _clean_settings(info, values) -> dict:
     for name, field in known.items():
         value = str(values.get(name) or "").strip()
         if value and field.choices and value not in field.choices:
-            raise CollectionRejected(f"Choose one of: {', '.join(field.choices)}.", "invalid_setting")
+            # An app that shows a plain text box (builds before the dropdown) lets a person type "Wema Bank": take what they meant.
+            matched = field.match_choice(value)
+            if matched is None:
+                raise CollectionRejected(f"Choose one of: {', '.join(field.label_for(c) for c in field.choices)}.", "invalid_setting")
+            value = matched
         if value:
             cleaned[name] = value
     return cleaned

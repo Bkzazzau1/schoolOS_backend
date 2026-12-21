@@ -18,6 +18,21 @@ def _iso(value):
     return value.isoformat() if value else None
 
 
+def _setting_field(field, info) -> dict:
+    """`choices` (bare values) is what older app builds read; `options` adds each choice's name and the modes it applies to, so an app
+    can offer a list showing only what is valid in the mode the school picked."""
+    return {
+        "name": field.name, "label": field.label, "choices": list(field.choices), "default": field.default, "required": field.required,
+        "options": [
+            {
+                "value": value, "label": field.label_for(value),
+                "environments": [env for env in info.environments if value in field.choices_for(env)],
+            }
+            for value in field.choices
+        ],
+    }
+
+
 def serialize_provider(info) -> dict:
     return {
         "code": info.code,
@@ -27,9 +42,7 @@ def serialize_provider(info) -> dict:
         "credentialFields": [
             {"name": f.name, "label": f.label, "secret": f.secret, "required": f.required, "help": f.help} for f in info.credential_fields
         ],
-        "settingFields": [
-            {"name": f.name, "label": f.label, "choices": list(f.choices), "default": f.default, "required": f.required} for f in info.setting_fields
-        ],
+        "settingFields": [_setting_field(f, info) for f in info.setting_fields],
         "capabilities": _capabilities(info.capabilities),
         "onboarding": info.onboarding,
         "webhook": {

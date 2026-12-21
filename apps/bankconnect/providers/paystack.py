@@ -54,6 +54,8 @@ from .transport import HttpResult, get_transport
 SIGNATURE_HEADER = "x-paystack-signature"
 LIVE_BANKS = ("wema-bank", "titan-paystack")
 TEST_BANK = "test-bank"
+#: The names Paystack gives these banks on the accounts it issues.
+BANK_LABELS = (("wema-bank", "Wema Bank"), ("titan-paystack", "Paystack-Titan"), (TEST_BANK, "Test bank (test mode only)"))
 DEFAULT_BASE_URL = "https://api.paystack.co"
 CHANNEL_DVA = "dedicated_nuban"
 #: How far back to look for a customer whose creation may have succeeded although the answer never arrived.
@@ -121,7 +123,7 @@ class PaystackConnector(CollectionConnector):
         setting_fields=(
             SettingField(
                 "preferred_bank", "Bank the family accounts are issued from", choices=LIVE_BANKS + (TEST_BANK,), required=False,
-                default="",
+                default="", choice_labels=BANK_LABELS, environment_choices=((ENV_LIVE, LIVE_BANKS), (ENV_TEST, (TEST_BANK,))),
             ),
         ),
         capabilities=CollectionCapabilities(
@@ -160,7 +162,10 @@ class PaystackConnector(CollectionConnector):
         bank = str(settings.get("preferred_bank") or "").strip() or (TEST_BANK if environment == ENV_TEST else LIVE_BANKS[0])
         allowed = (TEST_BANK,) if environment == ENV_TEST else LIVE_BANKS
         if bank not in allowed:
-            raise ProviderRejected("invalid_setting", f"Choose one of: {', '.join(allowed)}.")
+            names = dict(BANK_LABELS)
+            raise ProviderRejected(
+                "invalid_setting", f"In {environment} mode, choose one of: {', '.join(names.get(b, b) for b in allowed)}."
+            )
         secret = {"secret_key": key}
         # A read that needs a working key and the Dedicated Virtual Account feature; a refused key is BadCredentials.
         _call(secret, "GET", "/dedicated_account/available_providers")
