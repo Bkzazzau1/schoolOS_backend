@@ -282,12 +282,15 @@ class PaystackAndMonnifyConnectApiTests(BankTestCase):
     def test_a_key_paystack_refuses_is_reported_as_such_and_the_key_is_not_kept_or_shown(self):
         from .fake_transport import FakeTransport, ok
 
-        server = FakeTransport().on("GET", "/dedicated_account/available_providers", ok({"status": False}, 401))
+        refusal = ok({"status": False, "message": "Invalid key sk_test_REFUSED-KEY"}, 401)
+        server = FakeTransport().on("GET", "/dedicated_account/available_providers", refusal).on("GET", "/customer", refusal)
         self.with_provider(server)
         response = self.connect(provider="paystack", credentials={"secret_key": "sk_test_REFUSED-KEY"})
         self.assertEqual((response.status_code, response.json()["code"]), (400, "bad_credentials"))
         self.assertNotIn("REFUSED-KEY", json.dumps(response.json()))
         self.assertNotIn("REFUSED-KEY", json.dumps([e.detail for e in BankAuditEvent.objects.all()]))
+        (failed,) = BankAuditEvent.objects.filter(kind="connect_failed")
+        self.assertEqual(failed.detail["provider_note"], "HTTP 401: Invalid key [key]")  # what Paystack said, for staff, without the key
         self.assertEqual(CollectionProviderConnection.objects.count(), 0)
 
     def test_monnify_is_connected_with_its_three_credentials_and_only_a_masked_contract_is_shown(self):

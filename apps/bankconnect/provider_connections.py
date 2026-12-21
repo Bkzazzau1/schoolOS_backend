@@ -158,7 +158,8 @@ def _validate_with_provider(membership, connector, environment, credentials, set
     try:
         return connector.validate_credentials(environment=environment, credentials=credentials, settings=settings_in)
     except ConnectorError as error:
-        audit.record(membership.school, f"{action}_failed", actor=membership, provider=connector.info.code, code=error.code)
+        note = {"provider_note": error.provider_note} if error.provider_note else {}
+        audit.record(membership.school, f"{action}_failed", actor=membership, provider=connector.info.code, code=error.code, **note)
         raise CollectionRejected(error.message, error.code)
 
 

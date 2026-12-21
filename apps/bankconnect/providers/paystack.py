@@ -21,6 +21,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 from datetime import datetime, timezone
 
 from django.conf import settings
@@ -93,14 +94,27 @@ def _call(secret: dict, method: str, path: str, *, body=None, params=None) -> di
         if not (isinstance(result.data, dict) and result.data.get("status") is False):
             logger.error("Paystack call refused before reaching Paystack (HTTP %s)", result.status)
             raise ProviderBlocked("Paystack")
-        raise BadCredentials()
+        raise _noted(BadCredentials(), result)
     if result.status >= 500 or (result.status == 429):
         raise ProviderUnavailable()
     if not isinstance(result.data, dict):
         raise ProviderUnavailable("Paystack's answer could not be read. Try again in a moment.")
     if not result.ok or result.data.get("status") is False:
-        raise ProviderRejected("provider_rejected", "Paystack did not accept the request. Check the school's Paystack account and the details sent.")
+        raise _noted(
+            ProviderRejected("provider_rejected", "Paystack did not accept the request. Check the school's Paystack account and the details sent."),
+            result,
+        )
     return result.data
+
+
+_KEY_LIKE = re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[^\s\"',;)]+", re.IGNORECASE)
+
+
+def _noted(error: ConnectorError, result: HttpResult) -> ConnectorError:
+    """Keep what Paystack said, for staff (never shown as SkulGen's message), with anything that looks like a key removed."""
+    said = str(result.data.get("message") or "") if isinstance(result.data, dict) else ""
+    error.provider_note = f"HTTP {result.status}: {_KEY_LIKE.sub('[key]', said)[:200]}".strip()
+    return error
 
 
 def _minor(value) -> int:
@@ -175,8 +189,24 @@ class PaystackConnector(CollectionConnector):
                 "invalid_setting", f"In {environment} mode, choose one of: {', '.join(names.get(b, b) for b in allowed)}."
             )
         secret = {"secret_key": key}
-        # A read that needs a working key and the Dedicated Virtual Account feature; a refused key is BadCredentials.
-        _call(secret, "GET", "/dedicated_account/available_providers")
+        # A read that needs a working key and the Dedicated Virtual Account feature.
+        try:
+            _call(secret, "GET", "/dedicated_account/available_providers")
+        except (BadCredentials, ProviderRejected) as refused:
+            # Refused: the key, or only the Dedicated Virtual Account feature? A plain read any working key may make tells them apart,
+            # so a school is never told its key is wrong when it is not.
+            try:
+                _call(secret, "GET", "/customer", params={"perPage": "1"})
+            except (BadCredentials, ProviderRejected):
+                raise refused from None
+            unavailable = ProviderRejected(
+                "dva_unavailable",
+                "Paystack accepted this key, but says Dedicated Virtual Accounts (Paystack also calls them Dedicated NUBAN) are not "
+                "available for this business. SkulGen needs them to give each family its own account number. Ask Paystack to turn on "
+                "Dedicated Virtual Accounts for this business, then connect again.",
+            )
+            unavailable.provider_note = refused.provider_note
+            raise unavailable from None
         return ValidatedConnection(
             merchant=MerchantProfile(display_name="Paystack account", reference="", meta={"environment": environment}),
             secret=secret, settings={"preferred_bank": bank},

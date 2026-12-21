@@ -24,6 +24,10 @@ from datetime import date, datetime
 class ConnectorError(Exception):
     """A provider call failed. `code` is a short, stable word the app can show; `message` is SkulGen's own."""
 
+    #: What the provider itself said (its HTTP status and message, any key-like text removed), kept in the audit trail so SkulGen
+    #: staff can see why a provider refused. Never part of `message`.
+    provider_note: str = ""
+
     def __init__(self, code: str, message: str):
         super().__init__(message)
         self.code = code

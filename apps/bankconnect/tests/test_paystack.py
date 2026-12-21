@@ -99,8 +99,35 @@ class PaystackConnectTests(SimpleTestCase):
 
     def test_a_key_paystack_refuses_is_bad_credentials(self):
         self.server.on("GET", "/dedicated_account/available_providers", ok({"status": False, "message": "Invalid key"}, 401))
-        with self.assertRaises(base.BadCredentials):
+        self.server.on("GET", "/customer", ok({"status": False, "message": "Invalid key"}, 401))
+        with self.assertRaises(base.BadCredentials) as caught:
             self.validate()
+        self.assertEqual(caught.exception.provider_note, "HTTP 401: Invalid key")  # kept for staff, never the app's message
+        self.assertEqual(caught.exception.message, "The provider did not accept these credentials.")
+
+    def test_a_working_key_without_dedicated_accounts_is_told_so_not_that_the_key_is_wrong(self):
+        # Paystack's real answer to a valid test key on 2026-12-21, for a business without Dedicated Virtual Accounts.
+        refusal = ok({"status": False, "message": "Dedicated NUBAN is not available for your business"}, 403)
+        self.server.on("GET", "/dedicated_account/available_providers", refusal)
+        self.server.on("GET", "/customer", ok({"status": True, "message": "Customers retrieved", "data": []}))
+        with self.assertRaises(base.ProviderRejected) as caught:
+            self.validate()
+        self.assertEqual(caught.exception.code, "dva_unavailable")
+        self.assertIn("Paystack accepted this key", caught.exception.message)
+        self.assertNotIsInstance(caught.exception, base.BadCredentials)
+        self.assertEqual(caught.exception.provider_note, "HTTP 403: Dedicated NUBAN is not available for your business")
+        self.assertEqual(self.server.to("GET", "/customer")[0].query, {"perPage": "1"})
+
+    def test_a_working_key_is_checked_with_one_call(self):
+        self.validate()
+        self.assertEqual(self.server.called("GET", "/customer"), 0)
+
+    def test_anything_like_a_key_in_what_paystack_said_is_removed(self):
+        self.server.on("GET", "/dedicated_account/available_providers", ok({"status": False, "message": "Key sk_test_abc123DEF is invalid"}, 401))
+        self.server.on("GET", "/customer", ok({"status": False, "message": "no"}, 401))
+        with self.assertRaises(base.BadCredentials) as caught:
+            self.validate()
+        self.assertEqual(caught.exception.provider_note, "HTTP 401: Key [key] is invalid")
 
     def test_key_environment_reads_the_documented_prefix(self):
         self.assertEqual((key_environment("sk_live_x"), key_environment("sk_test_x"), key_environment("pk_live_x")), ("live", "test", None))

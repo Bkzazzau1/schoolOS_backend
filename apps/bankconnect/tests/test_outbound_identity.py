@@ -73,7 +73,8 @@ class FirewallIsNotABadKeyTests(SimpleTestCase):
         self.assertNotIsInstance(caught.exception, base.BadCredentials)
 
     def test_a_key_paystack_itself_refuses_is_still_a_refused_key(self):
-        server = FakeTransport().on("GET", PAYSTACK_PATH, ok({"status": False, "message": "Invalid key"}, 401))
+        refusal = ok({"status": False, "message": "Invalid key"}, 401)
+        server = FakeTransport().on("GET", PAYSTACK_PATH, refusal).on("GET", "/customer", refusal)
         with use_transport(server), self.assertRaises(base.BadCredentials):
             PaystackConnector().validate_credentials(environment="test", credentials={"secret_key": "sk_test_BAD"}, settings={})
 
