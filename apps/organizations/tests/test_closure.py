@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -98,6 +99,16 @@ class ClosingAndReopeningTests(ClosureTestCase):
         self.assertTrue(
             SubscriptionEvent.objects.filter(subscription=self.subscription, to_status=SubscriptionStatus.GRACE).exists()
         )
+
+    def test_a_school_closed_on_its_own_in_the_same_instant_stays_closed(self):
+        separately = School.objects.create(name="Old Annex", slug="bga-same-instant", organization=self.organization)
+        moment = timezone.now()
+        with mock.patch("apps.organizations.closure.timezone.now", return_value=moment):
+            close_school(separately, actor=self.operator, reason="Shut on its own")
+            close_organization(self.organization, actor=self.operator, reason="Unpaid")
+        self.assertEqual(reopen_organization(self.organization, actor=self.operator), [self.school])
+        separately.refresh_from_db()
+        self.assertFalse(separately.is_active)
 
     def test_a_school_of_a_closed_account_is_reopened_through_the_account(self):
         close_school(self.school, actor=self.operator, reason="Closing")

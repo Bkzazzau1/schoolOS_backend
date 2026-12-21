@@ -164,13 +164,19 @@ def reopen_organization(organization: Organization, *, actor) -> list[School]:
     organization = Organization.objects.select_for_update().get(pk=organization.pk)
     if organization.is_active:
         raise ClosureError(f"{organization.name} is already open.")
-    schools = []
-    if organization.closed_at is not None:
-        schools = list(
-            organization.schools.select_for_update()
-            .filter(is_active=False, closed_at=organization.closed_at)
-            .order_by("name")
-        )
+    # Which schools closed with it is read from what closing recorded, never
+    # guessed from timestamps: two closings can share one clock tick.
+    closing = (
+        OrganizationAuditEvent.objects.filter(organization=organization, action="organization_closed")
+        .order_by("-at", "-id")
+        .first()
+    )
+    closed_with_it = [entry.get("id") for entry in (closing.detail.get("schools") or [])] if closing else []
+    schools = list(
+        organization.schools.select_for_update()
+        .filter(is_active=False, id__in=[school_id for school_id in closed_with_it if school_id])
+        .order_by("name")
+    )
     for school in schools:
         _mark_school_open(school)
     restore_status = organization.subscription_status_before_close
