@@ -15,9 +15,12 @@ The rules, each enforced here:
 * A parent can cancel an order while nothing has been paid towards it. The Finance Office can cancel any order not yet collected, with a
   reason; whatever was paid becomes the family's store credit.
 * Parents can order only once the school turns ordering on, and only while it collects through a provider.
+* An order with NOTHING paid towards it is cancelled after `PAY_WITHIN_DAYS` days, so its held items go back on the shelf; the family is
+  reminded the day before. An order partly paid is never cancelled this way: the family is paying.
 """
 
 import uuid
+from datetime import datetime, timedelta
 
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
@@ -40,6 +43,11 @@ KIND_PLACED = "store_order_placed"
 KIND_PAID = "store_order_paid"
 KIND_COLLECTED = "store_order_collected"
 KIND_CANCELLED = "store_order_cancelled"
+KIND_REMINDER = "store_order_reminder"
+
+#: An order with nothing paid towards it is cancelled this many days after it was placed (the user's choice, 2026-12-21).
+PAY_WITHIN_DAYS = 7
+EXPIRED_REASON = f"Not paid within {PAY_WITHIN_DAYS} days"
 
 #: What the Finance Office can filter its orders by.
 STAFF_STATES = ("open", "ready", "awaiting_payment", "collected", "cancelled", "all")
@@ -340,6 +348,8 @@ def _tell_finance(order_id, kind) -> None:
         )
     elif kind == KIND_PAID:
         title, message = f"Store order {order.number} is paid", f"{what} is paid and ready to hand over."
+    elif order.cancelled_by_id is None:
+        title, message = f"Store order {order.number} was cancelled", f"{what} was not paid within {PAY_WITHIN_DAYS} days, so it was cancelled. Its items are back in stock."
     else:
         title, message = f"Store order {order.number} was cancelled", f"The family cancelled {what}. Its items are back in stock."
     _send(finance_recipients(order.school), kind, title, message, order)
@@ -356,6 +366,16 @@ def _tell_family(order_id, kind) -> None:
         title, message = f"Order {order.number} is paid", f"{what} is paid. Collect it from the school's Finance Office."
     elif kind == KIND_COLLECTED:
         title, message = f"Order {order.number} collected", f"{what} has been collected from the school store."
+    elif kind == KIND_REMINDER:
+        title, message = f"Order {order.number}: please pay by {_day(pay_by(order))}", (
+            f"{what} is not paid yet. Pay \u20a6{order.amount_minor // N:,} into your store account by {_day(pay_by(order))}, or the order "
+            "will be cancelled and its items go back to the school store."
+        )
+    elif order.cancelled_by_id is None:
+        title, message = f"Order {order.number} was cancelled", (
+            f"{what} was not paid within {PAY_WITHIN_DAYS} days, so it was cancelled and its items went back to the school store. "
+            "You can order again from the School store."
+        )
     else:
         paid = ledger.paid(order.charge)
         title, message = f"Order {order.number} was cancelled", (
@@ -377,6 +397,63 @@ def charge_paid(charge_id) -> None:
         return
     _tell_family(order.id, KIND_PAID)
     _tell_finance(order.id, KIND_PAID)
+
+
+# -- unpaid orders run out -----------------------------------------------------------------------------------------
+
+
+def pay_by(order) -> datetime:
+    """When an order with nothing paid towards it is cancelled."""
+    return order.placed_at + timedelta(days=PAY_WITHIN_DAYS)
+
+
+def _day(moment) -> str:
+    local = timezone.localtime(moment)
+    return f"{local.day} {local:%b}"
+
+
+def _unpaid(queryset):
+    """Open orders with not a kobo paid towards them."""
+    return queryset.filter(status=OrderStatus.OPEN, charge__status=ChargeStatus.OPEN, charge__settlements__isnull=True)
+
+
+def expire_unpaid(now=None, *, limit: int = 200) -> int:
+    """Remind families whose unpaid order is cancelled tomorrow, and cancel the unpaid orders whose time is up: their items go back on
+    the shelf. Run by the collection worker every round; cheap when there is nothing to do. Returns how many orders were cancelled."""
+    now = now or timezone.now()
+    cutoff = now - timedelta(days=PAY_WITHIN_DAYS)
+    due_soon = _unpaid(StoreOrder.objects.filter(reminded_at__isnull=True, placed_at__lte=now - timedelta(days=PAY_WITHIN_DAYS - 1), placed_at__gt=cutoff))
+    for order_id in due_soon.values_list("id", flat=True)[:limit]:
+        _remind(order_id, now)
+    cancelled = 0
+    for order_id in _unpaid(StoreOrder.objects.filter(placed_at__lte=cutoff)).values_list("id", flat=True)[:limit]:
+        cancelled += _expire(order_id, now)
+    return cancelled
+
+
+@transaction.atomic
+def _remind(order_id, now) -> None:
+    order = _unpaid(StoreOrder.objects.select_for_update().filter(id=order_id, reminded_at__isnull=True)).first()
+    if order is None:
+        return
+    order.reminded_at = now
+    order.save(update_fields=["reminded_at"])
+    transaction.on_commit(lambda: _tell_family(order_id, KIND_REMINDER))
+
+
+@transaction.atomic
+def _expire(order_id, now) -> bool:
+    order = StoreOrder.objects.select_for_update().filter(id=order_id, status=OrderStatus.OPEN).first()
+    if order is None:
+        return False
+    ledger._lock(order.family)
+    charge = type(order.charge).objects.select_for_update().get(pk=order.charge_id)
+    # Looked at again under the locks: a payment that arrived a moment ago keeps the order.
+    if charge.status != ChargeStatus.OPEN or ledger.paid(charge) > 0 or pay_by(order) > now:
+        return False
+    _cancel(order, actor=None, reason=EXPIRED_REASON)
+    transaction.on_commit(lambda: (_tell_family(order_id, KIND_CANCELLED), _tell_finance(order_id, KIND_CANCELLED)))
+    return True
 
 
 # -- what is shown ------------------------------------------------------------------------------------------------
@@ -413,6 +490,8 @@ def order_row(order, paid_minor: int, *, staff: bool) -> dict:
         "collectedAt": order.collected_at.isoformat() if order.collected_at else None,
         "cancelledAt": order.cancelled_at.isoformat() if order.cancelled_at else None, "cancelReason": order.cancel_reason,
         "canCancel": state in ("awaiting_payment", "ready") if staff else (state == "awaiting_payment" and paid_minor == 0),
+        # Only an order with nothing paid runs out.
+        "payBy": pay_by(order).isoformat() if state == "awaiting_payment" and paid_minor == 0 else None,
     }
     if staff:
         row["chargeId"] = str(order.charge_id)
@@ -486,4 +565,5 @@ def shop(parent) -> dict:
         "orders": rows(orders, staff=False),
         "families": [{"id": str(f.id), "displayName": f.display_name, "store": ledger.statement(f, limit=0)} for f in families],
         "maxQuantity": MAX_ORDER_QUANTITY,
+        "payWithinDays": PAY_WITHIN_DAYS,
     }

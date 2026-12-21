@@ -288,3 +288,87 @@ class CancellingTests(OrderTestCase):
         merging.merge(self.family, other, actor=self.owner, reason="Same household")
         self.order_row.refresh_from_db()
         self.assertEqual(self.order_row.family, other)
+
+
+class UnpaidOrdersRunOutTests(OrderTestCase):
+    """An order with nothing paid is cancelled after PAY_WITHIN_DAYS days, so its held items go back on the shelf. The family is
+    reminded the day before."""
+
+    def setUp(self):
+        super().setUp()
+        self.turn_on()
+        self.order_row = self.placed(2)
+
+    def age(self, days, order=None, hours=0):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        StoreOrder.objects.filter(pk=(order or self.order_row).pk).update(placed_at=timezone.now() - timedelta(days=days, hours=hours))
+
+    def run_worker(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        out = StringIO()
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command("run_collection_jobs", stdout=out)
+        return out.getvalue()
+
+    def test_a_new_order_is_left_alone(self):
+        self.assertIn("unpaid store orders cancelled: 0", self.run_worker())
+        self.order_row.refresh_from_db()
+        self.assertEqual((self.order_row.status, self.order_row.reminded_at), (OrderStatus.OPEN, None))
+        self.assertEqual(self.stock(), 8)
+
+    def test_the_family_is_reminded_once_the_day_before(self):
+        self.age(6, hours=1)
+        self.run_worker()
+        self.run_worker()
+        (note,) = self.told(orders.KIND_REMINDER, self.parent)
+        self.assertIn("please pay by", note.title)
+        self.assertIn("will be cancelled", note.message)
+        self.order_row.refresh_from_db()
+        self.assertEqual(self.order_row.status, OrderStatus.OPEN)
+        self.assertEqual(self.stock(), 8)
+
+    def test_an_unpaid_order_is_cancelled_after_seven_days_and_its_items_go_back(self):
+        self.age(7, hours=1)
+        self.assertIn("unpaid store orders cancelled: 1", self.run_worker())
+        self.order_row.refresh_from_db()
+        self.assertEqual((self.order_row.status, self.order_row.cancel_reason, self.order_row.cancelled_by), (OrderStatus.CANCELLED, "Not paid within 7 days", None))
+        self.assertEqual(self.stock(), 10)
+        self.order_row.charge.refresh_from_db()
+        self.assertEqual(self.order_row.charge.status, ChargeStatus.VOID)
+        self.assertEqual(ledger.position(self.family).outstanding_minor, 0)
+        self.assertEqual(self.store_account().status, AccountStatus.DORMANT)
+        (mine,) = self.told(orders.KIND_CANCELLED, self.parent)
+        self.assertIn("not paid within 7 days", mine.message)
+        (theirs,) = self.told(orders.KIND_CANCELLED, self.finance)
+        self.assertIn("back in stock", theirs.message)
+        self.assertIn("unpaid store orders cancelled: 0", self.run_worker())  # once only
+
+    def test_an_order_partly_or_fully_paid_is_never_cancelled_this_way(self):
+        ready = self.placed(1)
+        self.pay_into(self.store_account().account_number, PRICE)  # pays the first order only partly... oldest first
+        self.order_row.refresh_from_db()
+        self.assertEqual(ledger.paid(self.order_row.charge), PRICE * N)
+        self.pay_into(self.store_account().account_number, 2 * PRICE)  # ...and now both are paid
+        self.age(30)
+        self.age(30, order=ready)
+        partly = self.placed(1)
+        self.pay_into(self.store_account().account_number, PRICE // 2)
+        self.age(30, order=partly)
+        self.assertIn("unpaid store orders cancelled: 0", self.run_worker())
+        self.assertEqual(StoreOrder.objects.filter(status=OrderStatus.CANCELLED).count(), 0)
+        self.assertEqual(self.told(orders.KIND_REMINDER, self.parent), [])
+
+    def test_the_pay_by_date_is_shown_only_while_nothing_is_paid(self):
+        self.as_parent()
+        shop = self.client.get(self.store_path("shop/")).json()
+        self.assertEqual(shop["payWithinDays"], 7)
+        self.assertEqual(shop["orders"][0]["payBy"], orders.pay_by(self.order_row).isoformat())
+        self.pay_into(self.store_account().account_number, PRICE)
+        self.as_parent()
+        self.assertIsNone(self.client.get(self.store_path("shop/")).json()["orders"][0]["payBy"])

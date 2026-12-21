@@ -192,6 +192,11 @@ still makes an account straight after a request when it can
 (`SMART_COLLECTION_INLINE_JOBS`); the worker does the rest. Every provider call
 carries the same idempotency key on each try, so a job is never done twice.
 
+It also looks after parents' store orders: an order with nothing paid towards
+it is cancelled 7 days after it was placed, so its held items go back on the
+shelf, and the family is reminded the day before. An order that is partly paid
+is left alone. Each round logs how many it cancelled.
+
 ```
 sudo install -m 644 deploy/skulgen-collection-jobs.service /etc/systemd/system/
 sudo systemctl daemon-reload
