@@ -1,7 +1,7 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import marketing_views, release_views, terminal_views, union_views, views
+from . import marketing_views, release_views, school_views, terminal_views, union_views, views
 
 app_name = "console"
 
@@ -9,6 +9,8 @@ urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("organizations/", views.organization_list, name="organizations"),
     path("organizations/<uuid:organization_id>/", views.organization_detail, name="organization_detail"),
+    path("schools/", school_views.school_list, name="schools"),
+    path("schools/<uuid:school_id>/", school_views.school_detail, name="school_detail"),
     path("pricing/", views.pricing_overview, name="pricing"),
     path("schools/<uuid:school_id>/enterprise/", views.school_enterprise_agreement, name="school_enterprise_agreement"),
     path("schools/<uuid:school_id>/discount/", views.school_discount, name="school_discount"),

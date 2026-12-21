@@ -1,7 +1,8 @@
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
-from rest_framework.exceptions import AuthenticationFailed, ValidationError
+from django.contrib.auth.models import update_last_login
+from rest_framework.exceptions import AuthenticationFailed, PermissionDenied, ValidationError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .identity import resolve_login_user
@@ -22,6 +23,18 @@ class SchoolOSTokenSerializer(serializers.Serializer):
         user = resolve_login_user(identifier)
         if user is None or not user.is_active or not user.check_password(attrs["password"]):
             raise AuthenticationFailed("The login ID or password is not correct.")
+
+        # Imported here: apps.organizations.closure reaches apps.billing, which this
+        # module must not load at import time.
+        from apps.organizations.closure import closed_access_message
+
+        # Right password, but everything this person belonged to was closed by
+        # SkulGen: say so (a 403 - the app shows its words; a 401 would read as a
+        # wrong password) rather than sign them in to an empty account.
+        closed = closed_access_message(user)
+        if closed:
+            raise PermissionDenied(closed)
+        update_last_login(None, user)
 
         refresh = RefreshToken.for_user(user)
         refresh["cv"] = user.credential_version

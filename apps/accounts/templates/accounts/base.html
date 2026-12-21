@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="referrer" content="no-referrer">
+  {# same-origin, not no-referrer: with no-referrer browsers send "Origin: null" on our own forms and CSRF refuses them #}
+  <meta name="referrer" content="same-origin">
   <title>{% block title %}SkulGen{% endblock %}</title>
   <style>
     body { font-family: system-ui, sans-serif; background: #f4f7fb; color: #0f1f33; margin: 0; }

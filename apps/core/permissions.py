@@ -1,6 +1,8 @@
 from collections.abc import Iterable
+from datetime import timedelta
 from uuid import UUID
 
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import APIException, PermissionDenied
 
@@ -42,6 +44,31 @@ def _enforce_subscription_access(membership: Membership, *, allow_when_restricte
         else "Your school's SkulGen subscription needs attention: new changes are "
         "paused until it is resolved. Contact your school's proprietor."
     )
+
+
+#: How stale ``Membership.last_seen_at`` may get before a request refreshes it: an
+#: hour is plenty to tell whether a school uses SkulGen, and costs one small write
+#: per person per hour rather than one per request.
+LAST_SEEN_RESOLUTION = timedelta(hours=1)
+
+
+def _note_seen(membership: Membership) -> None:
+    now = timezone.now()
+    if membership.last_seen_at is not None and now - membership.last_seen_at < LAST_SEEN_RESOLUTION:
+        return
+    Membership.objects.filter(pk=membership.pk).update(last_seen_at=now)
+    membership.last_seen_at = now
+
+
+def _no_access(user, school_id) -> PermissionDenied:
+    """The refusal for someone with no usable role here: if SkulGen closed the
+    school, say so plainly (the app shows the server's words)."""
+    # Imported here: apps.organizations.closure imports apps.billing, which
+    # imports this module.
+    from apps.organizations.closure import closed_access_message
+
+    message = closed_access_message(user, school_id=school_id) if school_id else None
+    return PermissionDenied(message or "You do not have access to this school.")
 
 
 class MembershipRequired(APIException):
@@ -87,6 +114,8 @@ def active_membership(
     membership = query.first()
     if membership is not None and not bypass_subscription_check:
         _enforce_subscription_access(membership, allow_when_restricted=allow_when_restricted)
+    if membership is not None:
+        _note_seen(membership)
     return membership
 
 
@@ -113,7 +142,7 @@ def require_membership(
         try:
             membership_id = UUID(str(membership_id))
         except ValueError:
-            raise PermissionDenied("You do not have access to this school.")
+            raise _no_access(user, school_id)
     query = Membership.objects.select_related("school__organization").filter(
         user=user, school_id=school_id, is_active=True, school__is_active=True
     )
@@ -123,12 +152,13 @@ def require_membership(
         query = query.filter(id=membership_id)
     found = list(query[:5])
     if not found:
-        raise PermissionDenied("You do not have access to this school.")
+        raise _no_access(user, school_id)
     if len(found) > 1:
         raise MembershipRequired(found)
     membership = found[0]
     if not bypass_subscription_check:
         _enforce_subscription_access(membership, allow_when_restricted=allow_when_restricted)
+    _note_seen(membership)
     return membership
 
 

@@ -3,41 +3,54 @@
 {% block title %}Organizations · SkulGen console{% endblock %}
 {% block content %}
 <h1>Organizations</h1>
+<p class="subtitle" style="margin-bottom:1.5rem">Each account (an owner or school group) and the schools it runs. Open one to see everything about it, or go to <a href="{% url 'console:schools' %}">Schools</a> to find a single school.</p>
 
 <div class="card">
-  <form method="get" class="action-row">
-    <input type="text" name="q" value="{{ q }}" placeholder="Search by name">
-    <select name="status">
+  <form method="get" class="action-row" style="margin:0">
+    <input type="text" name="q" value="{{ q }}" placeholder="Search by name" aria-label="Name">
+    <select name="status" aria-label="Subscription status">
       <option value="">Any status</option>
       {% for status, label in status_choices %}
         <option value="{{ status }}" {% if status == status_filter %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
+    <select name="account" aria-label="Open or closed">
+      {% for value, name in account_filters %}<option value="{{ value }}"{% if value == which %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
     <button type="submit">Filter</button>
-    {% if q or status_filter %}<a class="button secondary" href="{% url 'console:organizations' %}">Clear</a>{% endif %}
+    {% if q or status_filter or which %}<a class="button secondary" href="{% url 'console:organizations' %}">Clear</a>{% endif %}
   </form>
 </div>
 
 <div class="card">
   <table>
-    <thead><tr><th>Organization</th><th>Plan</th><th>Status</th><th>Schools</th><th>Created</th></tr></thead>
+    <thead><tr>
+      <th>Organization</th><th>Owner</th><th>Plan</th><th>Status</th>
+      <th class="num">Schools</th><th class="num">Students</th><th>Last active</th><th>Created</th><th></th>
+    </tr></thead>
     <tbody>
     {% for organization in organizations %}
       <tr>
-        <td><a class="row-link" href="{% url 'console:organization_detail' organization.id %}">{{ organization.name }}</a></td>
+        <td><a class="open-link" href="{% url 'console:organization_detail' organization.id %}">{{ organization.name }}</a></td>
+        <td class="muted">{{ organization.owner_email|default:"-" }}</td>
         <td>{{ organization.subscription.plan.name|default:"-" }}</td>
         <td>
-          {% if organization.subscription %}
+          {% if not organization.is_active %}
+            <span class="pill tone-critical">Closed</span>
+          {% elif organization.subscription %}
             <span class="pill {{ organization.subscription.status|status_tone }}">{{ organization.subscription.get_status_display }}</span>
           {% else %}
             <span class="pill tone-muted">No subscription</span>
           {% endif %}
         </td>
-        <td>{{ organization.school_count }}</td>
+        <td class="num">{{ organization.school_count }}</td>
+        <td class="num">{{ organization.active_students }}</td>
+        <td class="muted">{{ organization.last_active_at|ago }}</td>
         <td class="muted">{{ organization.created_at|date:"Y-m-d" }}</td>
+        <td><a class="open-button" href="{% url 'console:organization_detail' organization.id %}">Details &rsaquo;</a></td>
       </tr>
     {% empty %}
-      <tr><td colspan="5" class="muted">No organizations match.</td></tr>
+      <tr><td colspan="9" class="muted">No organizations match.</td></tr>
     {% endfor %}
     </tbody>
   </table>

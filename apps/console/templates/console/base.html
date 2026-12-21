@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="referrer" content="no-referrer">
+  {# same-origin, not no-referrer: with no-referrer browsers send "Origin: null" on our own forms and CSRF refuses them #}
+  <meta name="referrer" content="same-origin">
   <meta name="robots" content="noindex">
   <title>{% block title %}SkulGen console{% endblock %}</title>
   <style>
@@ -121,6 +122,32 @@
     tr:last-child td { border-bottom: none; }
     a.row-link { color: var(--ink); text-decoration: none; font-weight: 600; }
     a.row-link:hover { color: var(--teal-strong); text-decoration: underline; }
+    /* A name that opens its own page: plainly a link, not just bold text. */
+    a.open-link { color: var(--info); text-decoration: none; font-weight: 700; }
+    a.open-link:hover { color: var(--teal-strong); text-decoration: underline; }
+    a.open-button {
+      color: var(--navy); background: var(--info-bg); text-decoration: none; font-weight: 700; font-size: .78rem;
+      padding: .3rem .7rem; border-radius: 999px; white-space: nowrap;
+    }
+    a.open-button:hover { background: var(--navy); color: #fff; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .crumbs { margin: 0 0 .5rem; font-size: .85rem; }
+    .crumbs a { color: var(--muted); text-decoration: none; font-weight: 600; }
+    .crumbs a:hover { color: var(--teal-strong); text-decoration: underline; }
+    .subtitle { color: var(--muted); margin: .4rem 0 0; font-size: .92rem; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 0 1.5rem; }
+    table.facts th { width: 42%; text-transform: none; letter-spacing: 0; font-size: .85rem; font-weight: 600; }
+    .banner { border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; font-size: .92rem; }
+    .banner.closed { background: var(--critical-bg); color: var(--critical); border: 1px solid #F1C4C4; }
+    .banner strong { display: block; font-size: 1rem; margin-bottom: .2rem; }
+    .card.danger { border-color: #F1C4C4; }
+    .card.danger h2 { color: var(--critical); }
+    .card.danger form { display: grid; gap: .6rem; max-width: 36rem; }
+    .card.danger textarea { min-height: 4.5rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .chip { background: #EEF0F3; border-radius: 999px; padding: .2rem .65rem; font-size: .8rem; font-weight: 600; }
+    .chip b { color: var(--navy-ink); }
+    .section-note { color: var(--muted); font-size: .82rem; margin: -.5rem 0 1rem; }
 
     .stat-grid { display: flex; flex-wrap: wrap; gap: 1rem; }
     .stat {
@@ -221,7 +248,8 @@
   <a class="brand" href="{% url 'console:dashboard' %}"><span class="mark">S</span> SkulGen console</a>
   <nav class="main-nav">
     <a class="{% nav_active 'dashboard' %}" href="{% url 'console:dashboard' %}">Dashboard</a>
-    <a class="{% nav_active 'organizations' 'organization_detail' 'school_discount' 'school_enterprise_agreement' %}" href="{% url 'console:organizations' %}">Organizations</a>
+    <a class="{% nav_active 'organizations' 'organization_detail' %}" href="{% url 'console:organizations' %}">Organizations</a>
+    <a class="{% nav_active 'schools' 'school_detail' 'school_discount' 'school_enterprise_agreement' %}" href="{% url 'console:schools' %}">Schools</a>
     <a class="{% nav_active 'pricing' %}" href="{% url 'console:pricing' %}">Pricing</a>
     <a class="{% nav_active 'census_exceptions' %}" href="{% url 'console:census_exceptions' %}">Census</a>
     <a class="{% nav_active 'duplicate_payments' %}" href="{% url 'console:duplicate_payments' %}">Duplicates</a>

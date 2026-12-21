@@ -24,6 +24,15 @@ class Organization(models.Model):
         on_delete=models.SET_NULL,
         related_name="created_organizations",
     )
+    #: Set when SkulGen's own staff closed (terminated) the whole account from the
+    #: console (apps.organizations.closure), together with every school it ran.
+    #: ``subscription_status_before_close`` is what reopening puts back.
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_reason = models.CharField(max_length=500, blank=True, default="", db_default="")
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    subscription_status_before_close = models.CharField(max_length=16, blank=True, default="", db_default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

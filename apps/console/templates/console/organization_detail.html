@@ -2,8 +2,79 @@
 {% load console_extras %}
 {% block title %}{{ organization.name }} · SkulGen console{% endblock %}
 {% block content %}
-<p><a class="row-link muted" href="{% url 'console:organizations' %}">&larr; Organizations</a></p>
-<h1>{{ organization.name }}</h1>
+<p class="crumbs"><a href="{% url 'console:organizations' %}">&larr; Organizations</a></p>
+<div class="page-head" style="margin-bottom:.5rem">
+  <h1>{{ organization.name }}</h1>
+  {% if organization.is_active %}<span class="pill tone-good">Open</span>{% else %}<span class="pill tone-critical">Closed</span>{% endif %}
+</div>
+<p class="subtitle" style="margin-bottom:1.5rem">Account created {{ organization.created_at|date:"j M Y" }}{% if organization.created_by %} by {{ organization.created_by.email }}{% endif %}</p>
+
+{% if not organization.is_active %}
+<div class="banner closed">
+  <strong>This account is closed.</strong>
+  Closed {{ organization.closed_at|date:"j M Y, H:i" }}{% if organization.closed_by %} by {{ organization.closed_by.email }}{% endif %}. Reason: {{ organization.closed_reason|default:"-" }}
+</div>
+{% endif %}
+
+<div class="stat-grid" style="margin-bottom:1.5rem">
+  <div class="stat"><div class="n">{{ figures.open_schools }}</div><div class="label">Open schools{% if figures.closed_schools %} &middot; {{ figures.closed_schools }} closed{% endif %}</div></div>
+  <div class="stat"><div class="n">{{ figures.active_students }}</div><div class="label">Active students</div></div>
+  <div class="stat"><div class="n">{{ figures.billable_students }}</div><div class="label">Billable students</div></div>
+  <div class="stat"><div class="n">{{ figures.staff_logins }}</div><div class="label">Staff logins</div></div>
+  <div class="stat"><div class="n">{{ figures.parent_logins }}</div><div class="label">Parent logins</div></div>
+  <div class="stat"><div class="n" style="font-size:1.15rem;padding-top:.45rem">{{ figures.last_active_at|ago }}</div><div class="label">Last active</div></div>
+  <div class="stat"><div class="n" style="font-size:1.15rem;padding-top:.45rem">{{ figures.paid_minor|money }}</div><div class="label">Paid to SkulGen</div></div>
+</div>
+
+<div class="card">
+  <h2>Schools</h2>
+  {% if schools %}
+    <table>
+      <thead><tr><th>School</th><th>Type</th><th>State and LGA</th><th class="num">Students</th><th class="num">Logins</th><th>Last active</th><th></th></tr></thead>
+      <tbody>
+      {% for school in schools %}
+        <tr>
+          <td><a class="open-link" href="{% url 'console:school_detail' school.id %}">{{ school.name }}</a>
+            {% if not school.is_active %}<span class="pill tone-critical">Closed</span>{% endif %}
+            {% if school.location %}<div class="muted">{{ school.location }}</div>{% endif %}</td>
+          <td>{{ school.get_school_type_display|default:"-" }}</td>
+          <td>{{ school.get_state_display|default:"-" }}{% if school.lga %}<div class="muted">{{ school.lga }}</div>{% endif %}</td>
+          <td class="num">{{ school.active_students }}</td>
+          <td class="num">{{ school.login_count }}</td>
+          <td class="muted">{{ school.last_active_at|ago }}</td>
+          <td><a class="open-button" href="{% url 'console:school_detail' school.id %}">Details &rsaquo;</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No schools yet. The owner signed up but has not set up a school.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Owner and account managers</h2>
+  {% if people %}
+    <table>
+      <thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Phone</th><th>Email verified</th><th>Last signed in</th><th>SkulGen news</th></tr></thead>
+      <tbody>
+      {% for person in people %}
+        <tr>
+          <td>{{ person.user.get_full_name|default:"-" }}</td>
+          <td>{{ person.get_role_display }}</td>
+          <td>{% if person.user.email %}<a href="mailto:{{ person.user.email }}">{{ person.user.email }}</a>{% else %}-{% endif %}</td>
+          <td>{{ person.user.phone|default:"-" }}</td>
+          <td>{% if person.user.email_verified_at %}Yes{% else %}<span class="pill tone-warn">Not yet</span>{% endif %}</td>
+          <td class="muted">{{ person.user.last_login|ago:"not recorded" }}</td>
+          <td class="muted">{% if person.user.marketing_emails or person.user.marketing_sms %}Yes{% else %}Opted out{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No one manages this account any more.</p>
+  {% endif %}
+</div>
 
 <div class="card">
   <h2>Subscription</h2>
@@ -53,40 +124,6 @@
     </p>
   {% else %}
     <p class="muted">Period: {{ automation.periodStart|date:"Y-m-d"|default:"-" }} to {{ automation.periodEnd|date:"Y-m-d"|default:"-" }}</p>
-  {% endif %}
-</div>
-
-<div class="card">
-  <h2>Schools ({{ schools|length }})</h2>
-  {% if schools %}
-    <table>
-      <thead><tr><th>Name</th><th>Type</th><th>State and LGA</th><th></th><th></th></tr></thead>
-      <tbody>
-      {% for school in schools %}
-        <tr>
-          <td>{{ school.name }}<div class="muted">{{ school.location }}</div></td>
-          <td>{{ school.school_type }}</td>
-          <td>
-            <form method="post" class="action-row" style="margin:0">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="set_place">
-              <input type="hidden" name="school_id" value="{{ school.id }}">
-              <select name="state" aria-label="State">
-                <option value="">State not set</option>
-                {% for value, label in states %}<option value="{{ value }}"{% if school.state == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
-              </select>
-              <input type="text" name="lga" value="{{ school.lga }}" size="14" placeholder="LGA" aria-label="LGA">
-              <button type="submit" class="button secondary">Save</button>
-            </form>
-          </td>
-          <td><a class="row-link" href="{% url 'console:school_enterprise_agreement' school.id %}">Enterprise pricing</a></td>
-          <td><a class="row-link" href="{% url 'console:school_discount' school.id %}">Discount</a></td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  {% else %}
-    <p class="muted">No schools yet.</p>
   {% endif %}
 </div>
 
@@ -180,7 +217,7 @@
 </div>
 
 <div class="card">
-  <h2>History</h2>
+  <h2>Subscription history</h2>
   {% if events %}
     <table>
       <thead><tr><th>Event</th><th>From</th><th>To</th><th>When</th></tr></thead>
@@ -197,6 +234,51 @@
     </table>
   {% else %}
     <p class="muted">No history yet.</p>
+  {% endif %}
+</div>
+<div class="card">
+  <h2>Account history</h2>
+  {% if account_events %}
+    <table>
+      <thead><tr><th>What</th><th>Details</th><th>By</th><th>When</th></tr></thead>
+      <tbody>
+      {% for event in account_events %}
+        <tr>
+          <td>{{ event.action|label }}</td>
+          <td class="muted">{{ event|event_note }}</td>
+          <td class="muted">{{ event|event_by }}</td>
+          <td class="muted">{{ event.at|date:"Y-m-d H:i" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">Nothing yet.</p>
+  {% endif %}
+</div>
+
+<div class="card danger" id="close">
+  {% if organization.is_active %}
+    <h2>Close this account</h2>
+    <p>Closes <strong>{{ organization.name }}</strong> and all {{ figures.open_schools }} of its open school{{ figures.open_schools|pluralize }} at once. Everyone at them loses access straight away and is told the account was closed. The subscription is cancelled and billing stops. <strong>Nothing is erased</strong>: you can reopen it later and everything comes back as it was.</p>
+    <p class="muted">To pause it for non-payment instead, set the subscription status to Suspended above.</p>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="close">
+      <label for="close-reason">Why is it being closed?</label>
+      <textarea id="close-reason" name="reason" maxlength="500" required placeholder="For example: the owner asked us to close it; fake sign-up; unpaid since March"></textarea>
+      <label for="close-confirm">Type <strong>{{ organization.name }}</strong> to confirm</label>
+      <input id="close-confirm" type="text" name="confirm_name" autocomplete="off" required>
+      <div><button type="submit" class="button danger">Close the account</button></div>
+    </form>
+  {% else %}
+    <h2>Reopen this account</h2>
+    <p>Reopens <strong>{{ organization.name }}</strong> with the schools that were closed together with it, and puts its subscription back to {{ organization.subscription_status_before_close|label|default:"what it was" }}. Schools closed on their own before stay closed.</p>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="reopen">
+      <div><button type="submit">Reopen the account</button></div>
+    </form>
   {% endif %}
 </div>
 {% endblock %}

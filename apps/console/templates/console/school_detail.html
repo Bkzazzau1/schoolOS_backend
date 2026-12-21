@@ -1,0 +1,348 @@
+{% extends "console/base.html" %}
+{% load console_extras %}
+{% block title %}{{ school.name }} · SkulGen console{% endblock %}
+{% block content %}
+{% with people=profile.people students=profile.students staff=profile.staff academics=profile.academics activity=profile.activity storage=profile.storage billing=profile.billing fees=profile.fees add_ons=profile.add_ons %}
+<p class="crumbs">
+  <a href="{% url 'console:schools' %}">&larr; Schools</a>
+  {% if organization %} &middot; <a href="{% url 'console:organization_detail' organization.id %}">{{ organization.name }}</a>{% endif %}
+</p>
+<div class="page-head" style="margin-bottom:.5rem">
+  <h1>{{ school.name }}</h1>
+  <span>
+    {% if school.is_active %}<span class="pill tone-good">Open</span>{% else %}<span class="pill tone-critical">Closed</span>{% endif %}
+    {% if billing.subscription %}<span class="pill {{ billing.subscription.status|status_tone }}">Subscription: {{ billing.subscription.get_status_display }}</span>{% endif %}
+  </span>
+</div>
+<p class="subtitle" style="margin-bottom:1.5rem">
+  {{ school.get_school_type_display|default:"Type not given" }}
+  &middot; {% if profile.state_label %}{{ profile.state_label }}{% if school.lga %}, {{ school.lga }}{% endif %}{% else %}State not given{% endif %}
+  &middot; Joined {{ school.created_at|date:"j M Y" }}
+</p>
+
+{% if not school.is_active %}
+<div class="banner closed">
+  <strong>This school is closed.</strong>
+  {% if school.closed_at %}Closed {{ school.closed_at|date:"j M Y, H:i" }}{% if school.closed_by %} by {{ school.closed_by.email }}{% endif %}. Reason: {{ school.closed_reason|default:"-" }}{% else %}It was switched off before closing was recorded.{% endif %}
+  {% if organization and not organization.is_active %}<br>Its account, {{ organization.name }}, is closed too.{% endif %}
+</div>
+{% endif %}
+
+<div class="stat-grid" style="margin-bottom:1.5rem">
+  <div class="stat"><div class="n">{{ students.active|default:0 }}</div><div class="label">Active students</div></div>
+  <div class="stat"><div class="n">{{ students.billable|default:0 }}</div><div class="label">Billable students</div></div>
+  <div class="stat"><div class="n">{{ staff.on_file|default:0 }}</div><div class="label">Staff on file</div></div>
+  <div class="stat"><div class="n">{{ people.login_total|default:0 }}</div><div class="label">People with logins</div></div>
+  <div class="stat"><div class="n">{{ people.guardians|default:0 }}</div><div class="label">Parents and guardians</div></div>
+  <div class="stat"><div class="n" style="font-size:1.15rem;padding-top:.45rem">{{ people.last_active_at|ago }}</div><div class="label">Last active</div></div>
+  <div class="stat"><div class="n" style="font-size:1.15rem;padding-top:.45rem">{{ storage.bytes|default:0|filesizeformat }}</div><div class="label">Files stored</div></div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>About the school</h2>
+    <table class="facts">
+      <tr><th>Account</th><td>{% if organization %}<a class="row-link" href="{% url 'console:organization_detail' organization.id %}">{{ organization.name }}</a>{% else %}None (an early school){% endif %}</td></tr>
+      <tr><th>Type</th><td>{{ school.get_school_type_display|default:"-" }}</td></tr>
+      <tr><th>Address</th><td>{{ school.location|default:"-" }}</td></tr>
+      <tr><th>State and LGA</th><td>{{ profile.state_label|default:"-" }}{% if school.lga %}, {{ school.lga }}{% endif %}</td></tr>
+      <tr><th>School email</th><td>{% if school.official_email %}{{ school.official_email }}{% if school.official_sender_name %} <span class="muted">({{ school.official_sender_name }})</span>{% endif %}{% else %}-{% endif %}</td></tr>
+      <tr><th>Web addresses</th><td>{% for domain in add_ons.domains %}{{ domain.host }} <span class="muted">({{ domain.get_status_display|lower }})</span>{% if not forloop.last %}<br>{% endif %}{% empty %}-{% endfor %}</td></tr>
+      <tr><th>SkulGen ID</th><td class="muted">{{ school.slug }}<br>{{ school.id }}</td></tr>
+      <tr><th>Joined</th><td>{{ school.created_at|date:"j M Y, H:i" }}</td></tr>
+    </table>
+    <form method="post" class="action-row" style="margin-top:1rem">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="set_place">
+      <select name="state" aria-label="State">
+        <option value="">State not set</option>
+        {% for value, name in states %}<option value="{{ value }}"{% if school.state == value %} selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+      <input type="text" name="lga" value="{{ school.lga }}" size="14" placeholder="LGA" aria-label="LGA">
+      <button type="submit" class="button secondary">Save state and LGA</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Owner and account managers</h2>
+    {% if people.unavailable %}<p class="muted">This part could not be loaded.</p>{% else %}
+    {% for owner in people.owners %}
+      <table class="facts" style="margin-bottom:.75rem">
+        <tr><th>{{ owner.role }}</th><td><strong>{{ owner.name }}</strong></td></tr>
+        <tr><th>Email</th><td>{% if owner.email %}<a href="mailto:{{ owner.email }}">{{ owner.email }}</a>{% else %}-{% endif %}{% if not owner.email_verified %} <span class="pill tone-warn">Not verified</span>{% endif %}</td></tr>
+        <tr><th>Phone</th><td>{% if owner.phone %}<a href="tel:{{ owner.phone }}">{{ owner.phone }}</a>{% else %}-{% endif %}</td></tr>
+        <tr><th>Last signed in</th><td class="muted">{{ owner.last_sign_in|ago:"not recorded" }}</td></tr>
+        <tr><th>SkulGen news</th><td class="muted">{% if owner.marketing %}Yes{% else %}Opted out{% endif %}</td></tr>
+      </table>
+    {% empty %}
+      <p class="muted">No account managers.</p>
+    {% endfor %}
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Students</h2>
+  {% if students.unavailable %}<p class="muted">This part could not be loaded.</p>{% else %}
+  <div class="grid-2">
+    <table class="facts">
+      {% for row in students.statuses %}<tr><th>{{ row.label }}</th><td>{{ row.count }}</td></tr>{% endfor %}
+      <tr><th>Billable now</th><td>{{ students.billable }}</td></tr>
+      <tr><th>Joined in the last 30 days</th><td>{{ students.new_recently }}</td></tr>
+    </table>
+    <table class="facts">
+      <tr><th>With their own login</th><td>{{ students.with_login }} of {{ students.active }}</td></tr>
+      <tr><th>With a passport photograph</th><td>{{ students.with_passport }}</td></tr>
+      <tr><th>Registrations in progress</th><td>{{ students.registrations_in_progress }}</td></tr>
+      <tr><th>Admission applications</th><td>{{ students.applications }}</td></tr>
+      <tr><th>Boys and girls</th><td><div class="chips">{% for name, count in students.genders %}<span class="chip">{{ name }} <b>{{ count }}</b></span>{% empty %}<span class="muted">-</span>{% endfor %}</div></td></tr>
+    </table>
+  </div>
+  {% if students.classes %}
+    <h3 class="chart-subtitle" style="margin-top:1.25rem">By class</h3>
+    <table>
+      <thead><tr><th>Section</th><th>Class</th><th class="num">Students</th></tr></thead>
+      <tbody>
+      {% for row in students.classes %}
+        <tr><td class="muted">{{ row.academic_section|default:"-" }}</td><td>{{ row.class_name }}</td><td class="num">{{ row.count }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted" style="margin-top:1rem">No students are in a class yet.</p>
+  {% endif %}
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Staff</h2>
+  {% if staff.unavailable or people.unavailable %}<p class="muted">This part could not be loaded.</p>{% else %}
+  <div class="grid-2">
+    <table class="facts">
+      <tr><th>On the staff file</th><td>{{ staff.on_file }}{% if staff.files_missing_documents %} <span class="muted">({{ staff.files_missing_documents }} with documents missing)</span>{% endif %}</td></tr>
+      <tr><th>With a SkulGen login</th><td>{{ staff.with_login }}</td></tr>
+      <tr><th>Invitations waiting</th><td>{{ staff.invitations_pending }}</td></tr>
+      <tr><th>New staff waiting for approval</th><td>{{ staff.applications_pending }}</td></tr>
+    </table>
+    <table class="facts">
+      <tr><th>Clock-ins in the last 30 days</th><td>{{ staff.clock_ins_recently }}</td></tr>
+      <tr><th>School Wi-Fi for clock-in</th><td>{% if staff.clock_wifi_networks %}{{ staff.clock_wifi_networks }} network{{ staff.clock_wifi_networks|pluralize }}{% else %}Not set up{% endif %}</td></tr>
+      <tr><th>School location for clock-in</th><td>{% if staff.clock_location_set %}Set{% else %}Not set{% endif %}</td></tr>
+    </table>
+  </div>
+  <h3 class="chart-subtitle" style="margin-top:1.25rem">Staff with logins</h3>
+  {% if people.staff_logins %}
+    <table>
+      <thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Phone</th><th>Last active</th><th>Joined</th></tr></thead>
+      <tbody>
+      {% for person in people.staff_logins %}
+        <tr>
+          <td>{{ person.name }}{% if person.never_signed_in %} <span class="pill tone-warn">Never signed in</span>{% endif %}</td>
+          <td>{{ person.role }}</td>
+          <td>{% if person.email %}<a href="mailto:{{ person.email }}">{{ person.email }}</a>{% else %}-{% endif %}</td>
+          <td>{{ person.phone|default:"-" }}</td>
+          <td class="muted">{{ person.last_seen_at|ago }}</td>
+          <td class="muted">{{ person.joined_at|date:"Y-m-d" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if people.staff_logins_more %}<p class="muted">And {{ people.staff_logins_more }} more.</p>{% endif %}
+  {% else %}
+    <p class="muted">No staff logins yet.</p>
+  {% endif %}
+  {% endif %}
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Logins and parents</h2>
+    {% if people.unavailable %}<p class="muted">This part could not be loaded.</p>{% else %}
+    <table class="facts">
+      {% for row in people.roles %}{% if row.count %}<tr><th>{{ row.label }}</th><td>{{ row.count }}</td></tr>{% endif %}{% endfor %}
+      <tr><th>Used SkulGen in the last 7 days</th><td>{{ people.active_last_7_days }}</td></tr>
+      <tr><th>Parents and guardians on record</th><td>{{ people.guardians }} <span class="muted">({{ people.guardian_phones }} phone number{{ people.guardian_phones|pluralize }})</span></td></tr>
+      <tr><th>Parents with a login</th><td>{{ people.guardians_with_login }}</td></tr>
+    </table>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Academic year</h2>
+    {% if academics.unavailable %}<p class="muted">This part could not be loaded.</p>{% else %}
+    <table class="facts">
+      <tr><th>Current session</th><td>{% if academics.session %}{{ academics.session.name }} <span class="muted">({{ academics.session.starts_on|date:"j M Y" }} to {{ academics.session.ends_on|date:"j M Y" }})</span>{% else %}None set{% endif %}</td></tr>
+      <tr><th>Current term</th><td>{% if academics.term %}{{ academics.term.name }} <span class="muted">({{ academics.term.starts_on|date:"j M" }} to {{ academics.term.ends_on|date:"j M Y" }})</span>{% else %}None set{% endif %}</td></tr>
+      <tr><th>Classes</th><td>{{ academics.classes }}</td></tr>
+      <tr><th>Subjects</th><td>{{ academics.subjects }}</td></tr>
+      <tr><th>Report cards released</th><td>{{ academics.report_cards_released }}</td></tr>
+      <tr><th>CBT tests published</th><td>{{ academics.cbt_tests_published }}</td></tr>
+      <tr><th>Lesson registers in the last 30 days</th><td>{{ academics.attendance_registers_recently }}</td></tr>
+    </table>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>How much they use SkulGen</h2>
+    {% if activity.unavailable or people.unavailable %}<p class="muted">This part could not be loaded.</p>{% else %}
+    <table class="facts">
+      <tr><th>Last active</th><td>{{ people.last_active_at|ago }}{% if people.last_active_by %} <span class="muted">&middot; {{ people.last_active_by }}</span>{% endif %}</td></tr>
+      <tr><th>Last change saved</th><td>{{ activity.last_change_at|ago }}{% if activity.last_change_by %} <span class="muted">&middot; {{ activity.last_change_by }}</span>{% endif %}</td></tr>
+      <tr><th>Changes saved, last 7 days</th><td>{{ activity.changes_7_days }}</td></tr>
+      <tr><th>Changes saved, last 30 days</th><td>{{ activity.changes_recently }}</td></tr>
+      <tr><th>Changes saved, ever</th><td>{{ activity.changes_total }}</td></tr>
+      <tr><th>Records kept</th><td>{{ activity.records }}</td></tr>
+      <tr><th>Notifications sent, last 30 days</th><td>{{ activity.notifications_recently }}</td></tr>
+    </table>
+    <p class="muted" style="font-size:.8rem;margin-bottom:0">"Last active" is recorded from 20 December 2026; earlier use is not known.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Files stored</h2>
+    {% if storage.unavailable %}<p class="muted">This part could not be loaded.</p>{% else %}
+    <table class="facts">
+      <tr><th>Total</th><td>{{ storage.bytes|filesizeformat }} <span class="muted">({{ storage.files }} file{{ storage.files|pluralize }})</span></td></tr>
+      {% for row in storage.by_type %}<tr><th>{{ row.media_type|label }}s</th><td>{{ row.bytes|default:0|filesizeformat }} <span class="muted">({{ row.count }})</span></td></tr>{% endfor %}
+      <tr><th>Previews</th><td>{{ storage.previews_bytes|filesizeformat }}</td></tr>
+    </table>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Subscription and billing</h2>
+    {% if billing.unavailable %}<p class="muted">This part could not be loaded.</p>{% else %}
+    <table class="facts">
+      {% if billing.subscription %}
+      <tr><th>Plan</th><td>{{ billing.subscription.plan.name|default:"-" }}</td></tr>
+      <tr><th>Status</th><td><span class="pill {{ billing.subscription.status|status_tone }}">{{ billing.subscription.get_status_display }}</span> <span class="muted">(access: {{ billing.access_mode|label }})</span></td></tr>
+      <tr><th>Current period</th><td>{% if billing.subscription.current_period_start %}{{ billing.subscription.current_period_start|date:"j M Y" }} to {{ billing.subscription.current_period_end|date:"j M Y"|default:"-" }}{% else %}Not started yet{% endif %}</td></tr>
+      {% endif %}
+      <tr><th>Latest student count</th><td>{% if billing.census %}{{ billing.census.billable_student_count|default:"-" }} <span class="muted">({{ billing.census.get_status_display|lower }}, {{ billing.census.period_start|date:"j M Y" }})</span>{% else %}None yet{% endif %}</td></tr>
+      <tr><th>Latest bill for this school</th><td>{% if billing.latest_line %}{{ billing.latest_line.fixed_fee_minor|money:billing.latest_line.currency }} <span class="muted">(invoice {{ billing.latest_line.invoice.number }}, {{ billing.latest_line.invoice.get_status_display|lower }})</span>{% else %}None yet{% endif %}</td></tr>
+      <tr><th>Billed for this school, ever</th><td>{{ billing.billed_minor|money:billing.currency }} <span class="muted">({{ billing.paid_minor|money:billing.currency }} paid)</span></td></tr>
+      <tr><th>Discount</th><td>{% if billing.discount %}{% if billing.discount.percent_off %}{{ billing.discount.percent_off }}% off{% else %}{{ billing.discount.amount_off_minor|money }} off{% endif %}{% else %}None{% endif %} &middot; <a href="{% url 'console:school_discount' school.id %}">Manage</a></td></tr>
+      <tr><th>Enterprise price</th><td>{% if billing.enterprise %}{{ billing.enterprise.fixed_fee_minor|money:billing.enterprise.currency }}{% else %}None{% endif %} &middot; <a href="{% url 'console:school_enterprise_agreement' school.id %}">Manage</a></td></tr>
+    </table>
+    {% if organization %}<p style="margin-bottom:0"><a href="{% url 'console:organization_detail' organization.id %}">Invoices, payments and plan for the whole account &rsaquo;</a></p>{% endif %}
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>School fees collection</h2>
+    <p class="section-note">The school's own money from parents, through SkulGen.</p>
+    {% if fees.unavailable %}<p class="muted">This part could not be loaded.</p>{% else %}
+    <table class="facts">
+      <tr><th>Payment provider</th><td>{% if fees.connection %}{{ fees.connection.provider|label }} <span class="pill {% if fees.connection.status == 'connected' %}tone-good{% else %}tone-warn{% endif %}">{{ fees.connection.get_status_display }}</span>{% if fees.connection.environment != 'live' %} <span class="muted">(test)</span>{% endif %}{% else %}Not connected{% endif %}</td></tr>
+      {% if fees.connection %}
+      <tr><th>Payment alerts</th><td>{{ fees.connection.webhook_status|label|default:"-" }}</td></tr>
+      <tr><th>Last checked</th><td class="muted">{{ fees.connection.last_verified_at|ago }}</td></tr>
+      {% endif %}
+      <tr><th>Paid in, last 30 days</th><td>{{ fees.credited_recently_minor|money }} <span class="muted">({{ fees.credits_recently }} payment{{ fees.credits_recently|pluralize }})</span></td></tr>
+      <tr><th>Families</th><td>{{ fees.families }}</td></tr>
+      <tr><th>Families with a payment account</th><td>{{ fees.family_accounts_active }}</td></tr>
+    </table>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Add-ons and networks</h2>
+  {% if add_ons.unavailable %}<p class="muted">This part could not be loaded.</p>{% else %}
+  <div class="grid-2">
+    <div>
+      <h3 class="chart-subtitle">Gate terminals</h3>
+      {% if add_ons.terminals %}
+        <table>
+          <thead><tr><th>Terminal</th><th>Last heard from</th><th>Last punch</th></tr></thead>
+          <tbody>
+          {% for terminal in add_ons.terminals %}
+            <tr><td>{{ terminal.name|default:terminal.serial }}<div class="muted">{{ terminal.serial }}</div></td><td class="muted">{{ terminal.last_seen_at|ago }}</td><td class="muted">{{ terminal.last_punch_at|ago }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}<p class="muted">None.</p>{% endif %}
+      {% if add_ons.terminal_orders %}
+        <p class="muted">Orders: {% for order in add_ons.terminal_orders %}{{ order.quantity|default:"?" }} ({{ order.status|label|lower }}){% if not forloop.last %}, {% endif %}{% endfor %} &middot; <a href="{% url 'console:terminals' %}">Terminals</a></p>
+      {% endif %}
+    </div>
+    <div>
+      <h3 class="chart-subtitle">Unions</h3>
+      {% if add_ons.unions %}
+        <table>
+          <tbody>
+          {% for union in add_ons.unions %}
+            <tr><td>{{ union.name }}{% if union.parent %}<div class="muted">{{ union.parent }}</div>{% endif %}</td><td>{{ union.status }}</td><td class="muted">{{ union.since|date:"Y-m-d" }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}<p class="muted">Not in a union.</p>{% endif %}
+      <h3 class="chart-subtitle" style="margin-top:1rem">TransferVerify</h3>
+      <table class="facts">
+        <tr><th>Students with fingerprints enrolled</th><td>{{ add_ons.biometric_enrolments }}</td></tr>
+        <tr><th>Unpaid debts shared</th><td>{{ add_ons.debts_published }}</td></tr>
+        <tr><th>Searches, last 30 days</th><td>{{ add_ons.network_searches_recently }}</td></tr>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>History</h2>
+  {% if profile.history.events %}
+    <table>
+      <thead><tr><th>What</th><th>Details</th><th>By</th><th>When</th></tr></thead>
+      <tbody>
+      {% for event in profile.history.events %}
+        <tr>
+          <td>{{ event.action|label }}</td>
+          <td class="muted">{{ event|event_note }}</td>
+          <td class="muted">{{ event|event_by }}</td>
+          <td class="muted">{{ event.at|date:"Y-m-d H:i" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">Nothing yet. Closing and reopening are recorded here.</p>
+  {% endif %}
+</div>
+
+<div class="card danger" id="close">
+  {% if school.is_active %}
+    <h2>Close this school</h2>
+    <p>Everyone at <strong>{{ school.name }}</strong> (staff, parents and students) loses access straight away. Signing in tells them the school's account was closed. It stops being billed. <strong>Nothing is erased</strong>: you can reopen it later and everything comes back as it was.</p>
+    <p class="muted">To pause it for non-payment instead, set its account's subscription to Suspended on the {% if organization %}<a href="{% url 'console:organization_detail' organization.id %}">account page</a>{% else %}account page{% endif %}.</p>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="close">
+      <label for="close-reason">Why is it being closed?</label>
+      <textarea id="close-reason" name="reason" maxlength="500" required placeholder="For example: the school asked us to close it; fake sign-up; unpaid since March"></textarea>
+      {% if profile.is_last_open_school %}
+        <label style="font-weight:400"><input type="checkbox" name="close_account" checked> Also close the {{ organization.name }} account. This is its only open school; closed, its owner can't sign in to it or start another school under it.</label>
+      {% endif %}
+      <label for="close-confirm">Type <strong>{{ school.name }}</strong> to confirm</label>
+      <input id="close-confirm" type="text" name="confirm_name" autocomplete="off" required>
+      <div><button type="submit" class="button danger">Close the school</button></div>
+    </form>
+  {% else %}
+    <h2>Reopen this school</h2>
+    {% if organization and not organization.is_active %}
+      <p>Its account is closed, so this reopens the <strong>{{ organization.name }}</strong> account with the schools that were closed together with it, and puts its subscription back as it was.</p>
+    {% else %}
+      <p>Everyone's access comes back exactly as it was before it was closed.</p>
+    {% endif %}
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="reopen">
+      <div><button type="submit">Reopen</button></div>
+    </form>
+  {% endif %}
+</div>
+{% endwith %}
+{% endblock %}

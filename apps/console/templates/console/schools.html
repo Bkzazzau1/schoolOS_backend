@@ -1,0 +1,53 @@
+{% extends "console/base.html" %}
+{% load console_extras %}
+{% block title %}Schools · SkulGen console{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Schools</h1>
+  <span class="muted">{{ total }} school{{ total|pluralize }}</span>
+</div>
+
+<div class="card">
+  <form method="get" class="action-row" style="margin:0">
+    <input type="text" name="q" value="{{ q }}" placeholder="Search by school name" aria-label="School name">
+    <select name="state" aria-label="State">
+      <option value="">Any state</option>
+      {% for value, name in states %}<option value="{{ value }}"{% if value == state %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <select name="account" aria-label="Open or closed">
+      {% for value, name in account_filters %}<option value="{{ value }}"{% if value == which %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <button type="submit">Filter</button>
+    {% if q or state or which %}<a class="button secondary" href="{% url 'console:schools' %}">Clear</a>{% endif %}
+  </form>
+</div>
+
+<div class="card">
+  <table>
+    <thead><tr>
+      <th>School</th><th>Account</th><th>State and LGA</th>
+      <th class="num">Students</th><th class="num">Logins</th><th>Last active</th><th>Created</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for school in schools %}
+      <tr>
+        <td>
+          <a class="open-link" href="{% url 'console:school_detail' school.id %}">{{ school.name }}</a>
+          {% if not school.is_active %}<span class="pill tone-critical">Closed</span>{% endif %}
+        </td>
+        <td>{% if school.organization %}<a class="row-link" href="{% url 'console:organization_detail' school.organization_id %}">{{ school.organization.name }}</a>{% else %}<span class="muted">-</span>{% endif %}</td>
+        <td>{{ school.get_state_display|default:"-" }}{% if school.lga %}<div class="muted">{{ school.lga }}</div>{% endif %}</td>
+        <td class="num">{{ school.active_students }}</td>
+        <td class="num">{{ school.login_count }}</td>
+        <td class="muted">{{ school.last_active_at|ago }}</td>
+        <td class="muted">{{ school.created_at|date:"Y-m-d" }}</td>
+        <td><a class="open-button" href="{% url 'console:school_detail' school.id %}">Details &rsaquo;</a></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="8" class="muted">No schools match.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if limited %}<p class="muted">Showing the first 500. Search or filter to find the rest.</p>{% endif %}
+</div>
+{% endblock %}

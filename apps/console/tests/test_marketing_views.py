@@ -146,11 +146,11 @@ class MarketingConsoleTests(TestCase):
         campaign.refresh_from_db()
         self.assertEqual(campaign.picture_type, "")
 
-    def test_the_organization_page_sets_a_schools_state_and_lga(self):
-        url = reverse("console:organization_detail", args=[self.other.organization_id])
-        self.client.post(url, {"action": "set_place", "school_id": self.other.id, "state": "kano", "lga": "Fagge"})
+    def test_the_school_page_sets_its_state_and_lga(self):
+        url = reverse("console:school_detail", args=[self.other.id])
+        self.client.post(url, {"action": "set_place", "state": "kano", "lga": "Fagge"})
         self.other.refresh_from_db()
         self.assertEqual((self.other.state, self.other.lga), ("kano", "Fagge"))
-        self.client.post(url, {"action": "set_place", "school_id": self.other.id, "state": "nowhere", "lga": "x"})
+        self.client.post(url, {"action": "set_place", "state": "nowhere", "lga": "x"})
         self.other.refresh_from_db()
         self.assertEqual(self.other.state, "kano")

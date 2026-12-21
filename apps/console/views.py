@@ -11,7 +11,7 @@ from datetime import datetime, time, timedelta
 
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
-from django.db.models import Count
+from django.db.models import Count, Max, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -47,10 +47,14 @@ from apps.billing.reporting import (
     weekly_confirmed_revenue,
 )
 from apps.billing.services import access_mode, admin_set_plan, admin_set_status, ensure_organization_subscription
-from apps.organizations.models import Organization
+from apps.organizations.closure import ClosureError, close_organization, reopen_organization
+from apps.organizations.models import Organization, OrganizationAuditEvent, OrganizationMembership, OrganizationRole
 from apps.schools.models import School
-from apps.schools.places import STATES, set_place
+from apps.students.models import StudentStatus
 from apps.terminals.activation import orders as terminal_orders
+
+from .school_profile import organization_figures, with_list_figures
+from .school_views import ACCOUNT_FILTERS, filter_by_open_state, names_match
 
 _SOURCE = "console"
 
@@ -136,11 +140,24 @@ def dashboard(request):
 def organization_list(request):
     q = request.GET.get("q", "").strip()
     status_filter = request.GET.get("status", "").strip()
+    which = request.GET.get("account", "").strip()
 
+    first_owner = OrganizationMembership.objects.filter(
+        organization=OuterRef("pk"), role=OrganizationRole.OWNER, is_active=True
+    ).order_by("created_at")
     organizations = (
-        Organization.objects.filter(is_active=True)
+        filter_by_open_state(Organization.objects.all(), which)
         .select_related("subscription", "subscription__plan")
-        .annotate(school_count=Count("schools", distinct=True))
+        .annotate(
+            school_count=Count("schools", filter=Q(schools__is_active=True), distinct=True),
+            active_students=Count(
+                "schools__students",
+                filter=Q(schools__is_active=True, schools__students__status=StudentStatus.ACTIVE),
+                distinct=True,
+            ),
+            last_active_at=Max("schools__memberships__last_seen_at"),
+            owner_email=Subquery(first_owner.values("user__email")[:1]),
+        )
         .order_by("name")
     )
     if q:
@@ -156,19 +173,15 @@ def organization_list(request):
             "q": q,
             "status_filter": status_filter,
             "status_choices": SubscriptionStatus.choices,
+            "which": which,
+            "account_filters": ACCOUNT_FILTERS,
         },
     )
 
 
-@staff_member_required
-def organization_detail(request, organization_id):
-    organization = get_object_or_404(
-        Organization.objects.select_related("subscription", "subscription__plan"), id=organization_id
-    )
-    subscription = ensure_organization_subscription(organization)
-
-    if request.method == "POST":
-        action = request.POST.get("action")
+def _handle_organization_action(request, organization, subscription) -> None:
+    action = request.POST.get("action")
+    try:
         if action == "set_status":
             new_status = request.POST.get("status", "")
             admin_set_status(subscription, new_status, actor_user=request.user, source=_SOURCE)
@@ -177,13 +190,33 @@ def organization_detail(request, organization_id):
             plan = get_object_or_404(Plan, id=request.POST.get("plan_id"))
             admin_set_plan(subscription, plan, actor_user=request.user, source=_SOURCE)
             messages.success(request, f"Plan changed to {plan.name}.")
-        elif action == "set_place":
-            school = get_object_or_404(School, id=request.POST.get("school_id"), organization=organization)
-            try:
-                set_place(school, state=request.POST.get("state"), lga=request.POST.get("lga"))
-                messages.success(request, f"{school.name}: state and LGA saved.")
-            except ValueError as problem:
-                messages.error(request, str(problem))
+        elif action == "close":
+            if not names_match(request.POST.get("confirm_name", ""), organization.name):
+                raise ClosureError(f"Type the account's name exactly ({organization.name}) to confirm closing it.")
+            closed = close_organization(organization, actor=request.user, reason=request.POST.get("reason", ""))
+            messages.success(
+                request,
+                f"The {organization.name} account is closed"
+                + (f", with {len(closed)} school{'s' if len(closed) != 1 else ''}" if closed else "")
+                + ". Its subscription is cancelled; nothing was erased.",
+            )
+        elif action == "reopen":
+            reopened = reopen_organization(organization, actor=request.user)
+            names = ", ".join(school.name for school in reopened) or "no schools"
+            messages.success(request, f"The {organization.name} account is open again, with {names}.")
+    except ClosureError as problem:
+        messages.error(request, str(problem))
+
+
+@staff_member_required
+def organization_detail(request, organization_id):
+    organization = get_object_or_404(
+        Organization.objects.select_related("subscription", "subscription__plan", "closed_by"), id=organization_id
+    )
+    subscription = ensure_organization_subscription(organization)
+
+    if request.method == "POST":
+        _handle_organization_action(request, organization, subscription)
         return redirect(reverse("console:organization_detail", args=[organization.id]))
 
     invoices = list(subscription.invoices.prefetch_related("lines__school").all()[:20])
@@ -191,6 +224,11 @@ def organization_detail(request, organization_id):
         PaymentAttempt.objects.filter(invoice__organization=organization)
         .select_related("invoice")
         .order_by("-created_at")[:20]
+    )
+    people = (
+        OrganizationMembership.objects.filter(organization=organization, is_active=True)
+        .select_related("user")
+        .order_by("role", "created_at")
     )
     return render(
         request,
@@ -200,14 +238,17 @@ def organization_detail(request, organization_id):
             "subscription": subscription,
             "access_mode": access_mode(subscription),
             "automation": automation_summary(subscription),
-            "schools": organization.schools.filter(is_active=True).order_by("name"),
+            "figures": organization_figures(organization),
+            "people": people,
+            "schools": with_list_figures(organization.schools.all()).order_by("-is_active", "name"),
             "invoices": invoices,
             "payment_attempts": payment_attempts,
             "events": subscription.events.all()[:30],
+            "account_events": OrganizationAuditEvent.objects.filter(organization=organization)
+            .select_related("actor")[:30],
             "usage_snapshots": organization.usage_snapshots.all()[:20],
             "plans": Plan.objects.filter(is_active=True).order_by("sort_order"),
             "status_choices": SubscriptionStatus.choices,
-            "states": STATES,
         },
     )
 

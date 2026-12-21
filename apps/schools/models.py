@@ -56,6 +56,14 @@ class School(models.Model):
     #: school; if empty, the platform's default sender is used.
     official_email = models.EmailField(blank=True)
     official_sender_name = models.CharField(max_length=120, blank=True)
+    #: Set when SkulGen's own staff closed (terminated) the school from the console
+    #: (apps.organizations.closure): is_active goes off with it, nothing is erased,
+    #: and reopening clears all three.
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_reason = models.CharField(max_length=500, blank=True, default="", db_default="")
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -99,6 +107,9 @@ class Membership(models.Model):
     role = models.CharField(max_length=20, choices=Role.choices)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    #: About when this person last used SkulGen in this role (updated at most hourly
+    #: by apps.core.permissions), so SkulGen can see whether a school really uses it.
+    last_seen_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
