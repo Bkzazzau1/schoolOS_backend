@@ -20,7 +20,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 
 from apps.core.errors import Rejected
 
-from . import audit, identifiers
+from . import audit, identifiers, routing
 from .constants import ConnectionStatus, WebhookStatus
 from .models import CollectionProviderConnection
 from .permissions import can_manage_providers
@@ -233,6 +233,7 @@ def connect(membership, *, provider, environment=None, label=None, credentials=N
         status=ConnectionStatus.CONNECTED, provider_settings=validated.settings, provider_meta={**validated.meta, **validated.merchant.meta},
         token_expires_at=validated.token_expires_at, is_sandbox=info.is_sandbox, created_by=membership, last_verified_at=timezone.now(),
         webhook_token_hash=identifiers.hash_token(token), webhook_status=WebhookStatus.AWAITING_EVENT,
+        credential_fingerprint=routing.fingerprint(info, validated.secret),
     )
     connection.sealed_credentials = vault.seal(context_for(connection), {**validated.secret, WEBHOOK_KEY: token})
     try:
@@ -381,6 +382,7 @@ def replace_credentials(membership, connection_id, *, credentials=None, settings
         token = previous.get(WEBHOOK_KEY) or identifiers.new_webhook_token()
         connection.sealed_credentials = vault.seal(context_for(connection), {**validated.secret, WEBHOOK_KEY: token})
         connection.webhook_token_hash = identifiers.hash_token(token)
+        connection.credential_fingerprint = routing.fingerprint(info, validated.secret)
         connection.provider_settings = validated.settings
         connection.token_expires_at = validated.token_expires_at
         if connection.status in (ConnectionStatus.NEEDS_REAUTH, ConnectionStatus.ERROR):
@@ -410,6 +412,7 @@ def disconnect(membership, connection_id) -> CollectionProviderConnection:
             raise blocked
         connection.sealed_credentials = b""
         connection.webhook_token_hash = ""
+        connection.credential_fingerprint = ""
         connection.webhook_status = WebhookStatus.NOT_CONFIGURED
         connection.token_expires_at = None
         connection.last_error_code = ""
@@ -446,11 +449,12 @@ def webhook_setup(membership, connection_id) -> dict:
     except VaultError:
         raise CollectionRejected("The stored credential could not be opened. Replace the credentials.", "vault_error")
     path = public_path(connection, token)
+    note = " ".join(part for part in (info.webhook.note, routing.shared_note(connection)) if part)
     return {
         "path": path, "url": public_url(path), "status": connection.webhook_status,
         "confirmedAt": connection.webhook_confirmed_at.isoformat() if connection.webhook_confirmed_at else None,
         "mode": info.webhook.mode, "where": info.webhook.where, "verification": info.webhook.verification,
-        "events": list(info.webhook.events), "note": info.webhook.note,
+        "events": list(info.webhook.events), "note": note,
     }
 
 

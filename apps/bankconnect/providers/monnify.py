@@ -182,6 +182,8 @@ class MonnifyConnector(CollectionConnector):
         account_label="Account number",
         payer_note="Pay by bank transfer to this account number.",
         customer_requirements=("email", "identity"),
+        # The API key and contract code name the merchant and its contract (the secret key can be rotated without changing either).
+        identity_fields=("api_key", "contract_code"),
     )
 
     # -- connecting -----------------------------------------------------------------------------

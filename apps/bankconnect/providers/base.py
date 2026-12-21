@@ -192,6 +192,9 @@ class ProviderInfo:
     #: "identity" (a BVN or NIN). Smart Money Collection shows a family that lacks one of them as "details missing" and never sends a
     #: request the provider would refuse.
     customer_requirements: tuple = ("email",)
+    #: The credential fields that identify the provider ACCOUNT (not merely a key to it), so two schools that connected the same account
+    #: can be recognised and a payment passed to the right one (see bankconnect.routing). Empty: never treated as shared.
+    identity_fields: tuple = ()
 
     @property
     def is_sandbox(self) -> bool:

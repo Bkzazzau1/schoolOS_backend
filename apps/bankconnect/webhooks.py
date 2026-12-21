@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from . import audit, identifiers, provider_connections, reconciliation
+from . import audit, identifiers, provider_connections, reconciliation, routing
 from .constants import ConnectionStatus
 from .ingestion import CREATED, ingest
 from .models import BankWebhookEvent, CollectionProviderConnection
@@ -99,6 +99,11 @@ def receive(provider: str, token: str, raw_body: bytes, headers: dict) -> Webhoo
         raise WebhookRefused(503, "unavailable")
 
     created = 0
+    # Other schools of the same organisation connected with this same provider account: a payment into one of THEIR family accounts
+    # is recorded at their school, not this one (see routing).
+    sibs = routing.siblings(connection)
+    new_at = {}  # connection id -> how many new payments were recorded there
+    reached = {connection.id: connection}
     try:
         with transaction.atomic():
             try:
@@ -107,21 +112,34 @@ def receive(provider: str, token: str, raw_body: bytes, headers: dict) -> Webhoo
             except IntegrityError:
                 return WebhookResult("duplicate")
             for item in outcome.transactions:
-                created += ingest(connection, item).outcome == CREATED
+                target = routing.target_for(
+                    connection, item.receiving_account_reference, external_id=item.external_transaction_id, among=sibs,
+                ) if sibs else connection
+                result = ingest(target, item)
+                if result.outcome == CREATED:
+                    created += 1
+                    new_at[target.id] = new_at.get(target.id, 0) + 1
+                    if target.id != connection.id:
+                        reached[target.id] = target
+                        audit.record(
+                            target.school, "payment_routed", connection=target, via=str(connection.id), via_school=connection.school.name,
+                            transaction=str(result.transaction.id),
+                        )
             event.outcome = "processed" if (outcome.transactions or outcome.account_events) else "ignored"
             event.processed_at = timezone.now()
             event.save(update_fields=["outcome", "processed_at"])
             if outcome.account_events:
-                _account_events(connection, outcome.account_events)
+                _account_events(connection, outcome.account_events, sibs)
     except Exception:
         # The whole attempt rolled back together, including the event row above: nothing here was half
         # recorded, so a retry of the same delivery starts fresh rather than being mistaken for a duplicate.
         _record_processing_failure(connection, "processing_failed")
         raise WebhookRefused(503, "unavailable")
-    provider_connections.record_success(connection)  # clears any earlier failure: the connection is working again
-    provider_connections.confirm_webhook(connection)
-    if created:
-        reconciliation.reconcile_quietly(connection.school)
+    for target in reached.values():
+        provider_connections.record_success(target)  # clears any earlier failure: the connection is working again
+        provider_connections.confirm_webhook(target)  # a payment reached it through the shared address: its payments are arriving
+        if new_at.get(target.id):
+            reconciliation.reconcile_quietly(target.school)
     return WebhookResult("processed" if (outcome.transactions or outcome.account_events) else "ignored", created)
 
 
@@ -135,9 +153,12 @@ def _record_processing_failure(connection: CollectionProviderConnection, code: s
     audit.record(connection.school, "webhook_processing_failed", connection=connection, code=code)
 
 
-def _account_events(connection, events) -> None:
-    """The provider says an account it was asked to make is ready, or could not be made. Handled by the family collection accounts."""
+def _account_events(connection, events, sibs=()) -> None:
+    """The provider says an account it was asked to make is ready, or could not be made. Handled by the family collection accounts: the
+    account may have been asked for by a sibling school sharing this provider account, so each is tried in turn until one matches."""
     from apps.receivables import collection_accounts
 
     for event in events:
-        collection_accounts.on_provider_account_event(connection, event)
+        for candidate in (connection, *sibs):
+            if collection_accounts.on_provider_account_event(candidate, event):
+                break

@@ -63,6 +63,9 @@ class CollectionProviderConnection(models.Model):
     webhook_status = models.CharField(max_length=16, choices=WebhookStatus.choices, default=WebhookStatus.NOT_CONFIGURED)
     #: When the first verified event arrived: the webhook is not called active before that.
     webhook_confirmed_at = models.DateTimeField(null=True, blank=True)
+    #: The same for two connections made with the same provider credential (a keyed HMAC, never the credential): how schools of one
+    #: organisation that share a provider account are recognised, so a payment reaches the right one (bankconnect.routing).
+    credential_fingerprint = models.CharField(max_length=64, blank=True, db_index=True)
     last_verified_at = models.DateTimeField(null=True, blank=True)
 
     #: A short code, never a provider's own message: those can echo what was sent.

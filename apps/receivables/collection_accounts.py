@@ -213,9 +213,10 @@ def mark_provisioned(account: FamilyCollectionAccount, *, actor) -> FamilyCollec
 
 
 @transaction.atomic
-def on_provider_account_event(connection, event) -> None:
+def on_provider_account_event(connection, event) -> bool:
     """The provider says an account it was asked to make is ready or could not be made (a Paystack dedicated-account event). Matched to the
-    account SkulGen is waiting on by the provider's own reference or number; anything that matches nothing is ignored, never guessed."""
+    account SkulGen is waiting on by the provider's own reference or number; anything that matches nothing is ignored, never guessed.
+    True when it matched one of this connection's accounts."""
     waiting = FamilyCollectionAccount.objects.select_for_update().filter(connection=connection, status=AccountStatus.PROVISIONING)
     account = None
     for candidate in waiting:
@@ -225,11 +226,12 @@ def on_provider_account_event(connection, event) -> None:
             account = candidate
             break
     if account is None:
-        return
+        return False
     if event.kind == "ready":
         _set(account, _ready_status(account.family), None, "The provider finished making the account")
     else:
         _set(account, AccountStatus.FAILED, None, "The provider could not make the account")
+    return True
 
 
 @transaction.atomic

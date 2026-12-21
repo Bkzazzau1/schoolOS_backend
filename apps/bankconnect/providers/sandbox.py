@@ -91,6 +91,7 @@ class SandboxConnector(CollectionConnector):
         description="Synthetic accounts and payments for testing. Never counted as the school's money.",
         account_label="Test account number",
         payer_note="This is a test account. No real money can be paid into it.",
+        identity_fields=("sandbox_key",),
         connection_type="sandbox",
     )
 

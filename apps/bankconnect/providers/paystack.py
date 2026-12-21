@@ -168,6 +168,8 @@ class PaystackConnector(CollectionConnector):
         description="Family payment accounts issued as Paystack Dedicated Virtual Accounts, on the school's own Paystack account.",
         account_label="Account number",
         payer_note="Pay by bank transfer to this account number.",
+        # One secret key belongs to one Paystack business (per mode): schools connected with the same key share that business.
+        identity_fields=("secret_key",),
     )
 
     # -- connecting -----------------------------------------------------------------------------
