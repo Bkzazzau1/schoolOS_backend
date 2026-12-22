@@ -47,7 +47,10 @@ OPERATORS = frozenset({Role.PROPRIETOR, Role.ADMINISTRATOR, Role.PRINCIPAL, Role
 #: Two fingers each: if one is cut or dirty, the other still works.
 MAX_FINGERS = 2
 MAX_READERS = 20
-READER_KINDS = ("usb", "bluetooth")
+#: Plugged into an Android phone or tablet ("usb"), paired with one ("bluetooth"), or plugged into a
+#: Windows computer and reached through the reader maker's helper program ("pc").
+READER_KINDS = ("usb", "bluetooth", "pc")
+READER_LABELS = {"usb": "USB reader", "bluetooth": "Bluetooth reader", "pc": "Computer reader"}
 #: A reader's own template is a few hundred bytes.
 TEMPLATE_BYTES = (64, 2048)
 #: The reader's id as the app reports it: its serial number, letters and digits.

@@ -31,7 +31,7 @@ from .activation import MAX_TERMINALS
 
 KEEPERS = frozenset({"proprietor", "administrator"})
 MAX_OPEN_ORDERS = 3
-#: A wall terminal, or a fingerprint reader for a phone or tablet (USB or Bluetooth).
+#: A wall terminal, or a fingerprint reader for a phone or tablet (USB or Bluetooth) or a Windows computer.
 ORDER_KINDS = ("terminal", "reader")
 _ORDER_ID = re.compile(r"^ORDER-[0-9A-Za-z-]{4,60}$")
 

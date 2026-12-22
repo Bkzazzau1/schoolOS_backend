@@ -31,7 +31,9 @@ class FingerprintReaderHandler(EntityHandler):
             return {**old, "label": label or old.get("label") or ""}
         kind = ctx.payload.get("kind")
         if kind not in services.READER_KINDS:
-            raise Rejected("Say whether the reader is plugged in (USB) or connected by Bluetooth.")
+            raise Rejected(
+                "Say whether the reader is plugged into a phone (USB), connected by Bluetooth, or plugged into a computer."
+            )
         elsewhere = (
             SyncRecord.objects.filter(entity_type=services.READER, entity_id=ctx.entity_id, deleted=False)
             .exclude(school_id=school_id)
@@ -54,7 +56,7 @@ class FingerprintReaderHandler(EntityHandler):
         return {
             "id": ctx.entity_id,
             "kind": kind,
-            "label": label or ("USB reader" if kind == "usb" else "Bluetooth reader"),
+            "label": label or services.READER_LABELS[kind],
             "registeredByName": display_name(ctx.membership),
             "registeredAt": ctx.now,
         }

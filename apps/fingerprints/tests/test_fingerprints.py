@@ -153,6 +153,15 @@ class FingerprintTests(TestCase):
         self.assertEqual(self._seen(self.mum, services.READER), [])
         self.assertEqual(self._seen(self.teacher, services.SETUP), [])
 
+    def test_a_reader_on_a_windows_computer_is_a_computer_reader_and_other_kinds_are_refused(self):
+        services.set_readers_allowed(self.school, 2)
+        self.assertEqual(self._connect(reader_id="PC0123456789AB", kind="pc", label="").disposition, ACCEPTED)
+        reader = self._seen(self.gateman, services.READER)[0]
+        self.assertEqual((reader["kind"], reader["label"]), ("pc", "Computer reader"))
+        refused = self._connect(reader_id="RDR0002", kind="serial")
+        self.assertEqual(refused.disposition, REJECTED)
+        self.assertIn("computer", refused.message)
+
     def test_the_same_reader_cannot_be_used_by_two_schools(self):
         self._ready()
         services.set_readers_allowed(self.other_school, 1)

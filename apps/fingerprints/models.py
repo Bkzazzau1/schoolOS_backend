@@ -1,5 +1,5 @@
-"""Fingerprint readers a school plugs into a phone or tablet, and the fingerprints
-registered with them.
+"""Fingerprint readers a school plugs into a phone, tablet or Windows computer, and the
+fingerprints registered with them.
 
 A reader is an add-on, like the wall terminals: the school orders it from SkulGen and
 SkulGen sets how many readers the school may use. The first time a reader is
@@ -7,8 +7,8 @@ connected it takes one of those places.
 
 A fingerprint is kept only as the reader's own template (a few hundred bytes of
 feature points, not a picture of the finger). It is sealed before it reaches the
-database and opened only to be sent to a phone or tablet with one of the school's
-readers attached, which needs it to recognise the finger without the internet. It
+database and opened only to be sent to a phone, tablet or computer with one of the
+school's readers attached, which needs it to recognise the finger without the internet. It
 never travels with the ordinary sync records, so no other phone ever holds it.
 
 Every registration records who agreed to it - the pupil's parent or guardian, or the
@@ -79,7 +79,7 @@ class FingerprintTemplate(models.Model):
     #: 0 right thumb ... 4 right little finger, 5 left thumb ... 9 left little finger.
     finger = models.PositiveSmallIntegerField()
     sealed = models.BinaryField()
-    #: The kind of reader that made it ("usb" or "bluetooth"): the bytes are the reader's own format.
+    #: The kind of reader that made it ("usb", "bluetooth" or "pc"): the bytes are the reader's own format.
     reader_kind = models.CharField(max_length=16)
     enrolled_by = models.ForeignKey(Membership, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     enrolled_by_name = models.CharField(max_length=200)

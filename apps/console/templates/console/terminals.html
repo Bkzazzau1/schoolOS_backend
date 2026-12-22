@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Gate terminals and fingerprint readers</h1>
 <p class="muted">Wall terminals (fingerprint, card and face) and fingerprint readers for a phone or tablet (USB or Bluetooth)
-  are add-ons, paid for separately from the subscription. A school orders in the app; SkulGen agrees the price, delivers,
+  or a Windows computer are add-ons, paid for separately from the subscription. A school orders in the app; SkulGen agrees the price, delivers,
   and activates here. A wall terminal is activated by its serial number; readers are activated as a number the school may
   use, and each reader takes a place the first time the school connects it.</p>
 
@@ -115,7 +115,8 @@
 <div class="card">
   <h2>Fingerprint readers</h2>
   <p class="muted">How many readers each school may use, and the readers it has connected. A reader's id is the serial number it
-    reports (a USB reader that reports none is named after the phone or tablet it was first plugged into).
+    reports (a reader that reports none is named after the phone, tablet or computer it was first plugged into; on a
+    computer such ids start with PC).
     Removing a reader frees its place; the school can connect it again.</p>
   {% if reader_schools %}
     <table>
