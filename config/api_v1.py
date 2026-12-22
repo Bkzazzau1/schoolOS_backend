@@ -31,4 +31,5 @@ urlpatterns = [
     path("", include("apps.media.urls")),
     path("", include("apps.releases.urls")),
     path("", include("apps.promotions.urls")),
+    path("", include("apps.fingerprints.urls")),
 ]

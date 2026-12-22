@@ -24,6 +24,7 @@ OWNER = workspace(
         ("structure", "Structure & Leadership"),
         ("appearance", "School Appearance"),
         ("school-life", "School Life"),
+        ("fingerprint", "Fingerprint Reader"),
         ("transferverify", "TransferVerify", "sensitive"),
         ("subscriptions", "Subscriptions", "sensitive"),
         # A hub for administrative setup screens (currently just Jobs & Delegation).

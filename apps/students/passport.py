@@ -45,13 +45,20 @@ def of_student(student) -> MediaAsset | None:
 def may_see(membership, student) -> bool:
     """The school's owner, administrator and principal see any student's
     passport; a student their own; a parent only their own child's - so it can
-    be printed on that child's report card."""
+    be printed on that child's report card. Support staff see them at a school
+    with a fingerprint reader in use, to check a face at the gate."""
     from .models import GuardianLink
 
     if membership.school_id != student.school_id:
         return False
     if membership.role in SCHOOL_WIDE_ROLES:
         return True
+    if membership.role == Role.STAFF:
+        # Support staff recording arrivals with the school's fingerprint reader check the face
+        # against the photograph. Only at a school that has a reader in use.
+        from apps.fingerprints.services import readers_in_use
+
+        return bool(readers_in_use(membership.school_id))
     if membership.role == Role.STUDENT:
         return student.account_user_id is not None and student.account_user_id == membership.user_id
     if membership.role == Role.PARENT:

@@ -38,6 +38,10 @@ ESSENTIAL_ENTITY_TYPES = {
     "owner_staff_profile",
     # Class attendance registers are never locked (apps.billing.premium_access.NEVER_LOCKED).
     "class_day_register",
+    # A school's paid-for fingerprint readers: connecting one, and the gate recording
+    # pupils arriving and leaving (which reaches their parents), like the register.
+    "fingerprint_reader",
+    "fingerprint_scan",
 }
 
 #: Reserved for sync-reached financial-continuity entity types, should any ever exist (today's

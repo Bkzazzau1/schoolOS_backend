@@ -60,6 +60,8 @@ def activate_terminal(*, school, serial: str, name: str = "", order_id: str = ""
     name = " ".join((name or "").split())[:64]
     with transaction.atomic():
         order = _open_order(school.id, order_id) if order_id else None
+        if order is not None and order.get("kind") == "reader":
+            raise ActivationProblem("That order is for fingerprint readers, not wall terminals.")
         listed = active_serials(school.id)
         if serial not in listed and len(listed) >= MAX_TERMINALS:
             raise ActivationProblem(f"{school.name} already has {MAX_TERMINALS} terminals active.")
@@ -100,6 +102,24 @@ def activate_terminal(*, school, serial: str, name: str = "", order_id: str = ""
             finished = len(done) >= int(order.get("quantity") or 1)
             _update_order(school.id, order, status="activated" if finished else "in_progress", activatedSerials=done)
     return serial
+
+
+def activate_readers(*, school, order_id: str) -> int:
+    """A fingerprint reader order delivered: the school may connect that many more
+    readers (they take their places when first connected). Returns the new total."""
+    from apps.fingerprints import services as fingerprints
+
+    with transaction.atomic():
+        order = _open_order(school.id, order_id)
+        if order.get("kind") != "reader":
+            raise ActivationProblem("That order is for wall terminals. Activate each one by its serial number.")
+        quantity = int(order.get("quantity") or 1)
+        try:
+            allowed = fingerprints.add_readers(school, quantity)
+        except fingerprints.SetupProblem as problem:
+            raise ActivationProblem(str(problem)) from problem
+        _update_order(school.id, order, status="activated", activatedReaders=quantity)
+    return allowed
 
 
 def deactivate_terminal(serial: str) -> None:

@@ -10,19 +10,19 @@ APP_SCREENS = {
     "owner": [
         "overview", "finance", "enrollment", "staff", "staffing", "jobs", "staff-profiles", "payroll", "reports",
         "campuses", "ai", "structure", "appearance", "school-life", "collections", "mandates", "alumni",
-        "transferverify", "subscriptions", "settings",
+        "transferverify", "subscriptions", "settings", "fingerprint",
         "finance-approvals",  # a screen inside Owner Finance
     ],
     "principal": [
         "dashboard", "teachers", "staff-profiles", "assignments", "class-teachers", "academics", "students",
         "attendance", "approvals", "results", "timetable", "communication", "incidents", "ai", "performance",
-        "profile", "excursions", "gallery", "alumni", "community", "my-duties",
+        "profile", "excursions", "gallery", "alumni", "community", "my-duties", "fingerprint",
     ],
     "administrator": [
         "dashboard", "admissions", "website", "registration", "students", "staff", "staff-profiles",
         "staff-attendance", "records", "lifecycle", "attendance", "operations", "notices",
         "academics", "curriculum", "timetable", "assessment-release", "report-cards", "alumni",
-        "community", "my-duties",
+        "community", "my-duties", "fingerprint",
     ],
     "finance": [
         "dashboard", "fee-structure", "scholarships", "collections", "reminders", "store", "mandates",
@@ -50,7 +50,7 @@ APP_SCREENS = {
         "community", "noticeboard", "activities", "events", "houses", "gallery", "excursions", "transport",
         "meals", "boarding", "assembly", "visitors", "lost-found", "service", "awards", "teaching-models",
     ],
-    "general": ["dashboard", "students", "attendance", "academics", "messages", "my-duties"],
+    "general": ["dashboard", "students", "attendance", "academics", "messages", "my-duties", "fingerprint"],
 }
 
 
@@ -72,7 +72,7 @@ class CatalogShapeTests(SimpleTestCase):
             if workspace == "owner":
                 expected.add("owner.access")  # new: the screen for managing this feature
             self.assertEqual(keys(workspace), expected, workspace)
-        self.assertEqual(len(catalog.ACTIVITIES), 157)
+        self.assertEqual(len(catalog.ACTIVITIES), 161)
 
     def test_every_workspace_has_a_landing_screen_that_cannot_be_removed(self):
         for workspace in ["owner", "principal", "administrator", "finance", "teacher", "driver", "parent", "general"]:
@@ -105,7 +105,8 @@ class DefaultsByRoleTests(SimpleTestCase):
     def test_staff_and_students_get_the_generic_dashboard_like_the_app_does_plus_school_life(self):
         self.assertEqual(
             catalog.default_keys("staff"),
-            {"general.dashboard", "general.students", "general.messages", "general.my-duties"} | keys("schoollife"),
+            {"general.dashboard", "general.students", "general.messages", "general.my-duties", "general.fingerprint"}
+            | keys("schoollife"),
         )
         self.assertEqual(
             catalog.default_keys("student"),

@@ -6,6 +6,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
+from apps.fingerprints import services as fingerprints
 from apps.schools.models import School
 from apps.terminals import activation
 
@@ -33,6 +34,22 @@ def terminals(request):
                         order_id=order_id,
                     )
                     messages.success(request, f"Terminal {serial} is active for {school.name}.")
+                elif action == "activate_readers":
+                    allowed = activation.activate_readers(school=school, order_id=order_id)
+                    messages.success(request, f"{school.name} may now use {allowed} fingerprint reader{'s' if allowed != 1 else ''}.")
+                elif action == "set_readers":
+                    try:
+                        allowed = fingerprints.set_readers_allowed(school, request.POST.get("count", ""))
+                    except fingerprints.SetupProblem as problem:
+                        raise activation.ActivationProblem(str(problem)) from problem
+                    messages.success(request, f"{school.name} may now use {allowed} fingerprint reader{'s' if allowed != 1 else ''}.")
+                elif action == "remove_reader":
+                    reader_id = request.POST.get("reader_id", "").strip()
+                    try:
+                        fingerprints.remove_reader(school, reader_id)
+                    except fingerprints.SetupProblem as problem:
+                        raise activation.ActivationProblem(str(problem)) from problem
+                    messages.success(request, f"Reader {reader_id} removed from {school.name}. Its place is free again.")
                 elif action == "arrange":
                     activation.arrange_order(school.id, order_id, request.POST.get("note", ""))
                     messages.success(request, f"{school.name} can see their order is being arranged.")
@@ -52,6 +69,7 @@ def terminals(request):
             "open_orders": activation.orders(open_only=True),
             "closed_orders": activation.orders(open_only=False),
             "terminals": activation.terminals_in_use(),
+            "reader_schools": fingerprints.readers_everywhere(),
             "schools": School.objects.filter(is_active=True).order_by("name"),
         },
     )

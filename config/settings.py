@@ -86,6 +86,7 @@ INSTALLED_APPS = [
     "apps.transferverify",
     "apps.unions",
     "apps.terminals",
+    "apps.fingerprints",
     "apps.releases",
 ]
 

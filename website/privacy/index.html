@@ -41,7 +41,7 @@
 <main><div class="wrap">
 
 <h1>Privacy policy</h1>
-<p class="muted">Last updated: 17 December 2026</p>
+<p class="muted">Last updated: 22 December 2026</p>
 
 <p>SkulGen is a school management service: an app for Android, iPhone, iPad and Windows, and the servers behind it.
 Schools use it to run admissions, attendance, academics, fees, staff records and communication with families. This
@@ -68,11 +68,19 @@ next of kin, job and salary details, and the bank account your salary is paid to
 a payment to a fee. SkulGen does not see or store card numbers or card PINs</td><td>The school, you, and the payment provider</td></tr>
 <tr><td>Files and messages</td><td>Photos, documents and other files you upload, and notices, messages and posts
 you send inside a school</td><td>You</td></tr>
+<tr><td>Fingerprints (only at a school that uses a SkulGen fingerprint reader)</td><td>A template made from a
+fingerprint (numbers describing its pattern, not a picture of it), which finger it is, who agreed to it and when, and
+the times the person was recognised arriving at and leaving school</td><td>The school's reader, with the agreement of
+the person or, for a pupil, a parent or guardian</td></tr>
+<tr><td>Staff clock-in (staff only)</td><td>When a member of staff clocks in or out on their phone: the time, the
+phone's position at that moment, and the names of the Wi-Fi networks it can see, so the school can tell whether it
+happened at school</td><td>The staff member's device</td></tr>
 <tr><td>Device information</td><td>The kind of device (Android, iOS or Windows), and technical logs such as IP
 address and the time of a request</td><td>Your device</td></tr>
 </table>
-<p>SkulGen does not collect your location, contacts, microphone recordings or advertising identifier, and it contains
-no advertising and no third-party analytics or tracking tools.</p>
+<p>Apart from a member of staff's position at the moment they clock in or out, SkulGen does not collect your location.
+It does not collect contacts, microphone recordings or advertising identifiers, and it contains no advertising and no
+third-party analytics or tracking tools.</p>
 
 <h2>2. What we use it for</h2>
 <ul>
@@ -80,6 +88,8 @@ no advertising and no third-party analytics or tracking tools.</p>
 <li>To give each school the tools it uses: registers, results, timetables, fee collection, payroll, notices and the rest.</li>
 <li>To show you what you are allowed to see for your role (for example, a parent sees only their own children).</li>
 <li>To show notifications in the app and send emails about your school and your account.</li>
+<li>Where a school uses a fingerprint reader: to record pupils and staff arriving and leaving, to tell parents when
+their child arrives and leaves, and to check who someone is at the gate. Fingerprints are used for nothing else.</li>
 <li>To collect and reconcile school fees, and to bill school owners for their SkulGen subscription.</li>
 <li>To keep the service working, find and fix faults, prevent abuse, and meet legal obligations.</li>
 </ul>
@@ -103,17 +113,22 @@ connections (HTTPS). The app keeps a copy of the school records you work with on
 internet; that copy is encrypted on the device and is erased when you sign out. Access is limited by role, sign-in
 sessions can be revoked, and sensitive changes are recorded in an audit history. No system is perfectly secure; if a
 breach affects your information we will tell the school and the people affected as the law requires.</p>
+<p>Fingerprint templates are stored encrypted, with a key kept apart from the database. They are sent only to a phone
+or tablet that one of the school's activated readers is connected to, where they are kept encrypted so the reader can
+recognise a finger without internet. They never appear in the school's other records, and are never shared.</p>
 
 <h2>5. Children</h2>
 <p>SkulGen is used by schools, so it holds information about children, and some students sign in themselves. A student
 account is created only by the student's school, which is responsible for having the authority or parental consent to
 do so. SkulGen does not let children create accounts on their own, shows them no advertising, and does not ask them
 for information beyond what their school's activities need. A parent or guardian can ask the school to see, correct
-or remove their child's information.</p>
+or remove their child's information. A pupil's fingerprint is registered only after a parent or guardian has agreed;
+the parent is told in the app when it is registered, and can remove it in the app at any time.</p>
 
 <h2>6. How long it is kept</h2>
 <ul>
 <li>Account details are kept until the account is deleted.</li>
+<li>Fingerprint templates are kept until they are removed by the person, by a parent (for a pupil) or by the school.</li>
 <li>School records are kept for as long as the school uses SkulGen and tells us to keep them, and for a limited period
 afterwards where the school or the law requires records (for example financial records) to be retained.</li>
 <li>Backups and technical logs are kept for a limited period and then overwritten.</li>
@@ -125,6 +140,8 @@ it corrected, have it deleted, object to or restrict its use, and receive a copy
 <ul>
 <li><strong>Delete your account:</strong> in the app, open the account menu and choose <em>Delete account</em>, or use
 the <a href="https://skulgen.com/delete-account/">delete your account</a> page. This removes your login and your access.</li>
+<li><strong>Remove a fingerprint:</strong> a parent removes their child's from the child's profile in the app; a
+member of staff removes their own on the clock-in screen. The school is told.</li>
 <li><strong>School records about you:</strong> ask your school, which decides what happens to its records. We help
 schools respond to these requests.</li>
 <li><strong>Anything else:</strong> email <a href="mailto:hello@skulgen.com">hello@skulgen.com</a>. You may also

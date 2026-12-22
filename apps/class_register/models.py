@@ -25,6 +25,7 @@ class DayMark(models.TextChoices):
 
 class DaySource(models.TextChoices):
     REGISTER = "register", "Class register"
+    GATE = "gate", "Fingerprint at the gate"
 
 
 class ClassDayRegister(models.Model):
@@ -61,6 +62,14 @@ class StudentDay(models.Model):
     #: What the parents were last told, so a register saved again tells them only what changed.
     told_status = models.CharField(max_length=16, blank=True)
     told_at = models.DateTimeField(null=True, blank=True)
+    #: When the pupil was recognised arriving at, and leaving, the school gate (fingerprint
+    #: reader). A register saved afterwards never clears these.
+    arrived_at = models.DateTimeField(null=True, blank=True)
+    left_at = models.DateTimeField(null=True, blank=True)
+    #: Whether the parents were told about the arrival and the departure, so a second
+    #: recognition the same day does not tell them again.
+    told_arrival = models.BooleanField(default=False)
+    told_departure = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

@@ -2,9 +2,10 @@
 
 - staff_gate_terminal: one per machine, named by its serial number. SkulGen
   activates and deactivates them from its console; the app only reads them.
-- staff_gate_order: the owner ordering terminals from SkulGen (an add-on,
-  priced separately). SkulGen moves the order on; the owner may cancel it
-  until SkulGen starts.
+- staff_gate_order: the owner ordering terminals - or fingerprint readers for a
+  phone or tablet (apps.fingerprints) - from SkulGen (an add-on, priced
+  separately). SkulGen moves the order on; the owner may cancel it until
+  SkulGen starts.
 - staff_gate_numbers: the one list of who has which number on the terminals.
   The server fills it in; the owner or administrator may change a number.
   Staff receive only their own line.
@@ -30,6 +31,8 @@ from .activation import MAX_TERMINALS
 
 KEEPERS = frozenset({"proprietor", "administrator"})
 MAX_OPEN_ORDERS = 3
+#: A wall terminal, or a fingerprint reader for a phone or tablet (USB or Bluetooth).
+ORDER_KINDS = ("terminal", "reader")
 _ORDER_ID = re.compile(r"^ORDER-[0-9A-Za-z-]{4,60}$")
 
 
@@ -69,15 +72,19 @@ class GateOrderHandler(EntityHandler):
         )
         if waiting.count() >= MAX_OPEN_ORDERS:
             raise Rejected("You already have orders waiting for SkulGen. SkulGen will be in touch about those first.")
+        kind = ctx.payload.get("kind") or "terminal"
+        if kind not in ORDER_KINDS:
+            raise Rejected("Order wall terminals or fingerprint readers.")
         quantity = ctx.payload.get("quantity")
         if isinstance(quantity, bool) or not isinstance(quantity, int) or not 1 <= quantity <= MAX_TERMINALS:
-            raise Rejected(f"Order between 1 and {MAX_TERMINALS} terminals.")
+            raise Rejected(f"Order between 1 and {MAX_TERMINALS} {'readers' if kind == 'reader' else 'terminals'}.")
         phone = re.sub(r"[^\d+]", "", str(ctx.payload.get("contactPhone") or ""))
         if not 7 <= len(phone) <= 16:
             raise Rejected("Give a phone number SkulGen can call you on.")
         note = ctx.payload.get("note")
         return {
             "id": ctx.entity_id,
+            "kind": kind,
             "quantity": quantity,
             "contactPhone": phone,
             "note": " ".join(note.split())[:500] if isinstance(note, str) else "",

@@ -195,6 +195,8 @@ def day_payload(student_day: StudentDay) -> dict:
         "source": student_day.source,
         "markedBy": student_day.marked_by_name,
         "markedAt": student_day.marked_at.isoformat(),
+        "arrivedAt": student_day.arrived_at.isoformat() if student_day.arrived_at else None,
+        "leftAt": student_day.left_at.isoformat() if student_day.left_at else None,
     }
 
 

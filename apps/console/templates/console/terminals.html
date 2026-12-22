@@ -1,10 +1,11 @@
 {% extends "console/base.html" %}
 {% block title %}Terminals · SkulGen console{% endblock %}
 {% block content %}
-<h1>Gate terminals</h1>
-<p class="muted">Fingerprint, card and face terminals are an add-on, paid for separately from the subscription.
-  A school orders in the app; SkulGen agrees the price, sets the machine up, delivers it and activates it here.
-  Until a terminal is activated, everything it sends is refused.</p>
+<h1>Gate terminals and fingerprint readers</h1>
+<p class="muted">Wall terminals (fingerprint, card and face) and fingerprint readers for a phone or tablet (USB or Bluetooth)
+  are add-ons, paid for separately from the subscription. A school orders in the app; SkulGen agrees the price, delivers,
+  and activates here. A wall terminal is activated by its serial number; readers are activated as a number the school may
+  use, and each reader takes a place the first time the school connects it.</p>
 
 <div class="card">
   <h2>Orders waiting</h2>
@@ -15,7 +16,7 @@
       {% for order in open_orders %}
         <tr>
           <td><strong>{{ order.school.name }}</strong><br><span class="muted">by {{ order.orderedByName }}</span></td>
-          <td>{{ order.quantity }} terminal{{ order.quantity|pluralize }}<br><span class="muted">{{ order.orderedAt|slice:":10" }}</span></td>
+          <td>{{ order.quantity }} {% if order.kind == 'reader' %}fingerprint reader{% else %}terminal{% endif %}{{ order.quantity|pluralize }}<br><span class="muted">{{ order.orderedAt|slice:":10" }}</span></td>
           <td>{{ order.contactPhone }}</td>
           <td class="muted">{{ order.note|default:"-" }}</td>
           <td>
@@ -24,6 +25,15 @@
             {% if order.statusNote %}<br><span class="muted">"{{ order.statusNote }}"</span>{% endif %}
           </td>
           <td>
+            {% if order.kind == 'reader' %}
+            <form method="post" class="inline" onsubmit="return confirm('Delivered? {{ order.school.name }} may then connect {{ order.quantity }} more reader{{ order.quantity|pluralize }}.');">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="activate_readers">
+              <input type="hidden" name="school_id" value="{{ order.school.id }}">
+              <input type="hidden" name="order_id" value="{{ order.id }}">
+              <button type="submit">Activate {{ order.quantity }} reader{{ order.quantity|pluralize }}</button>
+            </form>
+            {% else %}
             <form method="post" class="inline">
               {% csrf_token %}
               <input type="hidden" name="action" value="activate">
@@ -33,6 +43,7 @@
               <input type="text" name="name" size="10" placeholder="Main gate">
               <button type="submit">Activate</button>
             </form>
+            {% endif %}
           </td>
           <td>
             <form method="post" class="inline">
@@ -102,6 +113,65 @@
 </div>
 
 <div class="card">
+  <h2>Fingerprint readers</h2>
+  <p class="muted">How many readers each school may use, and the readers it has connected. A reader's id is the serial number it
+    reports (a USB reader that reports none is named after the phone or tablet it was first plugged into).
+    Removing a reader frees its place; the school can connect it again.</p>
+  {% if reader_schools %}
+    <table>
+      <thead><tr><th>School</th><th>Readers allowed</th><th>Connected readers</th></tr></thead>
+      <tbody>
+      {% for row in reader_schools %}
+        <tr>
+          <td><strong>{{ row.school.name }}</strong></td>
+          <td>
+            <form method="post" class="inline">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="set_readers">
+              <input type="hidden" name="school_id" value="{{ row.school.id }}">
+              <input type="number" name="count" min="0" max="20" value="{{ row.allowed }}" style="width:4em">
+              <button type="submit" class="button secondary">Set</button>
+            </form>
+          </td>
+          <td>
+            {% for reader in row.readers %}
+              <div>
+                <code>{{ reader.id }}</code> {{ reader.label }} <span class="muted">({{ reader.kind }}, by {{ reader.registeredByName }}, {{ reader.registeredAt|slice:":10" }})</span>
+                <form method="post" class="inline" onsubmit="return confirm('Remove reader {{ reader.id }} from {{ row.school.name }}?');">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="remove_reader">
+                  <input type="hidden" name="school_id" value="{{ row.school.id }}">
+                  <input type="hidden" name="reader_id" value="{{ reader.id }}">
+                  <button type="submit" class="button secondary">Remove</button>
+                </form>
+              </div>
+            {% empty %}
+              <span class="muted">None connected yet.</span>
+            {% endfor %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No school has fingerprint readers yet.</p>
+  {% endif %}
+  <h3>Allow readers without an order</h3>
+  <form method="post" class="action-row">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="set_readers">
+    <label>School
+      <select name="school_id" required>
+        <option value="">Choose</option>
+        {% for school in schools %}<option value="{{ school.id }}">{{ school.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Readers allowed <input type="number" name="count" min="0" max="20" required style="width:5em"></label>
+    <button type="submit">Set</button>
+  </form>
+</div>
+
+<div class="card">
   <h2>Setting a terminal up before delivery</h2>
   <p>On the terminal: Menu, then Comm., then Cloud Server Setting (some models call it ADMS).</p>
   <ul>
@@ -124,7 +194,7 @@
       {% for order in closed_orders %}
         <tr>
           <td>{{ order.school.name }}</td>
-          <td>{{ order.quantity }} on {{ order.orderedAt|slice:":10" }}</td>
+          <td>{{ order.quantity }} {% if order.kind == 'reader' %}reader{% else %}terminal{% endif %}{{ order.quantity|pluralize }} on {{ order.orderedAt|slice:":10" }}</td>
           <td>{{ order.statusLabel }}{% if order.statusNote %} <span class="muted">"{{ order.statusNote }}"</span>{% endif %}</td>
           <td class="muted">{{ order.activatedSerials|join:", "|default:"-" }}</td>
         </tr>
