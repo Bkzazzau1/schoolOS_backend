@@ -10,6 +10,8 @@ APPEARANCE_ID = "theme"
 
 #: The colour schemes the app offers (SchoolThemePreset ids).
 THEMES = frozenset({
+    # SkulGen's own navy and mint: what a school wears until its owner chooses (app build 35 on).
+    "skulgen",
     "forest", "ocean", "violet", "rose", "amber", "royal", "navy-gold", "navy-red", "crimson", "maroon", "emerald",
     "green-white", "teal", "turquoise", "sky", "indigo", "purple", "magenta", "sunset", "gold", "coffee", "olive",
     "slate", "graphite",
