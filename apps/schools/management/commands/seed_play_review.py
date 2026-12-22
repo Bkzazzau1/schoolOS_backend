@@ -113,6 +113,46 @@ def _password() -> str:
 class Command(BaseCommand):
     help = "Create or repair the Google Play review school and its sign-in accounts."
 
+    # Everything that names this school and its people. Another seeded school (see
+    # seed_test_school) changes these and nothing else, so the two never share a login,
+    # a phone number or a record id.
+    ORGANIZATION_NAME = ORGANIZATION_NAME
+    SCHOOL_NAME = SCHOOL_NAME
+    OWNER_EMAIL = OWNER_EMAIL
+    BACKUP_OWNER_EMAIL = BACKUP_OWNER_EMAIL
+    ADMIN_EMAIL = ADMIN_EMAIL
+    PARENT_PHONE = PARENT_PHONE
+    TEACHER_EMAIL = TEACHER_EMAIL
+    TEACHER_NAME = TEACHER_NAME
+    TEACHER_PHONE = TEACHER_PHONE
+    TEACHER_NIN = TEACHER_NIN
+    TEACHER_PROPOSAL = TEACHER_PROPOSAL
+    PARENT_NAME = PARENT_NAME
+    SECTION = SECTION
+    CLASSES = CLASSES
+    STUDENTS = STUDENTS
+    SUBJECTS = SUBJECTS
+    PRINCIPAL_EMAIL = PRINCIPAL_EMAIL
+    PRINCIPAL_NAME = PRINCIPAL_NAME
+    PRINCIPAL_PHONE = PRINCIPAL_PHONE
+    PRINCIPAL_NIN = PRINCIPAL_NIN
+    PRINCIPAL_PROPOSAL = PRINCIPAL_PROPOSAL
+    SECONDARY = SECONDARY
+    SECONDARY_CLASS = SECONDARY_CLASS
+    SECONDARY_TEACHER = SECONDARY_TEACHER
+    SECONDARY_TEACHER_PROPOSAL = SECONDARY_TEACHER_PROPOSAL
+    SECONDARY_STUDENTS = SECONDARY_STUDENTS
+    SECONDARY_SUBJECTS = SECONDARY_SUBJECTS
+    OTHER_GUARDIAN = OTHER_GUARDIAN
+    PREFIX = "PRA"
+    ID_NAMESPACE = "https://skulgen.com/play-review/"
+    LOCATION = "Lagos, Nigeria (review tenant, no real students)"
+    FREE_START_NOTE = "Google Play review school: never locked."
+
+    def _id(self, name: str) -> str:
+        """The same id on every run and every server, distinct for each seeded school."""
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{self.ID_NAMESPACE}{name}"))
+
     def add_arguments(self, parser):
         parser.add_argument(
             "--keep-passwords", action="store_true",
@@ -151,7 +191,7 @@ class Command(BaseCommand):
         ).exists():
             return
         outcome = apply_mutation(user, {
-            "id": _id(f"mutation/{entity_type}/{entity_id}"),
+            "id": self._id(f"mutation/{entity_type}/{entity_id}"),
             "tenantId": school.id,
             "membershipId": membership.id,
             "entityType": entity_type,
@@ -166,9 +206,9 @@ class Command(BaseCommand):
         """A teacher made the way the app makes one - proposed, approved, given a login,
         registered - and put in charge of one class, so the workspace has something in it."""
         membership, created = self._staff(
-            owner, owner_membership, proposal=TEACHER_PROPOSAL, name=TEACHER_NAME,
-            title="Class Teacher", role="teacher", area=SECTION, email=TEACHER_EMAIL,
-            phone=TEACHER_PHONE, nin=TEACHER_NIN, gross=150000,
+            owner, owner_membership, proposal=self.TEACHER_PROPOSAL, name=self.TEACHER_NAME,
+            title="Class Teacher", role="teacher", area=self.SECTION, email=self.TEACHER_EMAIL,
+            phone=self.TEACHER_PHONE, nin=self.TEACHER_NIN, gross=150000,
         )
         self._class_teacher(owner, owner_membership, membership, "class-teacher-1", session_id, class_id)
         return membership.user, created
@@ -215,7 +255,7 @@ class Command(BaseCommand):
     def _class_teacher(self, owner, owner_membership, membership, slug, session_id, class_id):
         """Puts a teacher in charge of a class, handing it over if the account was recreated."""
         school = owner_membership.school
-        entity_id = _id(slug)
+        entity_id = self._id(slug)
         payload = {"id": entity_id, "classId": class_id, "sessionId": session_id,
                    "teacherId": str(membership.id), "handoverReason": ""}
         record = SyncRecord.objects.filter(
@@ -234,20 +274,22 @@ class Command(BaseCommand):
                 raise CommandError(f"class teacher handover was {outcome.disposition}: {outcome.message}")
 
     def _teaching(self, admin, admin_membership, owner, owner_membership, teacher, session_id, class_id,
-                  subjects=SUBJECTS, section=SECTION, slug="class-1"):
+                  subjects=None, section=None, slug="class-1"):
         """The subjects Primary 1 takes, each taught by the review teacher, so the teacher's
         dashboard shows real classes and pupils instead of "no assignment yet"."""
+        subjects = subjects or self.SUBJECTS
+        section = section or self.SECTION
         school = owner_membership.school
         teacher_membership = Membership.objects.get(
             user=teacher, school=school, role=Role.TEACHER, is_active=True
         )
         for code, name, periods in subjects:
-            subject_id = _id(f"subject-{code}")
+            subject_id = self._id(f"subject-{code}")
             self._push(admin, admin_membership, "academic_subject", subject_id, {
                 "id": subject_id, "code": code, "name": name, "shortName": code,
                 "section": section, "isActive": True,
             })
-            class_subject_id = _id(f"{slug}-subject-{code}")
+            class_subject_id = self._id(f"{slug}-subject-{code}")
             self._push(admin, admin_membership, "academic_class_subject", class_subject_id, {
                 "id": class_subject_id, "sessionId": session_id, "classId": class_id,
                 "subjectId": subject_id, "requirement": "compulsory",
@@ -257,7 +299,7 @@ class Command(BaseCommand):
             class_subject = ClassSubject.objects.get(
                 session_id=session_id, academic_class_id=class_id, subject_id=subject_id
             )
-            entity_id = _id(f"teaching-{code}")
+            entity_id = self._id(f"teaching-{code}")
             payload = {"id": entity_id, "classSubjectId": str(class_subject.id),
                        "teacherId": str(teacher_membership.id), "periodsPerWeek": periods,
                        "handoverReason": ""}
@@ -315,11 +357,11 @@ class Command(BaseCommand):
 
         def class_subject(code):
             return str(ClassSubject.objects.get(
-                session_id=session_id, academic_class_id=class_id, subject_id=_id(f"subject-{code}")
+                session_id=session_id, academic_class_id=class_id, subject_id=self._id(f"subject-{code}")
             ).id)
 
         # Homework in English, due in a week (never past the end of the term).
-        homework_id = _id("homework-eng-1")
+        homework_id = self._id("homework-eng-1")
         if self._state(school, "academic_assignment", homework_id) in (None, "draft"):
             now = timezone.now()
             last_moment = timezone.make_aware(datetime.combine(term_end, time(15, 0)))
@@ -339,7 +381,7 @@ class Command(BaseCommand):
                            {**homework, "action": "publish"})
 
         # A five-question Mathematics CBT the Student can open and take.
-        cbt_id = _id("cbt-mth-1")
+        cbt_id = self._id("cbt-mth-1")
         if self._state(school, "academic_cbt_test", cbt_id) in (None, "draft"):
             cbt = {
                 "id": cbt_id, "classSubjectId": class_subject("MTH"), "termId": term_id,
@@ -367,7 +409,7 @@ class Command(BaseCommand):
 
         # A Mathematics test taken all the way through: scored by the Teacher, then
         # locked and released by the Administrator, so results are there to read.
-        test_id = _id("assessment-mth-1")
+        test_id = self._id("assessment-mth-1")
         base = {
             "id": test_id, "classSubjectId": class_subject("MTH"), "termId": term_id,
             "type": "test", "title": "First Mathematics test", "maximumScore": 20, "weight": 10,
@@ -398,7 +440,7 @@ class Command(BaseCommand):
             self._step(admin, admin_membership, "academic_assessment", test_id,
                        {"id": test_id, "action": "release", "comment": ""})
 
-        notice_id = _id("community-welcome")
+        notice_id = self._id("community-welcome")
         self._push(owner, owner_membership, "community_post", notice_id, {
             "id": notice_id, "title": "Welcome to the new term",
             "body": "Welcome back, everyone. Homework, tests and results for each class now "
@@ -411,9 +453,9 @@ class Command(BaseCommand):
         them, so the Parent's attendance screen has today's check-in to show. Run the
         command again on a later day to record that day too."""
         arrivals = (("07:38", "Checked in"), ("07:52", "Checked in"), ("08:14", "Late"))
-        for number, (first, surname, _gender, class_name, _born) in enumerate(STUDENTS + SECONDARY_STUDENTS, start=1):
+        for number, (first, surname, _gender, class_name, _born) in enumerate(self.STUDENTS + self.SECONDARY_STUDENTS, start=1):
             time_of_day, status = arrivals[(number - 1) % len(arrivals)]
-            entity_id = f"PRA-GATE-{today.isoformat()}-{number:03d}"
+            entity_id = f"{self.PREFIX}-GATE-{today.isoformat()}-{number:03d}"
             self._push(admin, admin_membership, "administrator_attendance_event", entity_id, {
                 "time": time_of_day, "student": f"{first} {surname}", "className": class_name,
                 "device": "Main Gate", "method": "Manual check-in", "status": status,
@@ -428,13 +470,13 @@ class Command(BaseCommand):
         # Primary 1's week: every subject gets exactly its curriculum periods.
         slots = (("08:00", "08:40"), ("08:40", "09:20"), ("09:20", "10:00"))
         days = {"ENG": (1, 2, 3, 4, 5), "MTH": (1, 2, 3, 4, 5), "BSC": (1, 3, 5)}
-        for period, (code, _name, _periods) in enumerate(SUBJECTS, start=1):
+        for period, (code, _name, _periods) in enumerate(self.SUBJECTS, start=1):
             class_subject = ClassSubject.objects.get(
-                session_id=session_id, academic_class_id=class_id, subject_id=_id(f"subject-{code}")
+                session_id=session_id, academic_class_id=class_id, subject_id=self._id(f"subject-{code}")
             )
             starts, ends = slots[period - 1]
             for day in days[code]:
-                entry_id = _id(f"timetable-{code}-{day}")
+                entry_id = self._id(f"timetable-{code}-{day}")
                 self._push(admin, admin_membership, "academic_timetable_entry", entry_id, {
                     "id": entry_id, "termId": term_id, "classSubjectId": str(class_subject.id),
                     "dayOfWeek": day, "periodNumber": period, "startTime": starts,
@@ -442,9 +484,9 @@ class Command(BaseCommand):
                 })
 
         submitted = f"{today.day} {today.strftime('%b')}"
-        self._push(admin, admin_membership, "admission_applicant", "PRA-ADM-1001", {
-            "reference": "PRA-ADM-1001", "name": "Sample Applicant", "section": SECTION,
-            "className": CLASSES[0], "guardian": OTHER_GUARDIAN[0], "phone": OTHER_GUARDIAN[1],
+        self._push(admin, admin_membership, "admission_applicant", f"{self.PREFIX}-ADM-1001", {
+            "reference": f"{self.PREFIX}-ADM-1001", "name": "Sample Applicant", "section": self.SECTION,
+            "className": self.CLASSES[0], "guardian": self.OTHER_GUARDIAN[0], "phone": self.OTHER_GUARDIAN[1],
             "stage": "documents", "submitted": submitted, "source": "School office",
             "birthCertificate": "received", "previousSchoolReport": "pending",
             "guardianId": "received", "documentRequestQueued": False, "closedReason": "",
@@ -457,13 +499,13 @@ class Command(BaseCommand):
         def history(*steps):
             return [{"at": stamp, "action": action, "by": by, "note": note} for action, note in steps]
 
-        first, second = (f"{pupil[0]} {pupil[1]}" for pupil in STUDENTS[:2])
+        first, second = (f"{pupil[0]} {pupil[1]}" for pupil in self.STUDENTS[:2])
         documents = (
-            ("PRA-REC-001", "Birth certificate", first, "Student", "Verified", received, by,
+            (f"{self.PREFIX}-REC-001", "Birth certificate", first, "Student", "Verified", received, by,
              history(("Added", f"Expected from {first}"), ("Mark received", ""), ("Verify", ""))),
-            ("PRA-REC-002", "Previous school report", second, "Student", "Pending", received, "",
+            (f"{self.PREFIX}-REC-002", "Previous school report", second, "Student", "Pending", received, "",
              history(("Added", f"Expected from {second}"), ("Mark received", ""))),
-            ("PRA-REC-003", "Staff qualification", "Review Teacher", "Staff", "Missing", "\u2014", "",
+            (f"{self.PREFIX}-REC-003", "Staff qualification", "Review Teacher", "Staff", "Missing", "\u2014", "",
              history(("Added", "Expected from Review Teacher"))),
         )
         for record_id, document, owner, kind, status, when, verified_by, steps in documents:
@@ -473,8 +515,8 @@ class Command(BaseCommand):
                 "verifiedBy": verified_by, "history": steps,
             })
 
-        self._push(admin, admin_membership, "administrator_notice", "NOTICE-PRA-001", {
-            "id": "NOTICE-PRA-001", "title": "Please send in any outstanding documents",
+        self._push(admin, admin_membership, "administrator_notice", f"NOTICE-{self.PREFIX}-001", {
+            "id": f"NOTICE-{self.PREFIX}-001", "title": "Please send in any outstanding documents",
             "audience": "Parents", "type": "Document request",
             "message": "Please send in any outstanding documents for your child to the "
                        "school office before the end of term.",
@@ -482,7 +524,7 @@ class Command(BaseCommand):
         })
 
         self._push(admin, admin_membership, "public_website_settings", "homepage", {
-            "heroHeadline": f"Welcome to {SCHOOL_NAME}",
+            "heroHeadline": f"Welcome to {self.SCHOOL_NAME}",
             "heroSupportingText": "A caring primary school where every child is known, "
                                   "taught well and kept safe.",
             "admissionsOpen": True, "admissionSession": label,
@@ -495,7 +537,7 @@ class Command(BaseCommand):
         self._push(owner, owner_membership, "campus", "main", {"id": "main", "name": "Main Campus"})
         for section_id, name, stage, title, classes in (
             ("nursery", "Nursery / Early Years", "Nursery", "Head Teacher", 0),
-            ("primary", "Primary School", "Primary", "Headmistress", len(CLASSES)),
+            ("primary", "Primary School", "Primary", "Headmistress", len(self.CLASSES)),
             ("secondary", "Secondary School", "Secondary", "Principal", 0),
         ):
             self._push(owner, owner_membership, "academic_section", section_id, {
@@ -505,23 +547,23 @@ class Command(BaseCommand):
 
         # The app names the current term this way (financeCurrentTerm).
         term = f"{label} \u00b7 Term 1"
-        self._push(owner, owner_membership, "finance_fee_structure", _safe_id(f"{term}|{SECTION}"), {
-            "term": term, "section": SECTION,
+        self._push(owner, owner_membership, "finance_fee_structure", _safe_id(f"{term}|{self.SECTION}"), {
+            "term": term, "section": self.SECTION,
             "items": [{"name": "Tuition", "amount": 45000}, {"name": "Development levy", "amount": 5000}],
         })
         self._push(owner, owner_membership, "finance_term_due", _safe_id(term), {
             "term": term, "date": term_end.isoformat(),
         })
         receipts = (
-            (1, 50000, "Bank transfer", "PRA-TRF-0001"),
+            (1, 50000, "Bank transfer", f"{self.PREFIX}-TRF-0001"),
             (2, 20000, "Cash", ""),
-            (3, 50000, "POS", "PRA-POS-0001"),
+            (3, 50000, "POS", f"{self.PREFIX}-POS-0001"),
         )
         for number, amount, method, reference in receipts:
-            first, surname, _gender, class_name, _born = STUDENTS[number - 1]
-            payment_id = f"PAY-PRA-{number:03d}"
+            first, surname, _gender, class_name, _born = self.STUDENTS[number - 1]
+            payment_id = f"PAY-{self.PREFIX}-{number:03d}"
             self._push(owner, owner_membership, "finance_payment", payment_id, {
-                "id": payment_id, "studentId": f"PRA-STU-{number:03d}",
+                "id": payment_id, "studentId": f"{self.PREFIX}-STU-{number:03d}",
                 "studentName": f"{first} {surname}", "className": class_name, "term": term,
                 "amount": amount, "method": method, "reference": reference, "note": "",
             })
@@ -536,10 +578,10 @@ class Command(BaseCommand):
         }
         for code, titles in scheme.items():
             class_subject = ClassSubject.objects.get(
-                session_id=session_id, academic_class_id=class_id, subject_id=_id(f"subject-{code}")
+                session_id=session_id, academic_class_id=class_id, subject_id=self._id(f"subject-{code}")
             )
             for sequence, title in enumerate(titles, start=1):
-                topic_id = _id(f"topic-{code}-{sequence}")
+                topic_id = self._id(f"topic-{code}-{sequence}")
                 self._push(admin, admin_membership, "academic_curriculum_topic", topic_id, {
                     "id": topic_id, "classSubjectId": str(class_subject.id), "termId": term_id,
                     "sequence": sequence, "title": title, "description": "",
@@ -617,10 +659,10 @@ class Command(BaseCommand):
         way the app makes it. A test is left waiting for the Principal's review, so the
         Principal's screens open on real work to do."""
         school = owner_membership.school
-        name, email, phone, nin = SECONDARY_TEACHER
+        name, email, phone, nin = self.SECONDARY_TEACHER
         teacher_membership, teacher_created = self._staff(
-            owner, owner_membership, proposal=SECONDARY_TEACHER_PROPOSAL, name=name,
-            title="Subject Teacher", role="teacher", area=SECONDARY, email=email,
+            owner, owner_membership, proposal=self.SECONDARY_TEACHER_PROPOSAL, name=name,
+            title="Subject Teacher", role="teacher", area=self.SECONDARY, email=email,
             phone=phone, nin=nin, gross=160000,
         )
         teacher = teacher_membership.user
@@ -631,21 +673,21 @@ class Command(BaseCommand):
                 teacher.must_change_password = False
             teacher.save()
         principal_membership, principal_created = self._staff(
-            owner, owner_membership, proposal=PRINCIPAL_PROPOSAL, name=PRINCIPAL_NAME,
-            title="Principal", role="principal", area=SECONDARY, email=PRINCIPAL_EMAIL,
-            phone=PRINCIPAL_PHONE, nin=PRINCIPAL_NIN, gross=300000,
+            owner, owner_membership, proposal=self.PRINCIPAL_PROPOSAL, name=self.PRINCIPAL_NAME,
+            title="Principal", role="principal", area=self.SECONDARY, email=self.PRINCIPAL_EMAIL,
+            phone=self.PRINCIPAL_PHONE, nin=self.PRINCIPAL_NIN, gross=300000,
         )
         principal = principal_membership.user
         self._teacher_file(owner, owner_membership, teacher, hired_on)
         self._teacher_file(owner, owner_membership, principal, hired_on)
 
         self._teaching(admin, admin_membership, owner, owner_membership, teacher, session_id, class_id,
-                       subjects=SECONDARY_SUBJECTS, section=SECONDARY, slug="class-jss1")
+                       subjects=self.SECONDARY_SUBJECTS, section=self.SECONDARY, slug="class-jss1")
         self._class_teacher(owner, owner_membership, teacher_membership, "class-teacher-jss1", session_id, class_id)
 
         def class_subject(code):
             return ClassSubject.objects.get(
-                session_id=session_id, academic_class_id=class_id, subject_id=_id(f"subject-{code}")
+                session_id=session_id, academic_class_id=class_id, subject_id=self._id(f"subject-{code}")
             )
 
         slots = (("08:00", "08:40"), ("08:40", "09:20"), ("09:20", "10:00"))
@@ -655,18 +697,18 @@ class Command(BaseCommand):
             "JS-MTH": ("Whole numbers", "Fractions", "Basic algebra", "Plane shapes"),
             "JS-BST": ("Living and non-living things", "Matter and its states", "Energy around us"),
         }
-        for period, (code, _name, _periods) in enumerate(SECONDARY_SUBJECTS, start=1):
+        for period, (code, _name, _periods) in enumerate(self.SECONDARY_SUBJECTS, start=1):
             subject = class_subject(code)
             starts, ends = slots[period - 1]
             for day in days[code]:
-                entry_id = _id(f"timetable-{code}-{day}")
+                entry_id = self._id(f"timetable-{code}-{day}")
                 self._push(admin, admin_membership, "academic_timetable_entry", entry_id, {
                     "id": entry_id, "termId": term_id, "classSubjectId": str(subject.id),
                     "dayOfWeek": day, "periodNumber": period, "startTime": starts,
                     "endTime": ends, "room": "JSS 1 classroom", "isActive": True,
                 })
             for sequence, title in enumerate(scheme[code], start=1):
-                topic_id = _id(f"topic-{code}-{sequence}")
+                topic_id = self._id(f"topic-{code}-{sequence}")
                 self._push(admin, admin_membership, "academic_curriculum_topic", topic_id, {
                     "id": topic_id, "classSubjectId": str(subject.id), "termId": term_id,
                     "sequence": sequence, "title": title, "description": "",
@@ -677,7 +719,7 @@ class Command(BaseCommand):
             ("assessment-js-mth-1", "JS-MTH", "First General Mathematics test", (16, 9, 13)),
             ("assessment-js-eng-1", "JS-ENG", "First English Studies test", (15, 12, 17)),
         ):
-            test_id = _id(slug)
+            test_id = self._id(slug)
             base = {
                 "id": test_id, "classSubjectId": str(class_subject(code).id), "termId": term_id,
                 "type": "test", "title": title, "maximumScore": 20, "weight": 10,
@@ -698,7 +740,7 @@ class Command(BaseCommand):
                            {"id": test_id, "action": "submit", "entries": []})
 
         # One test taken all the way to release, so Results has real marks to show.
-        released_id = _id("assessment-js-bst-1")
+        released_id = self._id("assessment-js-bst-1")
         released_base = {
             "id": released_id, "classSubjectId": str(class_subject("JS-BST").id), "termId": term_id,
             "type": "test", "title": "First Basic Science and Technology test", "maximumScore": 20, "weight": 10,
@@ -736,55 +778,62 @@ class Command(BaseCommand):
         for card in SyncRecord.objects.filter(
             school=school, entity_type="academic_report_card", deleted=False, payload__state="draft"
         ):
-            if card.payload.get("className") == SECONDARY_CLASS:
+            if card.payload.get("className") == self.SECONDARY_CLASS:
                 self._step(admin, admin_membership, "academic_report_card", card.entity_id,
                            {"id": card.entity_id, "action": "submit"})
 
         # A trip being planned and the album its photos will go in.
-        trip_id = _id("excursion-museum")
+        trip_id = self._id("excursion-museum")
         trip_title = "Visit to the National Museum"
         self._push(admin, admin_membership, "school_excursion", trip_id, {
-            "id": trip_id, "title": trip_title, "audience": SECONDARY_CLASS,
+            "id": trip_id, "title": trip_title, "audience": self.SECONDARY_CLASS,
             "date": (today + timedelta(days=14)).isoformat(), "destination": "National Museum, Lagos",
-            "coordinator": name, "students": len(SECONDARY_STUDENTS),
-            "consentReceived": len(SECONDARY_STUDENTS) - 1,
+            "coordinator": name, "students": len(self.SECONDARY_STUDENTS),
+            "consentReceived": len(self.SECONDARY_STUDENTS) - 1,
             "transport": "School bus, two supervising adults",
             "emergency": "Guardian phone numbers held by the coordinator",
             "status": "consentOpen", "note": "Packed lunch and school uniform.",
             "readinessReviewed": False, "termId": term_id, "termName": "Term 1",
-            "sessionName": label, "classId": class_id, "className": SECONDARY_CLASS,
+            "sessionName": label, "classId": class_id, "className": self.SECONDARY_CLASS,
         })
-        album_id = _id("album-museum")
+        album_id = self._id("album-museum")
         self._push(admin, admin_membership, "gallery_media_album", album_id, {
             "id": album_id, "title": "National Museum visit", "album": "Excursions",
-            "audience": SECONDARY_CLASS, "owner": name, "date": (today + timedelta(days=14)).isoformat(),
+            "audience": self.SECONDARY_CLASS, "owner": name, "date": (today + timedelta(days=14)).isoformat(),
             "count": 0, "visibility": "internal", "consent": "Guardian consent collected with the trip form",
             "note": "Photos go here after the trip.", "termId": term_id, "termName": "Term 1",
-            "sessionName": label, "classId": class_id, "className": SECONDARY_CLASS,
+            "sessionName": label, "classId": class_id, "className": self.SECONDARY_CLASS,
             "excursionId": trip_id, "excursionTitle": trip_title,
         })
 
         # What Secondary is charged this term, and who leads the section.
         term = f"{label} \u00b7 Term 1"
-        self._push(owner, owner_membership, "finance_fee_structure", _safe_id(f"{term}|{SECONDARY}"), {
-            "term": term, "section": SECONDARY,
+        self._push(owner, owner_membership, "finance_fee_structure", _safe_id(f"{term}|{self.SECONDARY}"), {
+            "term": term, "section": self.SECONDARY,
             "items": [{"name": "Tuition", "amount": 70000}, {"name": "Development levy", "amount": 5000}],
         })
         section = SyncRecord.objects.filter(
             school=school, entity_type="academic_section", entity_id="secondary", deleted=False
         ).first()
         if section is not None and (
-            section.payload.get("classes") != 1 or section.payload.get("leaderName") != PRINCIPAL_NAME
+            section.payload.get("classes") != 1 or section.payload.get("leaderName") != self.PRINCIPAL_NAME
         ):
             self._step(owner, owner_membership, "academic_section", "secondary",
-                       {**section.payload, "classes": 1, "leaderName": PRINCIPAL_NAME})
+                       {**section.payload, "classes": 1, "leaderName": self.PRINCIPAL_NAME})
         return principal, principal_created
+
+    def _new_password(self) -> str:
+        return _password()
+
+    def _more_logins(self, **context) -> list[tuple[str, str, str]]:
+        """Further (who, login, password) rows another seeded school adds; none here."""
+        return []
 
     def _set_password(self, user, created, keep):
         # An account still on its temporary first-login password always gets a real one.
         if keep and not created and user.has_usable_password() and not user.must_change_password:
             return "(unchanged)"
-        password = _password()
+        password = self._new_password()
         user.set_password(password)
         user.must_change_password = False
         user.is_active = True
@@ -793,37 +842,37 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, keep_passwords=False, **options):
-        owner, owner_created = self._user(OWNER_EMAIL, "Play", "Reviewer")
-        backup, _ = self._user(BACKUP_OWNER_EMAIL, "SkulGen", "Review Keeper")
-        admin, admin_created = self._user(ADMIN_EMAIL, "Review", "Administrator")
+        owner, owner_created = self._user(self.OWNER_EMAIL, "Play", "Reviewer")
+        backup, _ = self._user(self.BACKUP_OWNER_EMAIL, "SkulGen", "Review Keeper")
+        admin, admin_created = self._user(self.ADMIN_EMAIL, "Review", "Administrator")
         if not backup.has_usable_password():
             # Never signed in to: it exists only so the organization always has a
             # second owner, which is what lets a reviewer delete the first.
             backup.set_unusable_password()
             backup.save(update_fields=["password"])
 
-        organization = Organization.objects.filter(name=ORGANIZATION_NAME).first()
+        organization = Organization.objects.filter(name=self.ORGANIZATION_NAME).first()
         if organization is None:
-            organization, _ = create_organization(actor=owner, name=ORGANIZATION_NAME)
+            organization, _ = create_organization(actor=owner, name=self.ORGANIZATION_NAME)
         if not organization.is_active:
             organization.is_active = True
             organization.save(update_fields=["is_active", "updated_at"])
         self._owner_of(owner, organization)
         self._owner_of(backup, organization)
 
-        school = School.objects.filter(organization=organization, name=SCHOOL_NAME).first()
+        school = School.objects.filter(organization=organization, name=self.SCHOOL_NAME).first()
         if school is None:
             school, _ = provision_school(
-                actor=owner, organization_id=organization.id, name=SCHOOL_NAME,
+                actor=owner, organization_id=organization.id, name=self.SCHOOL_NAME,
                 school_type="primary",
-                location="Lagos, Nigeria (review tenant, no real students)",
+                location=self.LOCATION,
             )
         if not school.is_active:
             school.is_active = True
             school.save(update_fields=["is_active"])
         # Google Play's reviewers must always see every feature: this school's free start never ends.
         SchoolFreeStart.objects.update_or_create(school=school, defaults={
-            "ends_at": datetime(2099, 12, 31, tzinfo=dt_timezone.utc), "note": "Google Play review school: never locked."})
+            "ends_at": datetime(2099, 12, 31, tzinfo=dt_timezone.utc), "note": self.FREE_START_NOTE})
         owner_membership = self._member(owner, school, Role.PROPRIETOR)
         self._member(backup, school, Role.PROPRIETOR)
         admin_membership = self._member(admin, school, Role.ADMINISTRATOR)
@@ -834,7 +883,7 @@ class Command(BaseCommand):
         term_start = max(session_start, today - timedelta(days=45))
         term_end = min(session_end, today + timedelta(days=60))
         label = f"{start_year}/{start_year + 1}"
-        session_id, term_id = _id("session-1"), _id("term-1")
+        session_id, term_id = self._id("session-1"), self._id("term-1")
         self._push(admin, admin_membership, "academic_session", session_id, {
             "id": session_id, "code": label, "name": f"{label} Session",
             "startsOn": session_start.isoformat(), "endsOn": session_end.isoformat(), "status": "active",
@@ -844,32 +893,32 @@ class Command(BaseCommand):
             "sequence": 1, "startsOn": term_start.isoformat(), "endsOn": term_end.isoformat(),
             "status": "active",
         })
-        first_class_id = _id("class-1")
-        for order, name in enumerate(CLASSES, start=1):
-            class_id = _id(f"class-{order}")
+        first_class_id = self._id("class-1")
+        for order, name in enumerate(self.CLASSES, start=1):
+            class_id = self._id(f"class-{order}")
             self._push(admin, admin_membership, "academic_class", class_id, {
-                "id": class_id, "code": f"P{order}", "name": name, "section": SECTION,
+                "id": class_id, "code": f"P{order}", "name": name, "section": self.SECTION,
                 "levelOrder": order, "stream": "", "nextClassId": "", "isTerminal": False, "isActive": True,
             })
 
-        secondary_class_id = _id("class-jss1")
+        secondary_class_id = self._id("class-jss1")
         self._push(admin, admin_membership, "academic_class", secondary_class_id, {
-            "id": secondary_class_id, "code": "JSS1", "name": SECONDARY_CLASS, "section": SECONDARY,
+            "id": secondary_class_id, "code": "JSS1", "name": self.SECONDARY_CLASS, "section": self.SECONDARY,
             "levelOrder": 7, "stream": "", "nextClassId": "", "isTerminal": False, "isActive": True,
         })
 
-        for number, (first, surname, gender, class_name, born) in enumerate(STUDENTS + SECONDARY_STUDENTS, start=1):
+        for number, (first, surname, gender, class_name, born) in enumerate(self.STUDENTS + self.SECONDARY_STUDENTS, start=1):
             own_child = number <= 2
-            guardian, phone = (PARENT_NAME, PARENT_PHONE) if own_child else OTHER_GUARDIAN
-            self._push(admin, admin_membership, "student_registration", f"PRA-REG-{number:03d}", {
-                "registrationId": f"PRA-REG-{number:03d}",
+            guardian, phone = (self.PARENT_NAME, self.PARENT_PHONE) if own_child else self.OTHER_GUARDIAN
+            self._push(admin, admin_membership, "student_registration", f"{self.PREFIX}-REG-{number:03d}", {
+                "registrationId": f"{self.PREFIX}-REG-{number:03d}",
                 "firstName": first, "surname": surname, "otherName": "",
                 "dateOfBirth": born, "gender": gender,
-                "academicSection": SECONDARY if class_name == SECONDARY_CLASS else SECTION,
+                "academicSection": self.SECONDARY if class_name == self.SECONDARY_CLASS else self.SECTION,
                 "proposedClass": class_name,
                 "previousSchool": "", "address": "1 Review Close, Lagos",
-                "admissionNumber": f"PRA/{start_year}/{number:03d}",
-                "studentId": f"PRA-STU-{number:03d}",
+                "admissionNumber": f"{self.PREFIX}/{start_year}/{number:03d}",
+                "studentId": f"{self.PREFIX}-STU-{number:03d}",
                 "status": "Active",
                 "primaryGuardian": guardian, "relationship": "Mother" if own_child else "Guardian",
                 "guardianPhone": phone, "guardianEmail": "",
@@ -893,14 +942,14 @@ class Command(BaseCommand):
             term_id, label, session_start, today,
         )
         self._lesson_registers(teacher, school, today)
-        secondary_teacher = User.objects.get(email=SECONDARY_TEACHER[1])
+        secondary_teacher = User.objects.get(email=self.SECONDARY_TEACHER[1])
         self._lesson_registers(secondary_teacher, school, today)
 
         parent_identity = LoginIdentity.objects.select_related("user").filter(
-            kind=LoginIdentityKind.PARENT_PHONE, normalized_identifier=normalize_parent_phone(PARENT_PHONE),
+            kind=LoginIdentityKind.PARENT_PHONE, normalized_identifier=normalize_parent_phone(self.PARENT_PHONE),
         ).first()
         first_registration = SyncRecord.objects.get(
-            school=school, entity_type="student_registration", entity_id="PRA-REG-001"
+            school=school, entity_type="student_registration", entity_id=f"{self.PREFIX}-REG-001"
         ).payload
         student_login = first_registration.get("studentLoginId") or first_registration["admissionNumber"]
         student_identity = LoginIdentity.objects.select_related("user").filter(
@@ -911,15 +960,19 @@ class Command(BaseCommand):
             raise CommandError("The parent or student login was not provisioned; nothing was saved.")
 
         rows = [
-            ("School owner (full access)", OWNER_EMAIL, self._set_password(owner, owner_created, keep_passwords)),
-            ("School administrator", ADMIN_EMAIL, self._set_password(admin, admin_created, keep_passwords)),
-            ("Teacher (class teacher of Primary 1, teaches its subjects)", TEACHER_EMAIL,
+            ("School owner (full access)", self.OWNER_EMAIL, self._set_password(owner, owner_created, keep_passwords)),
+            ("School administrator", self.ADMIN_EMAIL, self._set_password(admin, admin_created, keep_passwords)),
+            ("Teacher (class teacher of Primary 1, teaches its subjects)", self.TEACHER_EMAIL,
              self._set_password(teacher, teacher_created, keep_passwords)),
-            ("Principal (leads the Secondary section)", PRINCIPAL_EMAIL,
+            ("Principal (leads the Secondary section)", self.PRINCIPAL_EMAIL,
              self._set_password(principal, principal_created, keep_passwords)),
-            ("Parent", PARENT_PHONE, self._set_password(parent_identity.user, False, keep_passwords)),
+            ("Parent", self.PARENT_PHONE, self._set_password(parent_identity.user, False, keep_passwords)),
             ("Student", student_login, self._set_password(student_identity.user, False, keep_passwords)),
         ]
+        rows += self._more_logins(
+            school=school, owner=owner, owner_membership=owner_membership, admin=admin,
+            admin_membership=admin_membership, start_year=start_year, keep_passwords=keep_passwords,
+        )
         self.stdout.write(self.style.SUCCESS(f"{school.name} is ready (school id {school.id})."))
         for name, login, password in rows:
             self.stdout.write(f"{name}\n  login:    {login}\n  password: {password}")
