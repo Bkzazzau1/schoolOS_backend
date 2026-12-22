@@ -184,6 +184,38 @@ class AppointmentTests(StructureTestCase):
         self.assertFalse(SyncRecord.objects.filter(entity_type=POST, entity_id="L-002").exists())
 
 
+class MadeAgainAfterACleanupTests(StructureTestCase):
+    """Sections, campuses and appointments have fixed or counted ids, so after SkulGen removes a school's structure (fake sample
+    sections were cleaned up this way) setting it up again sends the same ids. That must work, under the usual rules."""
+
+    def clean_up(self):
+        SyncRecord.objects.filter(school=self.school, entity_type__in=[SECTION, POST, CAMPUS]).update(deleted=True)
+
+    def test_the_standard_structure_can_be_set_up_again(self):
+        self.clean_up()
+        before = self.stored(SECTION, "primary").version
+        self.ok(self.push(CAMPUS, "kaduna", campus(name="Main Campus")))
+        self.ok(self.push(SECTION, "primary", section(leaderName="", leaderTitle="Headmistress")))
+        revived = self.stored(SECTION, "primary")
+        self.assertEqual((revived.deleted, revived.version, revived.payload["leaderName"]), (False, before + 1, ""))
+        self.ok(self.push(POST, "L-001", post(person="Mrs. Real Head")))
+        self.assertEqual(self.stored(POST, "L-001").payload["person"], "Mrs. Real Head")
+
+    def test_a_record_made_again_is_checked_like_a_new_one(self):
+        self.clean_up()
+        self.rejected(self.push(POST, "L-001", post()), "does not exist")  # its section is still gone
+        self.rejected(self.push(SECTION, "primary", section()), "real campus")  # and so is its campus
+        self.ok(self.push(SECTION, "primary", section(campusId="")))
+        self.ok(self.push(POST, "L-002", post("L-002")))
+        self.rejected(self.push(POST, "L-001", post()), "already has a Section Head")
+        self.assertTrue(self.stored(POST, "L-001").deleted)
+
+    def test_other_kinds_still_refuse_to_bring_back_a_deleted_record(self):
+        self.ok(self.push(LOOK, "theme", {"themeId": "ocean"}))
+        SyncRecord.objects.filter(school=self.school, entity_type=LOOK).update(deleted=True)
+        self.assertEqual(self.push(LOOK, "theme", {"themeId": "rose"}).status_code, 409)
+
+
 class AppearanceTests(StructureTestCase):
     def test_the_owner_chooses_a_colour_scheme(self):
         self.ok(self.push(LOOK, "theme", {"themeId": "ocean"}))

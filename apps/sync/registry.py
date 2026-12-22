@@ -41,6 +41,12 @@ class EntityHandler:
     entity_type: str = ""
     roles: frozenset[str] = frozenset()
     allow_delete: bool = False
+    #: Whether a create may bring back a record that was deleted on the server. Only for kinds the app gives fixed or
+    #: counted ids (a school's standard sections are always "nursery", "primary", "secondary"; appointments count from
+    #: L-001): after such a record is deleted, making it again uses the same id, and refusing that as "already exists"
+    #: would leave the school unable to make it at all. Every other kind keeps refusing, so a stale device cannot
+    #: quietly resurrect something somebody deleted.
+    revives_deleted: bool = False
 
     def authorize(self, ctx: MutationContext) -> None:
         """Refuse the change before anything else is looked at."""

@@ -24,6 +24,8 @@ class AppointmentHandler(EntityHandler):
 
     entity_type = APPOINTMENT
     roles = frozenset({Role.PROPRIETOR})
+    #: Fixed or counted ids: made again after a deletion (see EntityHandler.revives_deleted).
+    revives_deleted = True
 
     def visible(self, membership, payload):
         return payload if membership.role in APPOINTMENT_READERS else None

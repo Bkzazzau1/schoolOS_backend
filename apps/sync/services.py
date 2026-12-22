@@ -137,6 +137,8 @@ def _stored_payload(handler, ctx):
 
 
 def _create(membership, record, ctx, handler) -> Outcome:
+    if record is not None and record.deleted and handler is not None and handler.revives_deleted:
+        return _revive(membership, record, ctx, handler)
     if record is not None:
         return Outcome(CONFLICT, record.version, "This record already exists on the server.")
     payload = _stored_payload(handler, ctx)
@@ -158,6 +160,20 @@ def _create(membership, record, ctx, handler) -> Outcome:
         )
         return Outcome(CONFLICT, existing.version, "This record already exists on the server.")
     return Outcome(ACCEPTED, created.version)
+
+
+def _revive(membership, record, ctx, handler) -> Outcome:
+    """A create over a deleted record, for kinds that allow it (EntityHandler.revives_deleted): checked exactly like a new
+    record (ctx.existing is None for a deleted one), and stored as a new version so every device downloads it."""
+    payload = _stored_payload(handler, ctx)
+    with transaction.atomic():
+        record.payload = payload
+        record.deleted = False
+        record.version += 1
+        record.updated_by = membership
+        record.save()
+        handler.after_write(ctx, payload)  # a Rejected here undoes the revival
+    return Outcome(ACCEPTED, record.version)
 
 
 def _change(membership, record, ctx, handler, base_version) -> Outcome:
