@@ -68,13 +68,24 @@ class ProposalValidationTests(StaffTestCase):
         self.bad("email", email="not-an-email")
 
     def test_the_salary_must_make_sense(self):
-        self.bad("gross", gross=0)
         self.bad("gross", gross=-5)
         self.bad("gross", gross="200000")
         self.bad("gross", gross=True)
         self.bad("gross", gross=1_000_000_001)
         self.bad("deductions", gross=100, deductions=101)
         self.bad("deductions", deductions=-1)
+
+    def test_pay_can_be_left_for_payroll(self):
+        """The owner sets pay later in Payroll, so a proposal may leave it out or send 0."""
+        self.ok(self.propose(proposal_id="PROP-ZERO", gross=0, deductions=0))
+        payload = self.proposal_payload()
+        del payload["gross"], payload["deductions"]
+        self.ok(self.push("staff_proposal", "PROP-NOPAY", payload, who=self.members["principal"]))
+        for proposal_id in ("PROP-ZERO", "PROP-NOPAY"):
+            stored = self.stored("staff_proposal", proposal_id).payload
+            self.assertEqual((stored["gross"], stored["deductions"]), (0, 0))
+        # Deductions still cannot exceed the salary, even with no salary.
+        self.rejected(self.propose(gross=0, deductions=5), "deductions")
 
     def test_the_role_must_be_one_a_person_can_be_appointed_to(self):
         for role in ["proprietor", "parent", "student", "emperor", "", "Teacher"]:

@@ -16,7 +16,11 @@ MAX_SALARY = 1_000_000_000
 
 
 class StaffProposalHandler(EntityHandler):
-    """Someone proposes a new staff member, with their salary, for the owner.
+    """Someone proposes a new staff member for the owner.
+
+    Pay is optional here: the owner sets it later in Payroll, so a proposal with
+    no salary (gross 0) makes a staff member who is not on payroll yet. Older apps
+    still send a proposed salary, which is kept and used on approval.
 
     A proposal is not a staff member: nobody is added to the staff list, payroll
     or anywhere else until it is approved, and approving happens on the server
@@ -55,7 +59,7 @@ class StaffProposalHandler(EntityHandler):
         email = text(p, "email", max_len=254).lower()
         if not is_email(email):
             raise Rejected("Enter the staff member's email address. Their registration link is sent there once approved.")
-        gross = integer(p, "gross", minimum=1, maximum=MAX_SALARY)
+        gross = integer(p, "gross", maximum=MAX_SALARY) if p.get("gross") is not None else 0
         name = text(p, "name")
 
         # An owner appointing someone already on staff to a second role confirms
@@ -86,7 +90,7 @@ class StaffProposalHandler(EntityHandler):
             "phone": phone,
             "nin": nin,
             "gross": gross,
-            "deductions": integer(p, "deductions", maximum=gross),
+            "deductions": integer(p, "deductions", maximum=gross) if p.get("deductions") is not None else 0,
             "appointmentOfStaffId": appointment_of,
             # Set by the server:
             "status": PENDING,

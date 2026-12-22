@@ -62,8 +62,11 @@ def _tell_proposer(school, proposal: dict, title: str, message: str, proposal_id
 
 
 def approve(actor: Membership, proposal_id: str, *, gross=None, deductions=None, system_role=None) -> dict:
-    """Make the proposed person a staff member: directory entry, salary on payroll,
-    profile with their registration request. Returns {"staffId", "alreadyApproved"}."""
+    """Make the proposed person a staff member: directory entry, salary record,
+    profile with their registration request. Returns {"staffId", "alreadyApproved"}.
+
+    With no salary (gross 0) they join off payroll, and the owner sets their pay
+    later in Payroll; with one, they go straight onto payroll at it."""
     school = actor.school
     with transaction.atomic():
         record = _load_pending(actor, proposal_id)
@@ -82,14 +85,15 @@ def approve(actor: Membership, proposal_id: str, *, gross=None, deductions=None,
                 raise Rejected("Only the owner can change the proposed role.")
             if role not in DELEGATE_ROLES:
                 raise Rejected(f"Only the owner can approve a {SYSTEM_ROLES[role]}.")
-            if (gross is not None and gross != p["gross"]) or (deductions is not None and deductions != p["deductions"]):
+            if (gross is not None and gross != p.get("gross", 0)) or (deductions is not None and deductions != p.get("deductions", 0)):
                 raise Rejected("Only the owner can change the proposed salary.")
-        final_gross = p["gross"] if gross is None else gross
-        final_deductions = p["deductions"] if deductions is None else deductions
-        if isinstance(final_gross, bool) or not isinstance(final_gross, int) or not 0 < final_gross <= MAX_SALARY:
-            raise Rejected("Enter a gross salary above zero.")
+        final_gross = p.get("gross", 0) if gross is None else gross
+        final_deductions = p.get("deductions", 0) if deductions is None else deductions
+        if isinstance(final_gross, bool) or not isinstance(final_gross, int) or not 0 <= final_gross <= MAX_SALARY:
+            raise Rejected("Enter a gross salary of zero or more.")
         if isinstance(final_deductions, bool) or not isinstance(final_deductions, int) or not 0 <= final_deductions <= final_gross:
             raise Rejected("Deductions cannot exceed the gross salary.")
+        on_payroll = final_gross > 0
 
         staff_id = staff_id_for(proposal_id)
         now = _now()
@@ -110,9 +114,9 @@ def approve(actor: Membership, proposal_id: str, *, gross=None, deductions=None,
         }, by=actor)
         records.write(school, SALARY, staff_id, {
             "staffId": staff_id, "name": p["name"], "role": p["roleTitle"],
-            "gross": final_gross, "deductions": final_deductions, "onPayroll": True,
+            "gross": final_gross, "deductions": final_deductions, "onPayroll": on_payroll,
             "history": [{"at": now, "gross": final_gross, "deductions": final_deductions,
-                         "onPayroll": True, "byMembershipId": str(actor.id)}],
+                         "onPayroll": on_payroll, "byMembershipId": str(actor.id)}],
             "updatedAt": now,
         }, by=actor)
         records.write(school, PROFILE, staff_id, new_profile(staff_id, p, role, actor, now), by=actor)

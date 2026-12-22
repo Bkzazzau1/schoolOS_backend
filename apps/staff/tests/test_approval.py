@@ -85,13 +85,40 @@ class OwnerApprovalTests(StaffTestCase):
         self.assertEqual(self.stored("staff_proposal", "P1").payload["systemRole"], "teacher")  # what was asked
 
     def test_bad_changes_are_refused_and_nothing_happens(self):
-        for body in [{"gross": 0}, {"gross": 100, "deductions": 200}, {"systemRole": "proprietor"},
+        for body in [{"gross": -1}, {"gross": 100, "deductions": 200}, {"systemRole": "proprietor"},
                      {"systemRole": "parent"}, {"gross": 2_000_000_000}]:
             response = self.approve_p1(body=body)
             self.assertEqual(response.status_code, 400, body)
             self.assertEqual(response.json()["code"], "rejected")
         self.assertEqual(SyncRecord.objects.filter(entity_type="owner_payroll_profile").count(), 0)
         self.assertEqual(self.stored("staff_proposal", "P1").payload["status"], "pending")
+
+    def test_with_no_pay_they_join_off_payroll_until_the_owner_sets_it(self):
+        self.ok(self.propose(proposal_id="P2", name="Aisha Bello", gross=0, deductions=0))
+        response = self.approve(self.owner, "P2")
+        self.assertEqual(response.status_code, 200, response.json())
+        staff_id = response.json()["staffId"]
+        self.assertEqual(self.stored("administrator_staff_directory", staff_id).payload["name"], "Aisha Bello")
+        salary = self.stored("owner_payroll_profile", staff_id).payload
+        self.assertEqual((salary["gross"], salary["deductions"], salary["onPayroll"]), (0, 0, False))
+        self.assertEqual(self.stored("staff_proposal", "P2").payload["status"], "approved")
+        # The owner then sets their pay in Payroll, which puts them on payroll.
+        record = self.stored("owner_payroll_profile", staff_id)
+        response = self.push("owner_payroll_profile", staff_id, {
+            **salary, "gross": 150000, "deductions": 5000, "onPayroll": True,
+            "history": salary["history"] + [{"at": "2026-12-22T10:00:00Z", "gross": 150000, "deductions": 5000,
+                                             "onPayroll": True, "byMembershipId": str(self.owner.id)}],
+        }, operation="update", who=self.owner, base_version=record.version)
+        self.ok(response)
+        salary = self.stored("owner_payroll_profile", staff_id).payload
+        self.assertEqual((salary["gross"], salary["onPayroll"]), (150000, True))
+
+    def test_the_owner_may_still_give_a_salary_when_approving(self):
+        self.ok(self.propose(proposal_id="P3", name="Sani Musa", gross=0, deductions=0))
+        response = self.approve(self.owner, "P3", {"gross": 120000, "deductions": 0})
+        staff_id = response.json()["staffId"]
+        salary = self.stored("owner_payroll_profile", staff_id).payload
+        self.assertEqual((salary["gross"], salary["onPayroll"]), (120000, True))
 
     def test_approving_twice_is_harmless_and_creates_no_duplicate(self):
         first = self.approve_p1().json()["staffId"]
