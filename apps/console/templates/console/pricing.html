@@ -7,30 +7,55 @@
   students × a unit price. Changing a price here never changes an invoice already issued.</p>
 
 <div class="card">
-  <h2>Brackets</h2>
+  <h2>Current prices</h2>
+  <p class="muted">What schools pay now, by number of students. A year is three terms less 10%.</p>
   <table>
-    <thead><tr><th>Students</th><th>Fixed fee</th><th>Effective from</th><th>Effective until</th><th></th></tr></thead>
+    <thead><tr><th>Students</th><th>Per term</th><th>Per year</th><th>Effective from</th><th></th><th></th></tr></thead>
     <tbody>
     {% for bracket in brackets %}
       <tr>
         <td>{{ bracket.min_students }}{% if bracket.max_students %}&ndash;{{ bracket.max_students }}{% else %} and above{% endif %}</td>
         <td>{{ bracket.fixed_fee_minor|money:bracket.currency }}</td>
+        <td>{{ bracket.year_fee_minor|money:bracket.currency }}</td>
         <td>{{ bracket.effective_from|date:"Y-m-d H:i" }}</td>
-        <td>{% if bracket.effective_until %}{{ bracket.effective_until|date:"Y-m-d H:i" }}{% else %}<span class="pill tone-good">current</span>{% endif %}</td>
+        <td>{% if bracket.effective_from > now %}<span class="pill">starts later</span>{% else %}<span class="pill tone-good">current</span>{% endif %}</td>
         <td>
-          {% if not bracket.effective_until %}
           <form method="post" class="inline" onsubmit="return confirm('Close this bracket? A replacement for the same range can then be created.');">
             {% csrf_token %}
             <input type="hidden" name="action" value="close_bracket">
             <input type="hidden" name="bracket_id" value="{{ bracket.id }}">
             <button type="submit" class="button secondary">Close</button>
           </form>
-          {% endif %}
         </td>
       </tr>
+    {% empty %}
+      <tr><td colspan="6" class="muted">No prices in effect: every school would be asked for a quote.</td></tr>
     {% endfor %}
+    {% if quote_above %}
+      <tr><td>Over {{ quote_above }}</td><td colspan="5" class="muted">No standard price: the school is asked to write for a quote.</td></tr>
+    {% endif %}
     </tbody>
   </table>
+
+  {% if past_brackets %}
+  <details style="margin-top:1rem">
+    <summary>Past prices ({{ past_brackets|length }}), no longer used</summary>
+    <p class="muted">Kept because bills made while they were in effect still point at them.</p>
+    <table>
+      <thead><tr><th>Students</th><th>Per term</th><th>Effective from</th><th>Closed</th></tr></thead>
+      <tbody>
+      {% for bracket in past_brackets %}
+        <tr>
+          <td>{{ bracket.min_students }}{% if bracket.max_students %}&ndash;{{ bracket.max_students }}{% else %} and above{% endif %}</td>
+          <td>{{ bracket.fixed_fee_minor|money:bracket.currency }}</td>
+          <td>{{ bracket.effective_from|date:"Y-m-d H:i" }}</td>
+          <td>{{ bracket.effective_until|date:"Y-m-d H:i" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </details>
+  {% endif %}
 
   <h2 style="margin-top:1.5rem">Add a bracket</h2>
   <form method="post" class="action-row">

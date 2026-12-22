@@ -67,6 +67,20 @@ class PricingBracketConsoleTests(TestCase):
         bracket.refresh_from_db()
         self.assertIsNotNone(bracket.effective_until)
 
+    def test_a_closed_price_moves_to_past_prices_so_no_range_shows_twice(self):
+        old = PricingBracket.objects.filter(min_students=1, max_students=100, effective_until__isnull=True).get()
+        self.client.post(reverse("console:pricing"), {"action": "close_bracket", "bracket_id": str(old.id)})
+        self.client.post(reverse("console:pricing"), {
+            "action": "create_bracket", "min_students": "1", "max_students": "100", "fixed_fee_naira": "45000",
+        })
+        response = self.client.get(reverse("console:pricing"))
+        current = response.context["brackets"]
+        self.assertEqual([b.fixed_fee_minor for b in current if b.min_students == 1], [4_500_000])
+        self.assertIn(old.id, [b.id for b in response.context["past_brackets"]])
+        replacement = next(b for b in current if b.min_students == 1)
+        self.assertEqual(replacement.year_fee_minor, 12_150_000, "three terms less 10%")
+        self.assertContains(response, "Past prices (1)")
+
     def test_an_invalid_fee_is_refused_with_a_message(self):
         response = self.client.post(reverse("console:pricing"), {
             "action": "create_bracket", "min_students": "5000", "max_students": "", "fixed_fee_naira": "not-a-number",

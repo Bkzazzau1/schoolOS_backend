@@ -32,6 +32,8 @@ from apps.billing.models import (
     SubscriptionStatus,
 )
 from apps.billing.pricing import (
+    ANNUAL_DISCOUNT_DENOMINATOR,
+    ANNUAL_DISCOUNT_NUMERATOR,
     OverlappingBracketError,
     active_school_discount_for,
     close_pricing_bracket,
@@ -46,6 +48,7 @@ from apps.billing.reporting import (
     weekly_cancellations,
     weekly_confirmed_revenue,
 )
+from apps.billing.school_plan import YEAR_TERMS
 from apps.billing.services import access_mode, admin_set_plan, admin_set_status, ensure_organization_subscription
 from apps.organizations.closure import ClosureError, close_organization, reopen_organization
 from apps.organizations.models import Organization, OrganizationAuditEvent, OrganizationMembership, OrganizationRole
@@ -278,7 +281,22 @@ def pricing_overview(request):
                 messages.error(request, str(problem))
         return redirect(reverse("console:pricing"))
 
-    brackets = PricingBracket.objects.order_by("min_students", "-effective_from")
+    # Prices in effect (or starting later) on top; closed ones are history, kept because bills made under them
+    # still point at them, and listed apart so the table never reads as two prices for the same schools.
+    now = timezone.now()
+    all_brackets = list(PricingBracket.objects.order_by("min_students", "-effective_from"))
+    brackets = [b for b in all_brackets if b.effective_until is None or b.effective_until > now]
+    past_brackets = sorted(
+        (b for b in all_brackets if b.effective_until is not None and b.effective_until <= now),
+        key=lambda b: b.effective_until,
+        reverse=True,
+    )
+    for bracket in brackets:
+        bracket.year_fee_minor = bracket.fixed_fee_minor * YEAR_TERMS * ANNUAL_DISCOUNT_NUMERATOR // ANNUAL_DISCOUNT_DENOMINATOR
+    in_effect = [b for b in brackets if b.effective_from <= now]
+    quote_above = None
+    if in_effect and all(b.max_students is not None for b in in_effect):
+        quote_above = max(b.max_students for b in in_effect)
     agreements = (
         EnterpriseAgreement.objects.select_related("school", "school__organization")
         .order_by("-effective_from")[:30]
@@ -289,6 +307,9 @@ def pricing_overview(request):
         "console/pricing.html",
         {
             "brackets": brackets,
+            "past_brackets": past_brackets,
+            "quote_above": quote_above,
+            "now": now,
             "agreements": agreements,
             "audit_events": audit_events,
         },
