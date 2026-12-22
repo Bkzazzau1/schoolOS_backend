@@ -212,7 +212,7 @@ class RequirePremiumEntitlementTests(PremiumAccessTestCase):
     def test_full_access_but_unpaid_this_term_is_refused_with_the_premium_specific_message(self):
         with self.assertRaises(PermissionDenied) as caught:
             require_premium_entitlement(self.school, code=CBT_EXAM_PUBLISH)
-        self.assertIn("current term subscription", str(caught.exception))
+        self.assertIn("needs a paid SkulGen plan", str(caught.exception))
 
     def test_full_access_and_paid_this_term_does_not_raise(self):
         start = timezone.now() - timedelta(days=1)

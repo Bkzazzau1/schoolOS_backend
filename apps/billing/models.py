@@ -582,3 +582,4 @@ from .pricing_models import (  # noqa: E402, F401
     PricingBracket,
     SchoolDiscount,
 )
+from .plan_models import SchoolFreeStart  # noqa: E402, F401

@@ -19,7 +19,7 @@ account". Each run sets fresh passwords and prints them once; pass
 import re
 import secrets
 import uuid
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone as dt_timezone
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
@@ -30,6 +30,7 @@ from apps.academics.models import ClassSubject
 from apps.accounts.identity import normalize_parent_phone, normalize_student_admission
 from apps.accounts.models import LoginIdentity, LoginIdentityKind
 from apps.organizations.models import Organization, OrganizationMembership, OrganizationRole
+from apps.billing.models import SchoolFreeStart
 from apps.organizations.services import create_organization, provision_school
 from apps.schools.models import Membership, Role, School
 from apps.staff import registration as staff_registration
@@ -820,6 +821,9 @@ class Command(BaseCommand):
         if not school.is_active:
             school.is_active = True
             school.save(update_fields=["is_active"])
+        # Google Play's reviewers must always see every feature: this school's free start never ends.
+        SchoolFreeStart.objects.update_or_create(school=school, defaults={
+            "ends_at": datetime(2099, 12, 31, tzinfo=dt_timezone.utc), "note": "Google Play review school: never locked."})
         owner_membership = self._member(owner, school, Role.PROPRIETOR)
         self._member(backup, school, Role.PROPRIETOR)
         admin_membership = self._member(admin, school, Role.ADMINISTRATOR)

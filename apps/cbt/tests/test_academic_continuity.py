@@ -34,7 +34,7 @@ from apps.students.models import EnrollmentStatus, Student, StudentEnrollment
 
 User = get_user_model()
 PASSWORD = "a-long-test-password-1"
-PREMIUM_MESSAGE = "current term subscription"
+PREMIUM_MESSAGE = "needs a paid SkulGen plan"
 
 
 class CbtExamContinuityTests(APITestCase):

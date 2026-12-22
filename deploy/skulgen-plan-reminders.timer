@@ -1,0 +1,9 @@
+[Unit]
+Description=Send SkulGen free start reminders every morning (08:00 in Nigeria)
+
+[Timer]
+OnCalendar=*-*-* 07:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

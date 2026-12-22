@@ -72,6 +72,9 @@ PREMIUM_ACTIONS = {
 }
 PREMIUM_ENTITY_TYPES = {
     "academic_report_card_batch": _premium_access.REPORT_CARD_GENERATION,
+    # Staff clocking in or out from their own phone (apps.administration.staff_clock). Registering
+    # the school's Wi-Fi router (staff_clock_place) stays open: setting up is never locked.
+    "staff_clock_day": _premium_access.STAFF_PHONE_CLOCK_IN,
 }
 
 #: Every entity type that carries at least one premium-gated action - saveDraft/close on

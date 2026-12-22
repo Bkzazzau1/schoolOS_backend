@@ -1,0 +1,17 @@
+[Unit]
+Description=Email SkulGen schools whose 30 days free are ending (send_free_start_reminders)
+After=network.target postgresql.service
+
+[Service]
+Type=oneshot
+User=skulgen
+Group=skulgen
+WorkingDirectory=/opt/skulgen/backend
+EnvironmentFile=/opt/skulgen/backend/.env
+ExecStart=/opt/skulgen/backend/.venv/bin/python manage.py send_free_start_reminders
+TimeoutStartSec=300
+ProtectSystem=strict
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+ReadWritePaths=/opt/skulgen/backend/media

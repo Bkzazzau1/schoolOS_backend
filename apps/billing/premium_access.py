@@ -29,7 +29,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from .academic_periods import active_session_for_school, active_term_for_school, term_bounds
 from .census import current_census
-from .models import BillingInvoice, InvoiceStatus, SchoolBillingMeterSnapshot
+from .models import BillingInvoice, InvoiceStatus, SchoolBillingMeterSnapshot, SchoolFreeStart
 from .pricing import PricingPolicyUndefined, priced_fee_for_school
 from .services import ensure_organization_subscription, resolved_entitlements, serialize_payment_attempt
 
@@ -40,7 +40,44 @@ from .services import ensure_organization_subscription, resolved_entitlements, s
 #: unverified proposal.
 CBT_EXAM_PUBLISH = "cbt_exam_publish"
 REPORT_CARD_GENERATION = "report_card_generation"
-PREMIUM_CODES = (CBT_EXAM_PUBLISH, REPORT_CARD_GENERATION)
+#: Added when plans began (2026-12-22): the features the owner of SkulGen chose to need a paid
+#: plan once a school's 30-day free start is over. Staff clocking in from their own phone
+#: (apps.administration.staff_clock, checked against the school's Wi-Fi), printing student ID
+#: cards (made in the app, which asks here first), and parents ordering from the school store
+#: in the app (apps.schoolstore's parent shop).
+STAFF_PHONE_CLOCK_IN = "staff_phone_clock_in"
+STUDENT_ID_CARDS = "student_id_cards"
+PARENT_STORE_ORDERING = "parent_store_ordering"
+PREMIUM_CODES = (
+    STAFF_PHONE_CLOCK_IN, REPORT_CARD_GENERATION, CBT_EXAM_PUBLISH, STUDENT_ID_CARDS, PARENT_STORE_ORDERING,
+)
+#: How each one is named to a school.
+PREMIUM_LABELS = {
+    STAFF_PHONE_CLOCK_IN: "Wi-Fi clock-in for staff",
+    REPORT_CARD_GENERATION: "Making report cards",
+    CBT_EXAM_PUBLISH: "Publishing CBT exams",
+    STUDENT_ID_CARDS: "Printing ID cards",
+    PARENT_STORE_ORDERING: "Parents ordering from the school store",
+}
+#: What a school keeps whether it has paid or not - its own records are never held back.
+NEVER_LOCKED = (
+    "Student and staff records",
+    "Class attendance registers",
+    "Entering scores",
+    "Viewing and exporting all your data",
+    "Parents paying school fees",
+)
+#: Says nothing about where to pay: the Android app may not point anyone to a way of paying
+#: outside Google Play (see the app's subscription_checkout_policy.dart).
+NOT_PAID_MESSAGE = "This needs a paid SkulGen plan: the school's free 30 days are over and the plan is not paid yet."
+
+
+def in_free_start(school, *, as_of=None) -> bool:
+    """Whether this school is still in its free start, when everything is open without paying.
+    A school with no free start on record (one from before plans, or made outside sign-up) has none."""
+
+    as_of = as_of or timezone.now()
+    return SchoolFreeStart.objects.filter(school=school, ends_at__gt=as_of).exists()
 
 
 def current_school_invoice(school, *, as_of=None) -> BillingInvoice | None:
@@ -127,10 +164,16 @@ def require_premium_entitlement(school, *, code: str, current_value: int | None 
         raise PermissionDenied(
             "You have reached the limit for this feature."
         )
-    if not school_premium_access(school):
-        raise PermissionDenied(
-            "This feature needs this school's current term subscription to be paid."
-        )
+    if not school_premium_access(school) and not in_free_start(school):
+        raise PermissionDenied(NOT_PAID_MESSAGE)
+
+
+def enforce_premium(school, *, code: str) -> None:
+    """require_premium_entitlement(), but only once SkulGen has switched the locks on
+    (settings.PREMIUM_ENFORCEMENT_ENABLED) - the same switch the sync gate obeys."""
+
+    if settings.PREMIUM_ENFORCEMENT_ENABLED:
+        require_premium_entitlement(school, code=code)
 
 
 def resolve_school_entitlements(school) -> dict[str, dict]:
@@ -165,6 +208,7 @@ def resolve_school_entitlements(school) -> dict[str, dict]:
             require_premium_entitlement(school, code=code)
         except PermissionDenied as refused:
             result[code] = {
+                "label": PREMIUM_LABELS[code],
                 "planEnabled": plan_enabled,
                 "schoolPaid": school_paid,
                 "available": False,
@@ -172,6 +216,7 @@ def resolve_school_entitlements(school) -> dict[str, dict]:
             }
         else:
             result[code] = {
+                "label": PREMIUM_LABELS[code],
                 "planEnabled": plan_enabled,
                 "schoolPaid": school_paid,
                 "available": True,
@@ -318,5 +363,13 @@ def serialize_school_entitlement_status(school, *, viewer_role: str | None, bill
         "enrollment": enrollment,
         "census": census,
         "entitlements": resolve_school_entitlements(school),
+        "freeStart": _free_start_brief(school, now),
         "billing": billing,
     }
+
+
+def _free_start_brief(school, now) -> dict | None:
+    free_start = SchoolFreeStart.objects.filter(school=school).first()
+    if free_start is None:
+        return None
+    return {"endsAt": free_start.ends_at.isoformat(), "active": free_start.ends_at > now}

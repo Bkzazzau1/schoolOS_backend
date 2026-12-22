@@ -212,3 +212,18 @@ def record_uses(invoice, taken: list[Taken]) -> list[dict]:
                 }
             )
     return summary
+
+
+def give_back(invoice) -> int:
+    """Returns the months a bill took, when that bill is cancelled before anyone paid it (the owner chose another way to pay).
+    Answers how many months came back. A cancelled reward stays cancelled: its months are not revived."""
+    returned = 0
+    with transaction.atomic():
+        for use in RewardUse.objects.select_related("reward").select_for_update().filter(invoice=invoice):
+            reward = use.reward
+            if reward.cancelled_at is None:
+                reward.months_left += use.months
+                reward.save(update_fields=["months_left"])
+                returned += use.months
+            use.delete()
+    return returned

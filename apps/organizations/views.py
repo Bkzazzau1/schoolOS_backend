@@ -137,6 +137,10 @@ class OrganizationSchoolsView(APIView):
             )
             if state or lga:
                 set_place(school, state=state, lga=lga)
+            # Every new school starts with 30 days free, everything open; it may pay at any time.
+            from apps.billing.school_plan import give_free_start
+
+            give_free_start(school)
             if code.strip():
                 from apps.promotions.codes import use_code
                 from apps.promotions.rewards import RewardProblem

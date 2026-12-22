@@ -80,9 +80,24 @@ def closed_reason(school) -> str:
 
     if not settings_for(school).parents_can_order:
         return "The school is not taking store orders in the app yet. Please ask the Finance Office."
+    if _plan_locked(school):
+        return "Ordering in the app is paused until the school renews its SkulGen plan. You can still buy at the school."
     if active_connection(school) is None:
         return "The school cannot take payment for store orders right now. Please ask the Finance Office."
     return ""
+
+
+def _plan_locked(school) -> bool:
+    """Parents ordering in the app needs a paid SkulGen plan once the school's free start is over (when SkulGen has the locks on)."""
+    from rest_framework.exceptions import PermissionDenied
+
+    from apps.billing.premium_access import PARENT_STORE_ORDERING, enforce_premium
+
+    try:
+        enforce_premium(school, code=PARENT_STORE_ORDERING)
+    except PermissionDenied:
+        return True
+    return False
 
 
 # -- whose children, which families ------------------------------------------------------------------------------

@@ -24,7 +24,7 @@ from apps.sync.access_tiers import bypasses_subscription_gate, premium_code_for
 User = get_user_model()
 PASSWORD = "a-long-test-password-1"
 
-PREMIUM_MESSAGE = "current term subscription"
+PREMIUM_MESSAGE = "needs a paid SkulGen plan"
 
 
 class PremiumCodeForClassificationTests(TestCase):
