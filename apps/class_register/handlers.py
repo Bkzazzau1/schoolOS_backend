@@ -1,0 +1,111 @@
+from typing import Any
+
+from apps.core.errors import Rejected
+from apps.core.validation import choice, text
+from apps.schools.models import Role
+from apps.sync.registry import EntityHandler, MutationContext
+
+from .models import DayMark
+from .services import (
+    DAY_ENTITY,
+    REGISTER_ENTITY,
+    assignment_for,
+    check_day,
+    children_codes,
+    class_teacher_class_ids,
+    counts,
+    parse_register_id,
+    person_name,
+    pupils_of,
+    save_days,
+)
+from .telling import tell_parents
+
+LEADERSHIP = frozenset({Role.PROPRIETOR, Role.ADMINISTRATOR, Role.PRINCIPAL})
+
+
+class ClassDayRegisterHandler(EntityHandler):
+    """The class teacher's daily register. Saving it is calling it: every pupil it names
+    gets their day, and their parents are told."""
+
+    entity_type = REGISTER_ENTITY
+    roles = frozenset({Role.TEACHER})
+
+    def visible(self, membership, payload):
+        if membership.role in LEADERSHIP:
+            return payload
+        if payload.get("classId") in class_teacher_class_ids(membership):
+            return payload
+        return None
+
+    def clean(self, ctx: MutationContext) -> dict[str, Any]:
+        p = ctx.payload
+        entity_id = text(p, "id", max_len=128)
+        if entity_id != ctx.entity_id:
+            raise Rejected("id must match the register's entity id.")
+        class_id, day = parse_register_id(entity_id)
+        check_day(day)
+        assignment = assignment_for(ctx.membership, class_id)
+        academic_class = assignment.academic_class
+        pupils = pupils_of(academic_class, assignment.session_id)
+
+        raw_entries = p.get("entries")
+        if not isinstance(raw_entries, list) or not raw_entries:
+            raise Rejected("Mark at least one pupil.")
+        entries, seen = [], set()
+        for raw in raw_entries:
+            if not isinstance(raw, dict):
+                raise Rejected("Each register entry must be an object.")
+            student_id = text(raw, "studentId", max_len=80)
+            if student_id in seen:
+                raise Rejected("A pupil appears twice in the register.")
+            seen.add(student_id)
+            status = choice(raw.get("status"), set(DayMark.values), "status")
+            student = pupils.get(student_id)
+            if student is None:
+                # Moved out of the class since the register was opened: nothing to record for them here.
+                continue
+            entries.append({"studentId": student_id, "studentName": student.full_name, "status": status})
+        if not entries:
+            raise Rejected("None of these pupils are in this class any more.")
+        entries.sort(key=lambda item: (item["studentName"], item["studentId"]))
+
+        return {
+            "id": entity_id,
+            "classId": class_id,
+            "className": academic_class.name,
+            "section": academic_class.section,
+            "date": day.isoformat(),
+            "teacherId": str(ctx.membership.id),
+            "teacherName": person_name(ctx.membership),
+            "submittedAt": ctx.now,
+            "entries": entries,
+            "counts": counts(entries),
+        }
+
+    def after_write(self, ctx: MutationContext, stored: dict[str, Any]) -> None:
+        tell_parents(save_days(ctx.membership, stored))
+
+
+class StudentAttendanceDayHandler(EntityHandler):
+    """A pupil's day, made by the server. The pupil's own parents and the school's
+    leadership download it; nobody changes it directly."""
+
+    entity_type = DAY_ENTITY
+    roles = frozenset()
+
+    def authorize(self, ctx) -> None:
+        raise Rejected("A pupil's day comes from the class register.")
+
+    def clean(self, ctx):
+        raise Rejected("A pupil's day comes from the class register.")
+
+    def visible(self, membership, payload):
+        if membership.role in LEADERSHIP:
+            return payload
+        if membership.role == Role.PARENT and payload.get("studentId") in children_codes(membership):
+            return payload
+        return None
+
+
+HANDLERS = [ClassDayRegisterHandler(), StudentAttendanceDayHandler()]

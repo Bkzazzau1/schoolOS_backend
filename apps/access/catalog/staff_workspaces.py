@@ -119,6 +119,7 @@ TEACHER = workspace(
         ("timetable", "My Timetable"),
         ("classes", "My Classes"),
         ("attendance", "Attendance"),
+        ("class-register", "Class Register"),
         ("lesson-plans", "Lesson Plans"),
         ("weekly-progress", "Weekly Learning"),
         ("syllabus", "Syllabus"),

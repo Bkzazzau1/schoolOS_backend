@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "apps.assessments",
     "apps.report_cards",
     "apps.class_teachers",
+    "apps.class_register",
     "apps.cbt",
     "apps.domains",
     "apps.notifications",

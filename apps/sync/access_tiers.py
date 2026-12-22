@@ -36,6 +36,8 @@ ESSENTIAL_ENTITY_TYPES = {
     "staff_proposal",
     "administrator_staff_directory",
     "owner_staff_profile",
+    # Class attendance registers are never locked (apps.billing.premium_access.NEVER_LOCKED).
+    "class_day_register",
 }
 
 #: Reserved for sync-reached financial-continuity entity types, should any ever exist (today's
