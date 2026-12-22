@@ -1,0 +1,111 @@
+{% extends "console/base.html" %}
+{% load console_extras %}
+{% block title %}Leads · SkulGen console{% endblock %}
+{% block content %}
+<style>
+  .stat-link { text-decoration: none; color: inherit; }
+  .stat-link .stat { transition: border-color .12s; }
+  .stat-link:hover .stat, .stat.picked { border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy) inset; }
+  .stat .pill { margin-top: .35rem; }
+  .filters { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
+  .filters .f { display: grid; gap: .25rem; }
+  .filters input[type=text] { min-width: 16rem; }
+  .quick { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; }
+  .quick a { font-size: .82rem; font-weight: 700; text-decoration: none; padding: .3rem .75rem; border-radius: 999px; background: #EEF0F3; color: var(--ink); }
+  .quick a.on { background: var(--navy); color: #fff; }
+  .due { color: var(--critical); font-weight: 700; }
+  .pager { display: flex; gap: .75rem; align-items: center; justify-content: flex-end; margin-top: 1rem; font-size: .85rem; }
+</style>
+
+{% include "console/_marketing_tabs.html" %}
+<div class="page-head">
+  <div>
+    <h1>Leads</h1>
+    <p class="muted" style="margin:.35rem 0 0">Schools that are not on SkulGen yet: from the website's demo form, from unions' registers, or added by
+      you. Call them, plan the next follow-up, and keep a note of every conversation.</p>
+  </div>
+  <div class="action-row" style="margin:0">
+    <a class="button secondary" href="{% url 'console:lead_import' %}">Import from a union</a>
+    <a class="button" href="{% url 'console:lead_new' %}">Add a lead</a>
+  </div>
+</div>
+
+<div class="stat-grid" style="margin-bottom:1.5rem">
+  <a class="stat-link" href="?status=open"><div class="stat hero {% if filters.status == 'open' and not filters.due %}picked{% endif %}"><div class="n">{{ open_count }}</div><div class="label">Open leads</div></div></a>
+  <a class="stat-link" href="?due=1"><div class="stat {% if filters.due %}picked{% endif %}"><div class="n {% if due_count %}due{% endif %}">{{ due_count }}</div><div class="label">Follow-up due today or late</div></div></a>
+  {% for s in stats %}
+    <a class="stat-link" href="?status={{ s.value }}"><div class="stat {% if filters.status == s.value %}picked{% endif %}"><div class="n">{{ s.n }}</div><span class="pill tone-{{ s.tone }}">{{ s.label }}</span></div></a>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <div class="quick">
+    <a class="{% if filters.owner == 'me' %}on{% endif %}" href="?status=open&owner=me">Mine ({{ mine_count }})</a>
+    <a class="{% if filters.owner == 'none' %}on{% endif %}" href="?status=open&owner=none">Nobody looking after it</a>
+    <a class="{% if filters.source == 'website' %}on{% endif %}" href="?status=all&source=website">From the website</a>
+    <a class="{% if filters.source == 'union' %}on{% endif %}" href="?status=all&source=union">From unions</a>
+    <a class="{% if filters.status == 'all' and not filters.source and not filters.owner and not filters.due %}on{% endif %}" href="?status=all">Everything ({{ total }})</a>
+  </div>
+  <form class="filters" method="get">
+    <div class="f"><label for="q">Search</label><input type="text" id="q" name="q" value="{{ filters.q }}" placeholder="School, person, phone, email or LGA"></div>
+    <div class="f"><label for="status">Status</label>
+      <select id="status" name="status">
+        <option value="open" {% if filters.status == 'open' %}selected{% endif %}>Open (new, contacted, demo)</option>
+        <option value="all" {% if filters.status == 'all' %}selected{% endif %}>Any status</option>
+        {% for value, label in statuses %}<option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></div>
+    <div class="f"><label for="source">From</label>
+      <select id="source" name="source"><option value="">Anywhere</option>
+        {% for value, label in sources %}<option value="{{ value }}" {% if filters.source == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></div>
+    <div class="f"><label for="state">State</label>
+      <select id="state" name="state"><option value="">Any state</option>
+        {% for value, label in states %}<option value="{{ value }}" {% if filters.state == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></div>
+    <div class="f"><label for="owner">Looked after by</label>
+      <select id="owner" name="owner"><option value="">Anyone</option>
+        <option value="me" {% if filters.owner == 'me' %}selected{% endif %}>Me</option>
+        <option value="none" {% if filters.owner == 'none' %}selected{% endif %}>Nobody</option>
+        {% for person in staff %}<option value="{{ person.id }}" {% if filters.owner == person.id|stringformat:"s" %}selected{% endif %}>{{ person.get_full_name|default:person.email }}</option>{% endfor %}
+      </select></div>
+    {% if filters.due %}<input type="hidden" name="due" value="1">{% endif %}
+    <button type="submit">Show</button>
+    {% if filters.q or filters.source or filters.state or filters.owner or filters.due or filters.status != 'open' %}<a class="button secondary" href="{% url 'console:leads' %}">Clear</a>{% endif %}
+  </form>
+</div>
+
+<div class="card">
+  {% if rows %}
+    <table>
+      <thead><tr><th>School</th><th>Contact</th><th>Where</th><th>From</th><th>Status</th><th>Looked after by</th><th>Next follow-up</th><th>Last activity</th></tr></thead>
+      <tbody>
+      {% for row in rows %}{% with lead=row.lead %}
+        <tr>
+          <td><a class="open-link" href="{% url 'console:lead_detail' lead.id %}">{{ lead.school_name }}</a>
+            {% if lead.school_id %}<div class="muted">On SkulGen</div>{% endif %}</td>
+          <td>{{ lead.contact_name|default:"-" }}<div class="muted">{{ lead.phone|default:lead.email }}</div></td>
+          <td class="muted">{{ row.where|default:"-" }}</td>
+          <td class="muted">{% if lead.source == 'union' and lead.union %}{{ lead.union.name }}{% else %}{{ lead.get_source_display }}{% endif %}</td>
+          <td><span class="pill tone-{{ row.tone }}">{{ lead.get_status_display }}</span></td>
+          <td class="muted">{% if lead.owner %}{{ lead.owner.get_full_name|default:lead.owner.email }}{% else %}-{% endif %}</td>
+          <td>{% if lead.next_follow_up %}<span class="{% if row.overdue %}due{% endif %}">{{ lead.next_follow_up|date:"D d M" }}</span>{% else %}<span class="muted">-</span>{% endif %}</td>
+          <td class="muted">{{ lead.last_activity_at|ago:"-" }}</td>
+        </tr>
+      {% endwith %}{% endfor %}
+      </tbody>
+    </table>
+    {% if page.has_other_pages %}
+      <div class="pager">
+        {% if page.has_previous %}<a class="button secondary" href="?{{ keep }}&page={{ page.previous_page_number }}">Previous</a>{% endif %}
+        <span class="muted">Page {{ page.number }} of {{ page.paginator.num_pages }} · {{ page.paginator.count }} leads</span>
+        {% if page.has_next %}<a class="button secondary" href="?{{ keep }}&page={{ page.next_page_number }}">Next</a>{% endif %}
+      </div>
+    {% endif %}
+  {% elif total %}
+    <p class="muted">No leads match. <a href="{% url 'console:leads' %}">Show the open ones.</a></p>
+  {% else %}
+    <p class="muted">No leads yet. They arrive here when a school asks for a demo on skulgen.com, or
+      <a href="{% url 'console:lead_new' %}">add one yourself</a>, or <a href="{% url 'console:lead_import' %}">import a union's register</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}

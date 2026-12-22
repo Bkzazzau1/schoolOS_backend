@@ -13,6 +13,9 @@ just a separate nginx server block with nothing dynamic behind it).
   real public store listing to send people to
 - `privacy/index.html` — the privacy policy, served at `privacy.skulgen.com` (its own nginx server block) and
   also at `skulgen.com/privacy/`; the app and the store listings link to `https://privacy.skulgen.com/`
+- `thanks/index.html` — where the "Request a demo" form (`#contact` on the main page) lands once a request is sent. The form
+  itself posts to the backend, `api.skulgen.com/demo-request/` (`apps/leads/web.py`), and each request becomes a lead in the
+  console (Marketing → Leads)
 - `delete-account/index.html` — how to delete an account (`skulgen.com/delete-account/`), required by Google Play;
   its button goes to the working form the backend serves at `api.skulgen.com/account/delete/`
 - `assets/` — logo, icon and favicon, derived from the brand kit
@@ -23,7 +26,11 @@ Edit the HTML/CSS directly (everything is inlined in each page, on purpose —
 there's nothing here that needs a build step). To publish a change:
 
 ```
-scp -i ~/.ssh/tgcg_claude_ed25519 -r index.html app assets privacy delete-account root@159.198.75.103:/var/www/skulgen-site/
+scp -i ~/.ssh/tgcg_claude_ed25519 -r index.html assets privacy delete-account thanks root@159.198.75.103:/var/www/skulgen-site/
 ```
+
+Copy only what you changed. Two folders on the server are **not** in this repo and must never be overwritten from here:
+`app/` there is the real web app (app.skulgen.com, put there by `deploy/release-app.sh`), not the placeholder in `app/` here,
+and `download/` is the APK download page that the same script keeps up to date.
 
 No restart needed — nginx serves these files directly from disk.

@@ -67,6 +67,25 @@
   .cta { text-align: center; }
   .cta .button { margin-top: .5rem; }
 
+  .demo-form { max-width: 44rem; margin: 2rem auto 0; text-align: left; background: var(--off-white); border-radius: 1.25rem; padding: 2rem 1.75rem; }
+  .demo-form .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.1rem; }
+  .demo-form .wide { grid-column: 1 / -1; }
+  .demo-form label { display: block; font-weight: 600; font-size: .88rem; color: var(--navy); margin-bottom: .35rem; }
+  .demo-form label .opt { color: var(--muted); font-weight: 400; }
+  .demo-form input, .demo-form select, .demo-form textarea { width: 100%; font: inherit; font-size: .95rem; color: var(--slate); padding: .7rem .8rem;
+    border: 1.5px solid #d8dde6; border-radius: .6rem; background: #fff; }
+  .demo-form input:focus, .demo-form select:focus, .demo-form textarea:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(0,200,150,.18); }
+  .demo-form textarea { min-height: 6rem; resize: vertical; }
+  .demo-form .send { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-top: 1.4rem; }
+  .demo-form button { border: 0; cursor: pointer; font-family: inherit; }
+  .demo-form button[disabled] { opacity: .6; cursor: wait; }
+  .demo-form .note { color: var(--muted); font-size: .85rem; margin: 0; }
+  .demo-form .problem { display: none; background: #FBE3E3; color: #A12C2C; border-radius: .6rem; padding: .75rem 1rem; margin: 1.2rem 0 0; font-weight: 500; font-size: .92rem; }
+  .demo-form .problem.shown { display: block; }
+  /* Never seen by people; robots fill it in, and the server drops what they send. */
+  .demo-form .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+  @media (max-width: 640px) { .demo-form .fields { grid-template-columns: 1fr; } .demo-form { padding: 1.5rem 1.1rem; } }
+
   footer { border-top: 1px solid #eceef2; padding: 2.5rem 0; }
   footer .row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
   footer img { height: 24px; }
@@ -82,7 +101,7 @@
       <a class="link" href="#features">Features</a>
       <a class="link" href="#schools">For Schools</a>
       <a class="link" href="#contact">Contact</a>
-      <a class="link button primary" href="mailto:hello@skulgen.com">Get in touch</a>
+      <a class="link button primary" href="#contact">Request a demo</a>
     </nav>
   </div>
 </header>
@@ -93,8 +112,9 @@
       <h1>The intelligent operating system<br>for your school.</h1>
       <p class="lede">Attendance, fees, academics and communication for every school you run — in one place, built for how Nigerian schools actually work, online or off.</p>
       <div class="ctas">
-        <a class="button primary" href="mailto:hello@skulgen.com">Get in touch</a>
+        <a class="button primary" href="#contact">Request a demo</a>
         <a class="button ghost" href="#features">See what's included</a>
+        <a class="button ghost" href="/download/">Download for Android</a>
       </div>
     </div>
   </section>
@@ -158,9 +178,70 @@
   <section class="section cta" id="contact">
     <div class="wrap">
       <div class="eyebrow">For proprietors &amp; school groups</div>
-      <h2>Ready to see SkulGen running your school?</h2>
-      <p style="color:var(--muted); max-width:34rem; margin:0 auto 1.2rem;">Tell us about your school and we'll get you set up.</p>
-      <a class="button primary" href="mailto:hello@skulgen.com">hello@skulgen.com</a>
+      <h2>See SkulGen running your school</h2>
+      <p style="color:var(--muted); max-width:36rem; margin:0 auto;">Tell us about your school. Someone from our team will call or message you within one working day to show you SkulGen and get you set up.</p>
+
+      <form class="demo-form" id="demo-form" method="post" action="https://api.skulgen.com/demo-request/">
+        <div class="fields">
+          <div class="wide">
+            <label for="school_name">School name</label>
+            <input id="school_name" name="school_name" required minlength="3" maxlength="200" autocomplete="organization" placeholder="e.g. Bright Future Academy">
+          </div>
+          <div>
+            <label for="contact_name">Your name</label>
+            <input id="contact_name" name="contact_name" required maxlength="200" autocomplete="name">
+          </div>
+          <div>
+            <label for="contact_role">Your role</label>
+            <select id="contact_role" name="contact_role">
+              <option value="">Choose...</option><option value="proprietor">Proprietor / owner</option><option value="principal">Principal / head teacher</option><option value="administrator">Administrator</option><option value="bursar">Bursar / accountant</option><option value="other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label for="phone">Phone number</label>
+            <input id="phone" name="phone" type="tel" required maxlength="40" autocomplete="tel" placeholder="0803 123 4567">
+          </div>
+          <div>
+            <label for="email">Email <span class="opt">(optional)</span></label>
+            <input id="email" name="email" type="email" maxlength="254" autocomplete="email">
+          </div>
+          <div>
+            <label for="state">State</label>
+            <select id="state" name="state">
+              <option value="">Choose...</option><option value="abia">Abia</option><option value="adamawa">Adamawa</option><option value="akwa_ibom">Akwa Ibom</option><option value="anambra">Anambra</option><option value="bauchi">Bauchi</option><option value="bayelsa">Bayelsa</option><option value="benue">Benue</option><option value="borno">Borno</option><option value="cross_river">Cross River</option><option value="delta">Delta</option><option value="ebonyi">Ebonyi</option><option value="edo">Edo</option><option value="ekiti">Ekiti</option><option value="enugu">Enugu</option><option value="fct">FCT Abuja</option><option value="gombe">Gombe</option><option value="imo">Imo</option><option value="jigawa">Jigawa</option><option value="kaduna">Kaduna</option><option value="kano">Kano</option><option value="katsina">Katsina</option><option value="kebbi">Kebbi</option><option value="kogi">Kogi</option><option value="kwara">Kwara</option><option value="lagos">Lagos</option><option value="nasarawa">Nasarawa</option><option value="niger">Niger</option><option value="ogun">Ogun</option><option value="ondo">Ondo</option><option value="osun">Osun</option><option value="oyo">Oyo</option><option value="plateau">Plateau</option><option value="rivers">Rivers</option><option value="sokoto">Sokoto</option><option value="taraba">Taraba</option><option value="yobe">Yobe</option><option value="zamfara">Zamfara</option>
+            </select>
+          </div>
+          <div>
+            <label for="lga">LGA or town <span class="opt">(optional)</span></label>
+            <input id="lga" name="lga" maxlength="100" autocomplete="address-level2">
+          </div>
+          <div>
+            <label for="school_type">Type of school</label>
+            <select id="school_type" name="school_type">
+              <option value="">Choose...</option><option value="nursery">Nursery</option><option value="primary">Primary</option><option value="secondary">Secondary</option><option value="nursery_primary">Nursery + Primary</option><option value="primary_secondary">Primary + Secondary</option><option value="nursery_primary_secondary">Nursery + Primary + Secondary</option><option value="college">College</option><option value="other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label for="size">Number of students</label>
+            <select id="size" name="size">
+              <option value="">Choose...</option><option value="under_100">Under 100</option><option value="100_300">100 - 300</option><option value="300_700">300 - 700</option><option value="700_1500">700 - 1,500</option><option value="over_1500">Over 1,500</option>
+            </select>
+          </div>
+          <div class="wide">
+            <label for="message">What would you like SkulGen to help with? <span class="opt">(optional)</span></label>
+            <textarea id="message" name="message" maxlength="3000" placeholder="e.g. Collecting fees, results and report cards, keeping parents informed..."></textarea>
+          </div>
+          <div class="trap" aria-hidden="true">
+            <label for="website">Leave this empty</label>
+            <input id="website" name="website" tabindex="-1" autocomplete="off">
+          </div>
+        </div>
+        <p class="problem" id="demo-problem" role="alert"></p>
+        <div class="send">
+          <button class="button primary" type="submit" id="demo-send">Request a demo</button>
+          <p class="note">Or email <a href="mailto:hello@skulgen.com">hello@skulgen.com</a>. We only use your details to contact you about SkulGen.</p>
+        </div>
+      </form>
     </div>
   </section>
 </main>
@@ -168,9 +249,39 @@
 <footer>
   <div class="wrap row">
     <img src="assets/logo-horizontal.png" alt="SkulGen">
-    <span class="muted"><a href="https://privacy.skulgen.com/">Privacy policy</a> · <a href="/delete-account/">Delete your account</a> · © 2026 SkulGen. All rights reserved.</span>
+    <span class="muted"><a href="https://privacy.skulgen.com/">Privacy policy</a> · <a href="/download/">Download for Android</a> · <a href="/delete-account/">Delete your account</a> · © 2026 SkulGen. All rights reserved.</span>
   </div>
 </footer>
 
+<script>
+  // Without this the form still works: it goes to the server and comes back to /thanks/. With it, a problem is shown here.
+  (function () {
+    var form = document.getElementById("demo-form");
+    var send = document.getElementById("demo-send");
+    var problem = document.getElementById("demo-problem");
+    if (!form || !window.fetch || !window.URLSearchParams) return;
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      problem.className = "problem";
+      send.disabled = true;
+      send.textContent = "Sending...";
+      var body = new URLSearchParams(new FormData(form));
+      body.append("js", "1");
+      fetch(form.action, { method: "POST", body: body })
+        .then(function (response) { return response.json(); })
+        .then(function (answer) {
+          if (answer.ok) { window.location.href = "/thanks/"; return; }
+          show(answer.message);
+        })
+        .catch(function () { show(""); });
+    });
+    function show(message) {
+      problem.textContent = message || "We could not send your request just now. Check your connection and try again, or email hello@skulgen.com.";
+      problem.className = "problem shown";
+      send.disabled = false;
+      send.textContent = "Request a demo";
+    }
+  })();
+</script>
 </body>
 </html>

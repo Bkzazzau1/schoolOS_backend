@@ -1,0 +1,10 @@
+{% extends "invitations/base.html" %}
+{% block title %}Request a demo{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Please check your request</h1>
+  <p>{{ message }}</p>
+  <p><a class="button" href="{{ back }}" onclick="if (history.length > 1) { history.back(); return false; }">Go back to the form</a></p>
+  <p class="hint">Or email us at <a href="mailto:hello@skulgen.com">hello@skulgen.com</a>.</p>
+</div>
+{% endblock %}

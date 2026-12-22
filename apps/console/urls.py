@@ -1,7 +1,7 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import marketing_views, release_views, school_views, terminal_views, union_views, views
+from . import lead_views, marketing_views, release_views, school_views, terminal_views, union_views, views
 
 app_name = "console"
 
@@ -22,6 +22,11 @@ urlpatterns = [
     path("marketing/campaigns/new/", marketing_views.campaign_edit, name="campaign_new"),
     path("marketing/campaigns/<uuid:campaign_id>/", marketing_views.campaign_detail, name="campaign_detail"),
     path("marketing/campaigns/<uuid:campaign_id>/edit/", marketing_views.campaign_edit, name="campaign_edit"),
+    path("marketing/leads/", lead_views.leads, name="leads"),
+    path("marketing/leads/new/", lead_views.lead_edit, name="lead_new"),
+    path("marketing/leads/import/", lead_views.lead_import, name="lead_import"),
+    path("marketing/leads/<uuid:lead_id>/", lead_views.lead_detail, name="lead_detail"),
+    path("marketing/leads/<uuid:lead_id>/edit/", lead_views.lead_edit, name="lead_edit"),
     path("terminals/", terminal_views.terminals, name="terminals"),
     path("releases/", release_views.releases, name="releases"),
     # SkulGen's own staff: which proprietors' unions exist and who administers each.

@@ -1,0 +1,146 @@
+{% extends "console/base.html" %}
+{% load console_extras %}
+{% block title %}{{ lead.school_name }} · Leads · SkulGen console{% endblock %}
+{% block content %}
+<style>
+  .lead-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+  @media (max-width: 900px) { .lead-grid { grid-template-columns: 1fr; } }
+  .reach { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+  .work form { display: grid; gap: .5rem; padding: 0 0 1rem; margin: 0 0 1rem; border-bottom: 1px solid var(--line); }
+  .work form:last-child { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
+  .work .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .work select, .work input[type=text] { flex: 1; min-width: 10rem; }
+  .note-form textarea { width: 100%; min-height: 5rem; }
+  .timeline { list-style: none; margin: 0; padding: 0; }
+  .timeline li { display: grid; grid-template-columns: 7.5rem 1fr; gap: .75rem; padding: .8rem 0; border-bottom: 1px solid var(--line); }
+  .timeline li:last-child { border-bottom: 0; }
+  .timeline .when { color: var(--muted); font-size: .8rem; }
+  .timeline .kind { font-weight: 700; font-size: .82rem; }
+  .timeline .text { white-space: pre-line; font-size: .9rem; margin-top: .15rem; }
+  .timeline li.system .text { color: var(--muted); }
+  .due { color: var(--critical); font-weight: 700; }
+  .message-box { white-space: pre-line; background: #F7F8FA; border-radius: 8px; padding: .75rem 1rem; font-size: .9rem; }
+</style>
+
+<p class="crumbs"><a href="{% url 'console:leads' %}">Leads</a></p>
+<div class="page-head">
+  <div>
+    <h1>{{ lead.school_name }}</h1>
+    <p class="subtitle"><span class="pill tone-{{ tone }}">{{ lead.get_status_display }}</span>
+      &nbsp;{% if lead.source == 'union' and lead.union %}From the {{ lead.union.name }} register{% else %}{{ lead.get_source_display }}{% endif %}
+      · added {{ lead.created_at|date:"d M Y" }}{% if lead.created_by %} by {{ lead.created_by.get_full_name|default:lead.created_by.email }}{% endif %}</p>
+  </div>
+  <a class="button secondary" href="{% url 'console:lead_edit' lead.id %}">Edit details</a>
+</div>
+
+{% if lead.school %}
+  <div class="banner" style="background:var(--good-bg);color:var(--good)">
+    <strong>On SkulGen since {{ lead.signed_up_at|date:"d M Y" }}</strong>
+    They started <a href="{% url 'console:school_detail' lead.school.id %}">{{ lead.school.name }}</a>.
+    {% if lead.status == 'signed_up' %}Mark the lead Won when they pay.{% endif %}
+  </div>
+{% endif %}
+
+<div class="lead-grid">
+  <div>
+    <div class="card">
+      <h2>Who to talk to</h2>
+      <table class="facts">
+        <tr><th>Name</th><td>{{ lead.contact_name|default:"-" }}{% if lead.contact_role %} <span class="muted">({{ lead.get_contact_role_display }})</span>{% endif %}</td></tr>
+        <tr><th>Phone</th><td>{{ lead.phone|default:"-" }}</td></tr>
+        <tr><th>Email</th><td>{{ lead.email|default:"-" }}</td></tr>
+        <tr><th>Where</th><td>{% if lead.lga %}{{ lead.lga }}{% if state_label %}, {% endif %}{% endif %}{{ state_label }}{% if not lead.lga and not state_label %}-{% endif %}</td></tr>
+        <tr><th>Type of school</th><td>{{ school_type_label|default:"-" }}</td></tr>
+        <tr><th>Size</th><td>{{ lead.get_size_display|default:"-" }}</td></tr>
+      </table>
+      <div class="reach">
+        {% if lead.phone %}<a class="button" href="tel:{{ lead.phone }}">Call</a>{% endif %}
+        {% if whatsapp %}<a class="button secondary" href="{{ whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
+        {% if lead.email %}<a class="button secondary" href="mailto:{{ lead.email }}?subject=SkulGen%20for%20{{ lead.school_name|urlencode }}">Email</a>{% endif %}
+      </div>
+      {% if lead.message %}<h3 style="margin:1.25rem 0 .5rem">What they wrote / what we know</h3><div class="message-box">{{ lead.message }}</div>{% endif %}
+    </div>
+
+    <div class="card">
+      <h2>Add to the timeline</h2>
+      <form class="note-form" method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="note">
+        <div class="row" style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.5rem">
+          <select name="kind" aria-label="What it was">
+            {% for value, label in kinds %}<option value="{{ value }}" {% if value == 'call' %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          {% if lead.is_open %}<label style="display:flex;gap:.4rem;align-items:center">Then follow up on <input type="date" name="then_follow_up" min="{{ today|date:'Y-m-d' }}"></label>{% endif %}
+        </div>
+        <textarea name="text" required placeholder="What was said, what they need, what happens next."></textarea>
+        <div class="action-row"><button type="submit">Add</button></div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Timeline</h2>
+      <ul class="timeline">
+        {% for entry in timeline %}
+          <li class="{% if entry.kind == system_kind %}system{% endif %}">
+            <div class="when">{{ entry.created_at|date:"d M Y" }}<br>{{ entry.created_at|date:"H:i" }}</div>
+            <div>
+              <div class="kind">{{ entry.get_kind_display }}{% if entry.author %} <span class="muted" style="font-weight:500">· {{ entry.author.get_full_name|default:entry.author.email }}</span>{% endif %}</div>
+              <div class="text">{{ entry.text }}</div>
+            </div>
+          </li>
+        {% empty %}
+          <li><span class="muted">Nothing yet.</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  <div class="card work">
+    <h2>Where we are</h2>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="status">
+      <label for="status">Status</label>
+      <div class="row">
+        <select id="status" name="status" onchange="document.getElementById('lost-why').hidden = this.value !== 'lost'">
+          {% for value, label in statuses %}<option value="{{ value }}" {% if lead.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <button type="submit">Save</button>
+      </div>
+      <div id="lost-why" {% if lead.status != 'lost' %}hidden{% endif %}>
+        <input type="text" name="lost_reason" maxlength="300" value="{{ lead.lost_reason }}" placeholder="Why it was lost (needed)" style="width:100%">
+      </div>
+    </form>
+
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="owner">
+      <label for="owner">Looked after by</label>
+      <div class="row">
+        <select id="owner" name="owner">
+          <option value="">Nobody</option>
+          {% for person in staff %}<option value="{{ person.id }}" {% if lead.owner_id == person.id %}selected{% endif %}>{{ person.get_full_name|default:person.email }}{% if person.id == request.user.id %} (me){% endif %}</option>{% endfor %}
+        </select>
+        <button type="submit">Save</button>
+      </div>
+    </form>
+
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="follow_up">
+      <label for="next_follow_up">Next follow-up</label>
+      {% if lead.is_open %}
+        <div class="row">
+          <input type="date" id="next_follow_up" name="next_follow_up" value="{{ lead.next_follow_up|date:'Y-m-d' }}">
+          <button type="submit">Save</button>
+        </div>
+        {% if overdue %}<p class="due" style="margin:.2rem 0 0">Due {% if lead.next_follow_up == today %}today{% else %}since {{ lead.next_follow_up|date:"d M" }}{% endif %}</p>{% endif %}
+      {% else %}
+        <p class="muted" style="margin:0">None: the lead is {{ lead.get_status_display|lower }}.</p>
+      {% endif %}
+    </form>
+
+    <p class="muted" style="font-size:.8rem;margin:1rem 0 0">Last activity {{ lead.last_activity_at|ago:"never" }}.</p>
+  </div>
+</div>
+{% endblock %}

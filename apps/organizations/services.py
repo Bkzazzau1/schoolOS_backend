@@ -203,4 +203,9 @@ def provision_school(
         },
     )
 
+    # A lead with this person's email address or phone number is now a customer (apps.leads). After the commit, and never fatal.
+    from apps.leads.matching import after_school_created
+
+    after_school_created(school, actor)
+
     return school, proprietor_membership

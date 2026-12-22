@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     "apps.domains",
     "apps.notifications",
     "apps.announcements",
+    "apps.leads",
     "apps.access",
     "apps.sync",
     "apps.owner",
@@ -226,6 +227,13 @@ INVITATION_LINK_HOST = env("INVITATION_LINK_HOST", default="")
 # the web app, and the page the Android app is downloaded from.
 SIGN_IN_WEB_URL = env("SIGN_IN_WEB_URL", default="https://app.skulgen.com").rstrip("/")
 APP_DOWNLOAD_URL = env("APP_DOWNLOAD_URL", default="https://skulgen.com/download/")
+# The console's own address, for links in emails to SkulGen staff (apps.leads): the path (/console/...) is added to it.
+CONSOLE_PUBLIC_URL = env("CONSOLE_PUBLIC_URL", default="https://console.skulgen.com").rstrip("/")
+# The public website (skulgen.com): its "Request a demo" form posts to /demo-request/ here and comes back to /thanks/ there.
+# Comma-separated; the first is where people are sent back to. A page on one of these may also send the form from script.
+MARKETING_SITE_URLS = [u.strip().rstrip("/") for u in env("MARKETING_SITE_URLS", default="https://skulgen.com,https://www.skulgen.com").split(",") if u.strip()]
+# How many demo requests one internet address may send in an hour before the form says to wait.
+DEMO_REQUESTS_PER_HOUR = env.int("DEMO_REQUESTS_PER_HOUR", default=8)
 # Where an app installed from Google Play is sent to update (apps.releases).
 PLAY_STORE_URL = env("PLAY_STORE_URL", default="https://play.google.com/store/apps/details?id=com.skulgen.app")
 

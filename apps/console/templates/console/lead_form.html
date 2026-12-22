@@ -1,0 +1,88 @@
+{% extends "console/base.html" %}
+{% block title %}{% if lead %}Edit {{ lead.school_name }}{% else %}Add a lead{% endif %} · SkulGen console{% endblock %}
+{% block content %}
+<style>
+  .form-grid { display: grid; gap: 1rem; grid-template-columns: 1fr 1fr; }
+  .form-grid .wide { grid-column: 1 / -1; }
+  .field label.top { display: block; margin-bottom: .35rem; }
+  .field input, .field select, .field textarea { width: 100%; }
+  .field .hint { color: var(--muted); font-size: .78rem; margin-top: .3rem; }
+  @media (max-width: 720px) { .form-grid { grid-template-columns: 1fr; } }
+</style>
+
+{% if lead %}<p class="crumbs"><a href="{% url 'console:leads' %}">Leads</a> &rsaquo; <a href="{% url 'console:lead_detail' lead.id %}">{{ lead.school_name }}</a></p>
+{% else %}<p class="crumbs"><a href="{% url 'console:leads' %}">Leads</a></p>{% endif %}
+<div class="page-head">
+  <h1>{% if lead %}Edit details{% else %}Add a lead{% endif %}</h1>
+  <a class="button secondary" href="{% if lead %}{% url 'console:lead_detail' lead.id %}{% else %}{% url 'console:leads' %}{% endif %}">Cancel</a>
+</div>
+
+<form method="post">
+  {% csrf_token %}
+  <div class="card">
+    <h2>The school</h2>
+    <div class="form-grid">
+      <div class="field wide">
+        <label class="top" for="school_name">School name</label>
+        <input type="text" id="school_name" name="school_name" maxlength="200" required value="{{ values.school_name }}" placeholder="e.g. Bright Future Academy">
+      </div>
+      <div class="field">
+        <label class="top" for="state">State</label>
+        <select id="state" name="state"><option value="">Not known</option>
+          {% for value, label in states %}<option value="{{ value }}" {% if values.state == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label class="top" for="lga">LGA or town</label>
+        <input type="text" id="lga" name="lga" maxlength="100" value="{{ values.lga }}">
+      </div>
+      <div class="field">
+        <label class="top" for="school_type">Type of school</label>
+        <select id="school_type" name="school_type"><option value="">Not known</option>
+          {% for value, label in school_types %}<option value="{{ value }}" {% if values.school_type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label class="top" for="size">Size</label>
+        <select id="size" name="size"><option value="">Not known</option>
+          {% for value, label in sizes %}<option value="{{ value }}" {% if values.size == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Who to talk to</h2>
+    <div class="form-grid">
+      <div class="field">
+        <label class="top" for="contact_name">Name</label>
+        <input type="text" id="contact_name" name="contact_name" maxlength="200" value="{{ values.contact_name }}">
+      </div>
+      <div class="field">
+        <label class="top" for="contact_role">Their role</label>
+        <select id="contact_role" name="contact_role"><option value="">Not known</option>
+          {% for value, label in roles %}<option value="{{ value }}" {% if values.contact_role == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label class="top" for="phone">Phone</label>
+        <input type="text" id="phone" name="phone" maxlength="40" value="{{ values.phone }}" placeholder="0803 123 4567">
+      </div>
+      <div class="field">
+        <label class="top" for="email">Email</label>
+        <input type="email" id="email" name="email" maxlength="254" value="{{ values.email }}">
+        <div class="hint">A phone number or an email address is needed. When this person signs up for SkulGen with either, the lead is
+          marked signed up by itself.</div>
+      </div>
+      <div class="field wide">
+        <label class="top" for="message">What we know</label>
+        <textarea id="message" name="message" rows="4" placeholder="How we heard of them, what they use now, what they need.">{{ values.message }}</textarea>
+      </div>
+      {% if not lead %}
+      <div class="field wide"><label><input type="checkbox" name="mine" checked> I'll look after this lead</label></div>
+      {% endif %}
+    </div>
+    <div class="action-row"><button type="submit">{% if lead %}Save{% else %}Add the lead{% endif %}</button></div>
+  </div>
+</form>
+{% endblock %}
