@@ -219,6 +219,7 @@ def lead_detail(request, lead_id):
             "lead": lead,
             "tone": _TONES[lead.status],
             "state_label": STATE_LABELS.get(lead.state, ""),
+            "invited_by": _invited_by(lead),
             "school_type_label": SchoolType(lead.school_type).label if lead.school_type in SchoolType.values else "",
             "whatsapp": _whatsapp(lead),
             "timeline": lead.activities.select_related("author"),
@@ -264,3 +265,13 @@ def lead_import(request):
         "console/lead_import.html",
         {"unions": unions, "union": union, "include_chapters": include_chapters, "plan": plan, "preview": plan["new"][:100] if plan else [], "tab": "leads"},
     )
+
+
+def _invited_by(lead):
+    """The school whose invite link the lead came through (skulgen.com/?ref=CODE), if any."""
+    if not lead.referral_code:
+        return None
+    from apps.promotions.models import ReferralCode
+
+    found = ReferralCode.objects.select_related("school").filter(code=lead.referral_code).first()
+    return found.school if found else None

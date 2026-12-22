@@ -147,10 +147,9 @@ class DemoFormTests(TestCase):
         self.assertEqual(lead.status, LeadStatus.CONTACTED)  # unchanged
         self.assertEqual(lead.email, "ada@brightfuture.ng")  # filled in: it was missing
         self.assertEqual(lead.contact_name, "Mrs Ada Obi")  # never overwritten
-        latest = lead.activities.first()
-        self.assertEqual(latest.kind, ActivityKind.SYSTEM)
-        self.assertIn("Asked for a demo again", latest.text)
-        self.assertIn("Still waiting for the call!", latest.text)
+        again = lead.activities.get(text__contains="Asked for a demo again")
+        self.assertEqual(again.kind, ActivityKind.SYSTEM)
+        self.assertIn("Still waiting for the call!", again.text)
         self.assertEqual([m.subject for m in mail.outbox], ["Asked again for a demo: Bright Future Academy"])  # no second thank-you
 
     def test_a_school_we_lost_that_asks_again_is_a_new_lead(self):
@@ -175,7 +174,10 @@ class PipelineTests(TestCase):
         self.lead.refresh_from_db()
         self.assertEqual(self.lead.lost_reason, "Chose another product")
         self.assertIsNone(self.lead.next_follow_up)
-        self.assertIn("Status: New → Lost. Why: Chose another product", self.lead.activities.first().text)
+        # Looked up by its text, not as "the newest": the follow-up note can share its timestamp.
+        self.assertTrue(
+            self.lead.activities.filter(text__contains="Status: New → Lost. Why: Chose another product").exists()
+        )
         with self.assertRaisesMessage(services.LeadProblem, "This lead is closed"):
             services.follow_up(self.lead, date.today(), actor=self.ops)
         services.set_status(self.lead, LeadStatus.CONTACTED, actor=self.ops)
@@ -188,7 +190,7 @@ class PipelineTests(TestCase):
             services.assign(self.lead, outsider, actor=self.ops)
         services.assign(self.lead, self.ops, actor=self.ops)
         self.assertEqual(self.lead.owner, self.ops)
-        self.assertIn("Looked after by", self.lead.activities.first().text)
+        self.assertTrue(self.lead.activities.filter(text__contains="Looked after by").exists())
 
     def test_notes_are_kinds_a_person_records_never_system_ones(self):
         services.note(self.lead, ActivityKind.CALL, "Spoke to the proprietor; demo on Monday.", author=self.ops)
@@ -213,7 +215,7 @@ class SigningUpTests(TestCase):
         self.assertEqual((lead.status, lead.school), (LeadStatus.SIGNED_UP, school))
         self.assertIsNotNone(lead.signed_up_at)
         self.assertIsNone(lead.next_follow_up)
-        self.assertEqual(lead.activities.first().text, "Signed up for SkulGen and started Bright Future Academy.")
+        self.assertTrue(lead.activities.filter(text="Signed up for SkulGen and started Bright Future Academy.").exists())
         self.assertEqual([m.to for m in mail.outbox], [["ops@skulgen.com"]])
         self.assertEqual(mail.outbox[0].subject, "Signed up: Bright Future Academy")
 
@@ -388,7 +390,7 @@ class ConsoleLeadTests(TestCase):
         self.client.post(url, form(school_name="Bright Future Academy Kaduna", lga="Kaduna North"))
         lead.refresh_from_db()
         self.assertEqual((lead.school_name, lead.lga), ("Bright Future Academy Kaduna", "Kaduna North"))
-        self.assertEqual(lead.activities.first().text, "Details updated.")
+        self.assertTrue(lead.activities.filter(text="Details updated.").exists())
 
     def test_importing_a_union_from_the_console(self):
         state = associations.create_association(name="NAPPS Kaduna State Chapter")

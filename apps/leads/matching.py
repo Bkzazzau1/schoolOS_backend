@@ -31,10 +31,15 @@ def leads_for(user):
 
 
 def school_created(school, user) -> int:
-    """Mark the person's open leads as signed up with this school. Returns how many."""
+    """Mark the person's open leads as signed up with this school. Returns how many.
+
+    If one of them came through another school's invite link and the new school has not used an invite code yet, it joins with
+    that invite now (when the invite's rules allow it; when they do not, the lead says why)."""
     marked = 0
+    invite_code = ""
     with transaction.atomic():
         for lead in leads_for(user).select_for_update():
+            invite_code = invite_code or lead.referral_code
             lead.status = LeadStatus.SIGNED_UP
             lead.school = school
             lead.signed_up_at = timezone.now()
@@ -47,7 +52,27 @@ def school_created(school, user) -> int:
                 from . import emails
 
                 transaction.on_commit(lambda lead=lead: emails.tell_owner_signed_up(lead))
+        if invite_code:
+            _join_invite(school, user, invite_code)
     return marked
+
+
+def _join_invite(school, user, code: str) -> None:
+    from apps.promotions.models import Referral, ReferralCode
+    from apps.promotions.referrals import join_with
+    from apps.promotions.rewards import RewardProblem
+
+    invite = ReferralCode.objects.select_related("school").filter(code=code).first()
+    if invite is None or Referral.objects.filter(referred=school).exists():
+        return
+    try:
+        with transaction.atomic():
+            join_with(school, invite, actor=user, how="website")
+        text = f"{school.name} joined with {invite.school.name}'s invite ({code})."
+    except RewardProblem as problem:
+        text = f"{school.name} could not join with the invite {code}: {problem.message}"
+    for lead in Lead.objects.filter(school=school, referral_code=code):
+        LeadActivity.objects.create(lead=lead, kind=ActivityKind.SYSTEM, text=text)
 
 
 def after_school_created(school, user) -> None:

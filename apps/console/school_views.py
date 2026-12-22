@@ -10,6 +10,7 @@ from apps.organizations.closure import ClosureError, close_school, reopen_organi
 from apps.schools.models import School
 from apps.schools.places import STATES, set_place
 
+from .promo_views import handle_reward_action, school_rewards
 from .school_profile import school_profile, with_list_figures
 
 #: Which schools a list shows: open ones unless asked otherwise.
@@ -75,6 +76,7 @@ def school_detail(request, school_id):
             "school": school,
             "organization": school.organization,
             "profile": school_profile(school),
+            "rewards": school_rewards(school),
             "states": STATES,
         },
     )
@@ -82,6 +84,8 @@ def school_detail(request, school_id):
 
 def _handle_school_action(request, school) -> None:
     action = request.POST.get("action")
+    if handle_reward_action(request, school, action):
+        return
     try:
         if action == "set_place":
             set_place(school, state=request.POST.get("state"), lga=request.POST.get("lga"))

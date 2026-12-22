@@ -52,6 +52,7 @@
         <tr><th>Where</th><td>{% if lead.lga %}{{ lead.lga }}{% if state_label %}, {% endif %}{% endif %}{{ state_label }}{% if not lead.lga and not state_label %}-{% endif %}</td></tr>
         <tr><th>Type of school</th><td>{{ school_type_label|default:"-" }}</td></tr>
         <tr><th>Size</th><td>{{ lead.get_size_display|default:"-" }}</td></tr>
+        {% if lead.referral_code %}<tr><th>Invite code</th><td>{{ lead.referral_code }}{% if invited_by %} <span class="muted">({{ invited_by.name }})</span>{% endif %}</td></tr>{% endif %}
       </table>
       <div class="reach">
         {% if lead.phone %}<a class="button" href="tel:{{ lead.phone }}">Call</a>{% endif %}

@@ -201,6 +201,26 @@ def open_lead_for(phone_normalized: str, email: str) -> Lead | None:
     return Lead.objects.filter(match, status__in=OPEN_STATUSES).order_by("-created_at").first()
 
 
+def _invite_code(raw) -> str:
+    """An invite code from skulgen.com/?ref=CODE, if it is one (anything else is dropped)."""
+    from apps.promotions.codes import normalize
+    from apps.promotions.models import ReferralCode
+
+    code = normalize(raw)[:20]
+    return code if code and ReferralCode.objects.filter(code=code).exists() else ""
+
+
+def _note_invite(lead: Lead, code: str) -> None:
+    if not code or lead.referral_code:
+        return
+    from apps.promotions.models import ReferralCode
+
+    invite = ReferralCode.objects.select_related("school").get(code=code)
+    lead.referral_code = code
+    lead.save(update_fields=["referral_code", "updated_at"])
+    _system(lead, f"Came with {invite.school.name}'s invite code ({code}). When they start a school, it joins with that invite.")
+
+
 #: Details a repeat request may fill in when the lead does not have them yet (never overwrites what staff wrote).
 _FILL_IN = ("contact_name", "contact_role", "phone", "phone_normalized", "email", "state", "lga", "school_type", "size")
 
@@ -214,14 +234,17 @@ def from_website(data: dict) -> tuple[Lead, bool]:
     from . import emails
 
     details = clean(data)
+    invite = _invite_code(data.get("ref"))
     with transaction.atomic():
         lead = open_lead_for(details["phone_normalized"], details["email"])
         if lead is None:
             lead = create(data, source=LeadSource.WEBSITE)
+            _note_invite(lead, invite)
             transaction.on_commit(lambda: emails.tell_team(lead.id, again=False))
             transaction.on_commit(lambda: emails.thank_requester(lead.id))
             return lead, True
         lead = Lead.objects.select_for_update().get(pk=lead.pk)
+        _note_invite(lead, invite)
         filled = [field for field in _FILL_IN if not getattr(lead, field) and details[field]]
         for field in filled:
             setattr(lead, field, details[field])

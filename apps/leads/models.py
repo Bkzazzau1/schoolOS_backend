@@ -66,6 +66,8 @@ class Lead(models.Model):
     size = models.CharField(max_length=20, choices=SchoolSize.choices, blank=True)
     #: What they wrote on the form, or what the person adding it knew.
     message = models.TextField(blank=True)
+    #: The invite code the visitor came to skulgen.com with (?ref=CODE): when they start a school, it joins with that invite.
+    referral_code = models.CharField(max_length=20, blank=True)
 
     source = models.CharField(max_length=10, choices=LeadSource.choices)
     union = models.ForeignKey("transferverify.SchoolProprietorAssociation", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

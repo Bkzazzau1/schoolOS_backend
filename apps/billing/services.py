@@ -1,4 +1,5 @@
 import uuid
+from dataclasses import replace
 
 from django.db import transaction
 from django.utils import timezone
@@ -487,6 +488,11 @@ def issue_latest_usage_invoice(organization: Organization) -> BillingInvoice:
     if existing is not None:
         return existing
 
+    from apps.promotions.rewards import record_uses, take_rewards
+
+    # Free months and discounts the school earned (promo codes, invites) come off last, after every other price rule.
+    fee, rewards_taken = take_rewards(sf.school_id, sf.fee, period_start=snapshot.period_start, period_end=snapshot.period_end)
+    sf = replace(sf, fee=fee)
     amount_due = sf.fee.fixed_fee_minor
     now = timezone.now()
     invoice = BillingInvoice.objects.create(
@@ -530,6 +536,9 @@ def issue_latest_usage_invoice(organization: Organization) -> BillingInvoice:
         period_start=snapshot.period_start,
         period_end=snapshot.period_end,
     )
+    if rewards_taken:
+        invoice.metadata["rewards"] = record_uses(invoice, rewards_taken)
+        invoice.save(update_fields=["metadata"])
     SubscriptionEvent.objects.create(
         subscription=subscription,
         event="invoice_issued",

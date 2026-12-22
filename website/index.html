@@ -86,6 +86,11 @@
   .demo-form .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
   @media (max-width: 640px) { .demo-form .fields { grid-template-columns: 1fr; } .demo-form { padding: 1.5rem 1.1rem; } }
 
+  /* Shown when someone arrives through another school's invite link (skulgen.com/?ref=CODE). */
+  .invite { max-width: 40rem; margin: 1.6rem auto 0; background: #E6FAF3; color: var(--navy); border: 1.5px solid rgba(0,200,150,.45);
+    border-radius: 1rem; padding: 1rem 1.25rem; font-size: .98rem; text-align: left; }
+  .invite strong.code { font-size: 1.15rem; letter-spacing: .06em; background: #fff; border-radius: .4rem; padding: .1rem .5rem; }
+
   footer { border-top: 1px solid #eceef2; padding: 2.5rem 0; }
   footer .row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
   footer img { height: 24px; }
@@ -116,6 +121,7 @@
         <a class="button ghost" href="#features">See what's included</a>
         <a class="button ghost" href="/download/">Download for Android</a>
       </div>
+      <p class="invite" id="invite" hidden></p>
     </div>
   </section>
 
@@ -231,6 +237,7 @@
             <label for="message">What would you like SkulGen to help with? <span class="opt">(optional)</span></label>
             <textarea id="message" name="message" maxlength="3000" placeholder="e.g. Collecting fees, results and report cards, keeping parents informed..."></textarea>
           </div>
+          <input type="hidden" name="ref" id="ref">
           <div class="trap" aria-hidden="true">
             <label for="website">Leave this empty</label>
             <input id="website" name="website" tabindex="-1" autocomplete="off">
@@ -254,6 +261,32 @@
 </footer>
 
 <script>
+  // An invite link from another school (skulgen.com/?ref=CODE): show the code, remember it for 30 days, and send it with the form.
+  (function () {
+    var key = "skulgen-invite", code = "";
+    try {
+      var match = /[?&]ref=([A-Za-z0-9 -]{4,24})(&|$)/.exec(window.location.search);
+      if (match) {
+        code = decodeURIComponent(match[1]).replace(/[\s-]/g, "").toUpperCase();
+        window.localStorage.setItem(key, JSON.stringify({ code: code, at: Date.now() }));
+      } else {
+        var kept = JSON.parse(window.localStorage.getItem(key) || "null");
+        if (kept && Date.now() - kept.at < 30 * 86400000 && /^[A-Z0-9]{4,20}$/.test(kept.code)) code = kept.code;
+      }
+    } catch (e) { /* private browsing: the code still shows for this visit */ }
+    if (!/^[A-Z0-9]{4,20}$/.test(code)) return;
+    document.getElementById("ref").value = code;
+    var box = document.getElementById("invite");
+    box.appendChild(document.createTextNode("A school invited you to SkulGen. Your invite code is "));
+    var strong = document.createElement("strong");
+    strong.className = "code";
+    strong.textContent = code;
+    box.appendChild(strong);
+    box.appendChild(document.createTextNode(". Type it when you create your school in the SkulGen app and your school gets a welcome reward. "
+      + "Or request a demo below and we will set it up with you."));
+    box.hidden = false;
+  })();
+
   // Without this the form still works: it goes to the server and comes back to /thanks/. With it, a problem is shown here.
   (function () {
     var form = document.getElementById("demo-form");

@@ -1,0 +1,62 @@
+{% extends "console/base.html" %}
+{% load console_extras %}
+{% block title %}{{ promo.code }} · SkulGen console{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{% url 'console:promo_codes' %}">Promo codes</a></p>
+<div class="page-head" style="margin-bottom:.5rem">
+  <h1 style="letter-spacing:.03em">{{ promo.code }}</h1>
+  <span><span class="pill tone-{{ promo.tone }}">{{ promo.state }}</span></span>
+</div>
+<p class="subtitle" style="margin-bottom:1.5rem">{{ promo.reward_label }}{% if promo.note %} &middot; {{ promo.note }}{% endif %}</p>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>The code</h2>
+    <table class="facts">
+      <tr><th>Gives</th><td>{{ promo.reward_label }} off a school's SkulGen bills</td></tr>
+      <tr><th>Works</th><td>{% if promo.starts_on or promo.ends_on %}{{ promo.starts_on|date:"j M Y"|default:"From when it was made" }} to {{ promo.ends_on|date:"j M Y"|default:"no end" }}{% else %}Any time{% endif %}</td></tr>
+      <tr><th>Schools that used it</th><td>{{ promo.uses }}{% if promo.max_uses %} of {{ promo.max_uses }} allowed{% else %} (no limit){% endif %}</td></tr>
+      <tr><th>Who may use it</th><td>{% if promo.new_schools_only %}Only schools that have not had a SkulGen bill yet{% else %}Any school, once{% endif %}</td></tr>
+      <tr><th>Made</th><td class="muted">{{ promo.created_at|date:"j M Y" }}{% if promo.created_by %} by {{ promo.created_by.get_full_name|default:promo.created_by.email }}{% endif %}</td></tr>
+    </table>
+    <div class="action-row" style="margin-top:1rem">
+      <a class="button secondary" href="{% url 'console:promo_edit' promo.id %}">Edit</a>
+      <form method="post" style="display:inline">{% csrf_token %}
+        {% if promo.is_active %}
+          <input type="hidden" name="action" value="switch_off"><button type="submit" class="button secondary">Switch off</button>
+        {% else %}
+          <input type="hidden" name="action" value="switch_on"><button type="submit">Switch on again</button>
+        {% endif %}
+      </form>
+    </div>
+    <p class="muted" style="margin:.75rem 0 0">Switching a code off stops new schools using it. Schools that already used it keep their reward.</p>
+  </div>
+  <div class="card">
+    <h2>Share it</h2>
+    <p>Tell schools: <em>"Use the code <strong>{{ promo.code }}</strong> when you create your school in the SkulGen app, and get {{ promo.reward_label }}."</em></p>
+    <p class="muted">Schools already on SkulGen can add it in the app: Subscription &rsaquo; Rewards and invites.</p>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Schools that used it</h2>
+  {% if redemptions %}
+    <table>
+      <thead><tr><th>School</th><th>Used</th><th>By</th><th class="num">Months left</th><th class="num">Taken off bills</th></tr></thead>
+      <tbody>
+      {% for r in redemptions %}
+        <tr>
+          <td><a class="row-link" href="{% url 'console:school_detail' r.school.id %}">{{ r.school.name }}</a></td>
+          <td class="muted">{{ r.created_at|date:"j M Y, H:i" }}</td>
+          <td class="muted">{{ r.redeemed_by.email|default:"-" }}</td>
+          <td class="num">{% if r.reward.cancelled_at %}<span class="pill tone-muted">Cancelled</span>{% else %}{{ r.reward.months_left }} of {{ r.reward.months }}{% endif %}</td>
+          <td class="num">{{ r.taken_off|default:0|money }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No school has used this code yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

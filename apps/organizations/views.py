@@ -120,7 +120,13 @@ class OrganizationSchoolsView(APIView):
             raise ValidationError({"message": "Choose the school's state from the list."})
         if not isinstance(lga, str):
             raise ValidationError({"message": "Enter the school's LGA."})
+        # A promo code or another school's invite code, typed while creating the school (builds from 36 on). A code that
+        # cannot be used stops the whole creation, so the owner can correct it or clear it rather than lose the reward.
+        code = payload.get("code") or ""
+        if not isinstance(code, str):
+            raise ValidationError({"message": "Enter the code as text."})
 
+        code_message = ""
         with transaction.atomic():
             school, membership = provision_school(
                 actor=request.user,
@@ -131,10 +137,19 @@ class OrganizationSchoolsView(APIView):
             )
             if state or lga:
                 set_place(school, state=state, lga=lga)
+            if code.strip():
+                from apps.promotions.codes import use_code
+                from apps.promotions.rewards import RewardProblem
+
+                try:
+                    code_message = use_code(school, code, actor=request.user, how="app")["message"]
+                except RewardProblem as problem:
+                    raise ValidationError({"message": problem.message, "field": "code"}) from problem
         return Response(
             {
                 "school": _school_payload(school),
                 "membership": serialize_school_membership(membership),
+                "codeMessage": code_message,
             },
             status=status.HTTP_201_CREATED,
         )

@@ -1,0 +1,43 @@
+{% extends "console/base.html" %}
+{% load console_extras %}
+{% block title %}Promo codes · SkulGen console{% endblock %}
+{% block content %}
+{% include "console/_marketing_tabs.html" %}
+<div class="page-head">
+  <div>
+    <h1>Promo codes</h1>
+    <p class="muted" style="margin:.35rem 0 0">A code gives free months or a discount off a school's SkulGen bills. Schools type it when they
+      create their school in the app, or later on their Subscription page. The reward comes off their bills by itself.</p>
+  </div>
+  <a class="button" href="{% url 'console:promo_new' %}">Make a promo code</a>
+</div>
+
+<div class="stat-grid" style="margin-bottom:1.5rem">
+  <div class="stat hero"><div class="n">{{ working }}</div><div class="label">Codes working today</div></div>
+  <div class="stat"><div class="n">{{ schools }}</div><div class="label">Schools that used a code</div></div>
+  <div class="stat"><div class="n">{{ months_given }}</div><div class="label">Months given with codes</div></div>
+  <div class="stat"><div class="n" style="font-size:1.15rem;padding-top:.45rem">{{ taken_off_minor|money }}</div><div class="label">Taken off bills so far</div></div>
+</div>
+
+<div class="card">
+  {% if promos %}
+    <table>
+      <thead><tr><th>Code</th><th>Gives</th><th>For</th><th class="num">Schools</th><th>Dates</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for promo in promos %}
+        <tr>
+          <td><a class="row-link" href="{% url 'console:promo_detail' promo.id %}"><strong>{{ promo.code }}</strong></a></td>
+          <td>{{ promo.reward_label }}</td>
+          <td class="muted">{{ promo.note|default:"-" }}{% if promo.new_schools_only %}<br><span class="pill tone-info">New schools only</span>{% endif %}</td>
+          <td class="num">{{ promo.uses }}{% if promo.max_uses %} <span class="muted">of {{ promo.max_uses }}</span>{% endif %}</td>
+          <td class="muted">{% if promo.starts_on or promo.ends_on %}{{ promo.starts_on|date:"j M Y"|default:"Now" }} to {{ promo.ends_on|date:"j M Y"|default:"no end" }}{% else %}Any time{% endif %}</td>
+          <td><span class="pill tone-{{ promo.tone }}">{{ promo.state }}</span></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No promo codes yet. Make one for a launch, a union's members or an event, then share it on WhatsApp, in a campaign or on a flyer.</p>
+  {% endif %}
+</div>
+{% endblock %}

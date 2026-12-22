@@ -6,6 +6,7 @@ checking the provider's own reported amount and currency against what this attem
 
 import hashlib
 import json
+import logging
 import uuid
 from datetime import timedelta
 
@@ -26,6 +27,8 @@ from .models import (
 )
 from .providers import PaymentProviderError, provider_for
 from .services import transition_subscription
+
+logger = logging.getLogger(__name__)
 
 _OPEN_ATTEMPT_STATUSES = (PaymentAttemptStatus.INITIALIZED, PaymentAttemptStatus.PENDING)
 
@@ -146,6 +149,18 @@ def _create_payment_attempt(
     return attempt, None
 
 
+def _reward_inviter(invoice) -> None:
+    """If this is the first paid bill of a school another school invited, that school earns its reward
+    (apps.promotions.referrals). Never allowed to undo the payment itself: a failure is logged and the payment stands."""
+    from apps.promotions.referrals import invoice_paid
+
+    try:
+        with transaction.atomic():
+            invoice_paid(invoice)
+    except Exception:  # noqa: BLE001
+        logger.exception("Could not reward the school that invited the payer of invoice %s", invoice.number)
+
+
 @transaction.atomic
 def settle_payment_attempt(
     reference: str,
@@ -216,6 +231,7 @@ def settle_payment_attempt(
         invoice.status = InvoiceStatus.PAID
         invoice.paid_at = now
         invoice.save(update_fields=["amount_paid_minor", "status", "paid_at"])
+        _reward_inviter(invoice)
 
         subscription = invoice.subscription
         target_status = (

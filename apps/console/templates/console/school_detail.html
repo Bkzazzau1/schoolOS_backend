@@ -233,6 +233,52 @@
   </div>
 
   <div class="card">
+    <h2>Rewards and invites</h2>
+    <table class="facts">
+      <tr><th>Rewards to spend</th><td>{% if rewards.months_left %}<strong>{{ rewards.months_left }} month{{ rewards.months_left|pluralize }}</strong> of free time or discount{% else %}None{% endif %}</td></tr>
+      <tr><th>Taken off bills so far</th><td>{{ rewards.taken_off_minor|money }}</td></tr>
+      <tr><th>Its invite code</th><td>{% if rewards.invite_code %}<strong>{{ rewards.invite_code }}</strong>{% else %}-{% endif %}</td></tr>
+      <tr><th>Joined with an invite from</th><td>{% if rewards.joined_with %}<a class="row-link" href="{% url 'console:school_detail' rewards.joined_with.referrer.id %}">{{ rewards.joined_with.referrer.name }}</a> <span class="muted">({{ rewards.joined_with.get_status_display|lower }})</span>{% else %}-{% endif %}</td></tr>
+      <tr><th>Schools it invited</th><td>{{ rewards.invited }}{% if rewards.invited %} <span class="muted">({{ rewards.invited_paid }} paid)</span>{% endif %} &middot; <a href="{% url 'console:referrals' %}">All referrals</a></td></tr>
+    </table>
+    {% if rewards.rewards %}
+      <table style="margin-top:1rem">
+        <thead><tr><th>Reward</th><th>From</th><th class="num">Months left</th><th></th></tr></thead>
+        <tbody>
+        {% for r in rewards.rewards %}
+          <tr>
+            <td>{{ r.label }}<br><span class="muted">{{ r.created_at|date:"j M Y" }}</span></td>
+            <td class="muted">{{ r.from_text }}</td>
+            <td class="num">{% if r.status == "cancelled" %}<span class="pill tone-muted">Cancelled</span>{% elif r.status == "used" %}<span class="pill tone-muted">Used</span>{% else %}{{ r.months_left }} of {{ r.months }}{% endif %}</td>
+            <td>{% if r.status == "active" %}
+              <details class="cancel"><summary class="muted" style="cursor:pointer">Cancel</summary>
+                <form method="post" class="action-row" style="margin-top:.4rem">{% csrf_token %}
+                  <input type="hidden" name="action" value="cancel_reward"><input type="hidden" name="reward_id" value="{{ r.id }}">
+                  <input type="text" name="reason" required maxlength="300" placeholder="Why" size="14">
+                  <button type="submit" class="button secondary">Cancel the rest</button>
+                </form>
+              </details>
+            {% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+    {% if school.is_active %}
+    <details style="margin-top:1rem"><summary style="cursor:pointer;font-weight:700">Give free months or a discount</summary>
+      <form method="post" class="action-row" style="margin-top:.6rem;flex-wrap:wrap">{% csrf_token %}
+        <input type="hidden" name="action" value="give_reward">
+        <label>Discount % <input type="number" name="percent_off" min="1" max="100" value="100" style="width:5rem"></label>
+        <label>for <input type="number" name="months" min="1" max="{{ rewards.max_months }}" value="1" style="width:4.5rem"> months</label>
+        <input type="text" name="note" required maxlength="300" placeholder="Why (the school sees this)" size="24">
+        <button type="submit">Give</button>
+      </form>
+      <p class="muted" style="margin:.4rem 0 0">100% is free months. It comes off this school's next SkulGen bills by itself.</p>
+    </details>
+    {% endif %}
+  </div>
+
+  <div class="card">
     <h2>School fees collection</h2>
     <p class="section-note">The school's own money from parents, through SkulGen.</p>
     {% if fees.unavailable %}<p class="muted">This part could not be loaded.</p>{% else %}

@@ -38,8 +38,12 @@ def _create_school_invoice_locked(
     automatic invoicing route (org-wide multi-school periods, and independent per-school term
     periods) shares, so they can never drift into issuing a school's charge differently."""
 
+    from apps.promotions.rewards import record_uses, take_rewards
+
     plan = subscription.plan
     due_at = now + timedelta(days=policy.invoice_due_days)
+    # Free months and discounts the school earned (promo codes, invites) come off last, after every other price rule.
+    fee, rewards_taken = take_rewards(school_id, fee, period_start=period_start, period_end=period_end)
     amount_due = fee.fixed_fee_minor
     invoice = BillingInvoice.objects.create(
         organization=subscription.organization,
@@ -84,6 +88,9 @@ def _create_school_invoice_locked(
         period_start=period_start,
         period_end=period_end,
     )
+    if rewards_taken:
+        invoice.metadata["rewards"] = record_uses(invoice, rewards_taken)
+        invoice.save(update_fields=["metadata"])
     SubscriptionEvent.objects.create(
         subscription=subscription,
         event="automatic_invoice_issued",

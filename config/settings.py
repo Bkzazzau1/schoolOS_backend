@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.announcements",
     "apps.leads",
+    "apps.promotions",
     "apps.access",
     "apps.sync",
     "apps.owner",

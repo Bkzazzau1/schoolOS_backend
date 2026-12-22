@@ -1,0 +1,76 @@
+{% extends "console/base.html" %}
+{% block title %}{% if promo %}Edit {{ promo.code }}{% else %}Make a promo code{% endif %} · SkulGen console{% endblock %}
+{% block content %}
+<style>
+  .form-grid { display: grid; gap: 1rem; grid-template-columns: 1fr 1fr; }
+  .form-grid .wide { grid-column: 1 / -1; }
+  .field label.top { display: block; margin-bottom: .35rem; }
+  .field input, .field select { width: 100%; }
+  .field .hint { color: var(--muted); font-size: .78rem; margin-top: .3rem; }
+  .check { display: flex; gap: .5rem; align-items: center; }
+  .check input { width: auto; }
+  @media (max-width: 720px) { .form-grid { grid-template-columns: 1fr; } }
+</style>
+
+<p class="crumbs"><a href="{% url 'console:promo_codes' %}">Promo codes</a>{% if promo %} &rsaquo; <a href="{% url 'console:promo_detail' promo.id %}">{{ promo.code }}</a>{% endif %}</p>
+<div class="page-head">
+  <h1>{% if promo %}Edit {{ promo.code }}{% else %}Make a promo code{% endif %}</h1>
+  <a class="button secondary" href="{% if promo %}{% url 'console:promo_detail' promo.id %}{% else %}{% url 'console:promo_codes' %}{% endif %}">Cancel</a>
+</div>
+
+<form method="post">
+  {% csrf_token %}
+  <div class="card">
+    <h2>The code and what it gives</h2>
+    <div class="form-grid">
+      <div class="field wide">
+        <label class="top" for="code">Code</label>
+        <input type="text" id="code" name="code" maxlength="24" required value="{{ values.code }}" placeholder="LAUNCH2027"
+               style="text-transform:uppercase;font-weight:700;letter-spacing:.04em" {% if used %}readonly{% endif %}>
+        <div class="hint">{% if used %}Schools have used this code, so its letters stay as they are.{% else %}4 to 20 letters and numbers. Schools can type it in small letters or with spaces; it still works.{% endif %}</div>
+      </div>
+      <div class="field">
+        <label class="top" for="percent_off">Discount (%)</label>
+        <input type="number" id="percent_off" name="percent_off" min="1" max="100" required value="{{ values.percent_off }}">
+        <div class="hint">100 means free months. 20 means 20% off.</div>
+      </div>
+      <div class="field">
+        <label class="top" for="months">For how many months</label>
+        <input type="number" id="months" name="months" min="1" max="{{ max_months }}" required value="{{ values.months }}">
+        <div class="hint">Months of SkulGen bills. A 3-month term with 1 free month costs two thirds of its price.</div>
+      </div>
+      <div class="field wide">
+        <label class="top" for="note">Who it is for (only SkulGen staff see this)</label>
+        <input type="text" id="note" name="note" maxlength="300" value="{{ values.note }}" placeholder="e.g. Kano proprietors' meeting, January">
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Limits</h2>
+    <div class="form-grid">
+      <div class="field">
+        <label class="top" for="starts_on">First day it works</label>
+        <input type="date" id="starts_on" name="starts_on" value="{{ values.starts_on }}">
+        <div class="hint">Empty: from today.</div>
+      </div>
+      <div class="field">
+        <label class="top" for="ends_on">Last day it works</label>
+        <input type="date" id="ends_on" name="ends_on" value="{{ values.ends_on }}">
+        <div class="hint">Empty: no end.</div>
+      </div>
+      <div class="field">
+        <label class="top" for="max_uses">How many schools may use it</label>
+        <input type="number" id="max_uses" name="max_uses" min="1" value="{{ values.max_uses }}" placeholder="No limit">
+      </div>
+      <div class="field">
+        <label class="top">&nbsp;</label>
+        <label class="check"><input type="checkbox" name="new_schools_only" {% if values.new_schools_only %}checked{% endif %}> Only schools that have not had a SkulGen bill yet</label>
+      </div>
+    </div>
+    <p class="muted" style="margin:1rem 0 0">Each school can use a code once. Changing a code later only affects schools that use it from then on.</p>
+  </div>
+
+  <div class="action-row"><button type="submit">{% if promo %}Save changes{% else %}Make the code{% endif %}</button></div>
+</form>
+{% endblock %}

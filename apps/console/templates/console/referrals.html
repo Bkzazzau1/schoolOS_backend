@@ -1,0 +1,126 @@
+{% extends "console/base.html" %}
+{% load console_extras %}
+{% block title %}Referrals · SkulGen console{% endblock %}
+{% block content %}
+<style>
+  .form-grid { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .field label.top { display: block; margin-bottom: .35rem; }
+  .field input { width: 100%; }
+  .field .hint { color: var(--muted); font-size: .78rem; margin-top: .3rem; }
+  .check { display: flex; gap: .5rem; align-items: center; }
+  .check input { width: auto; }
+  .quick { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; }
+  .quick a { font-size: .82rem; font-weight: 700; text-decoration: none; padding: .3rem .75rem; border-radius: 999px; background: #EEF0F3; color: var(--ink); }
+  .quick a.on { background: var(--navy); color: #fff; }
+  details.cancel summary { cursor: pointer; color: var(--critical); font-size: .82rem; font-weight: 700; }
+  details.cancel form { display: flex; gap: .4rem; margin-top: .4rem; }
+  @media (max-width: 720px) { .form-grid { grid-template-columns: 1fr; } }
+</style>
+
+{% include "console/_marketing_tabs.html" %}
+<div class="page-head">
+  <div>
+    <h1>Referrals</h1>
+    <p class="muted" style="margin:.35rem 0 0">Every school has its own invite code in the app (Subscription &rsaquo; Rewards and invites), which it
+      shares on WhatsApp. A new school that joins with it gets a welcome reward at once. The school that invited it is rewarded
+      when the new school pays its first SkulGen bill, so made-up schools earn nothing.</p>
+  </div>
+</div>
+
+<div class="stat-grid" style="margin-bottom:1.5rem">
+  <div class="stat hero"><div class="n">{{ total }}</div><div class="label">Schools invited</div></div>
+  <div class="stat"><div class="n">{{ counts.waiting }}</div><div class="label">Waiting for their first payment</div></div>
+  <div class="stat"><div class="n">{{ counts.rewarded }}</div><div class="label">Paid, inviter rewarded</div></div>
+  <div class="stat"><div class="n">{{ counts.cancelled }}</div><div class="label">Cancelled</div></div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>What an invite earns</h2>
+    <p>{% if program.is_active %}<span class="pill tone-good">Invites are on</span>{% else %}<span class="pill tone-muted">Invites are off</span>{% endif %}
+      The inviting school gets <strong>{{ referrer_label }}</strong>.
+      {% if welcome_label %}The new school gets <strong>{{ welcome_label }}</strong>.{% else %}The new school gets no welcome reward.{% endif %}</p>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="program">
+      <div class="form-grid">
+        <div class="field">
+          <label class="top" for="referrer_percent_off">Inviting school: discount (%)</label>
+          <input type="number" id="referrer_percent_off" name="referrer_percent_off" min="1" max="100" value="{{ program.referrer_percent_off }}">
+        </div>
+        <div class="field">
+          <label class="top" for="referrer_months">for months</label>
+          <input type="number" id="referrer_months" name="referrer_months" min="1" max="{{ max_months }}" value="{{ program.referrer_months }}">
+        </div>
+        <div class="field">
+          <label class="top" for="welcome_percent_off">New school: discount (%)</label>
+          <input type="number" id="welcome_percent_off" name="welcome_percent_off" min="1" max="100" value="{{ program.welcome_percent_off }}">
+        </div>
+        <div class="field">
+          <label class="top" for="welcome_months">for months</label>
+          <input type="number" id="welcome_months" name="welcome_months" min="0" max="{{ max_months }}" value="{{ program.welcome_months }}">
+          <div class="hint">0: no welcome reward.</div>
+        </div>
+      </div>
+      <p class="muted" style="margin:.75rem 0">100% means free months.</p>
+      <label class="check"><input type="checkbox" name="is_active" {% if program.is_active %}checked{% endif %}> Schools can join with invite codes</label>
+      <div class="action-row" style="margin-top:1rem"><button type="submit">Save</button></div>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Schools that invite most</h2>
+    {% if top %}
+      <table>
+        <thead><tr><th>School</th><th class="num">Invited</th><th class="num">Paid</th></tr></thead>
+        <tbody>
+        {% for t in top %}
+          <tr><td><a class="row-link" href="{% url 'console:school_detail' t.referrer__id %}">{{ t.referrer__name }}</a></td><td class="num">{{ t.invited }}</td><td class="num">{{ t.rewarded }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">No school has invited another yet.</p>
+    {% endif %}
+    <p class="muted" style="margin:1rem 0 0">A school can use an invite code only in its first 30 days, before its first SkulGen bill, and never one
+      from a school in its own account.</p>
+  </div>
+</div>
+
+<div class="card">
+  <div class="quick">
+    <a class="{% if not which %}on{% endif %}" href="?">All</a>
+    {% for value, label in statuses %}<a class="{% if which == value %}on{% endif %}" href="?status={{ value }}">{{ label }}</a>{% endfor %}
+  </div>
+  {% if rows %}
+    <table>
+      <thead><tr><th>New school</th><th>Invited by</th><th>Code</th><th>How</th><th>Joined</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <td><a class="row-link" href="{% url 'console:school_detail' r.referred.id %}">{{ r.referred.name }}</a></td>
+          <td><a class="row-link" href="{% url 'console:school_detail' r.referrer.id %}">{{ r.referrer.name }}</a></td>
+          <td class="muted">{{ r.code }}</td>
+          <td class="muted">{% if r.how == "website" %}Website link{% else %}In the app{% endif %}</td>
+          <td class="muted">{{ r.created_at|date:"j M Y" }}</td>
+          <td>
+            {% if r.status == "rewarded" %}<span class="pill tone-good">Rewarded</span> <span class="muted">{{ r.rewarded_at|date:"j M Y" }}</span>
+            {% elif r.status == "cancelled" %}<span class="pill tone-muted">Cancelled</span> <span class="muted">{{ r.cancelled_reason }}</span>
+            {% else %}<span class="pill tone-warn">Waiting for first payment</span>
+              <details class="cancel"><summary>Cancel this invite</summary>
+                <form method="post">{% csrf_token %}
+                  <input type="hidden" name="action" value="cancel"><input type="hidden" name="referral_id" value="{{ r.id }}">
+                  <input type="text" name="reason" required maxlength="300" placeholder="Why (e.g. same proprietor)">
+                  <button type="submit" class="button secondary">Cancel invite</button>
+                </form>
+              </details>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No invites{% if which %} with this status{% endif %} yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
