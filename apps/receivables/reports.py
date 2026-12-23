@@ -59,15 +59,18 @@ def rollup(receivables, figures: dict, *, today: date) -> list[dict]:
     return lines
 
 
-def _live(school, session=None):
+def _live(school, session=None, families=None):
     rows = StudentReceivable.objects.filter(school=school).exclude(status=ReceivableStatus.VOID).select_related("session", "term")
+    if families is not None:
+        rows = rows.filter(family_id__in=families)
     return rows.filter(session=session) if session is not None else rows
 
 
-def by_term(school, *, session=None, today: date | None = None) -> dict:
-    """The school's charges by session and term, with totals."""
+def by_term(school, *, session=None, today: date | None = None, families=None) -> dict:
+    """The school's charges by session and term, with totals. `families`, when given, narrows it to those
+    families (one campus's - apps.owner.jobs.campus.family_ids)."""
     today = today or periods.school_today()
-    receivables = list(_live(school, session))
+    receivables = list(_live(school, session, families))
     lines = rollup(receivables, ledger.positions(receivables), today=today)
     totals = {k: sum(line[k] for line in lines) for k in ("charges", "grossMinor", "adjustmentsMinor", "netMinor", "paidMinor", "outstandingMinor", "overdueMinor")}
     totals["arrearsMinor"] = sum(line["outstandingMinor"] for line in lines if line["isPast"])
@@ -75,10 +78,13 @@ def by_term(school, *, session=None, today: date | None = None) -> dict:
     return {"periods": lines, "totals": totals, "currency": "NGN", "asOf": today.isoformat()}
 
 
-def school_credit(school) -> int:
-    """Credit families hold, added up across the school."""
+def school_credit(school, families=None) -> int:
+    """Credit families hold, added up across the school (or across `families`)."""
     balance = 0
-    for row in FamilyCreditEntry.objects.filter(school=school).values("kind").annotate(total=Sum("amount_minor")):
+    entries = FamilyCreditEntry.objects.filter(school=school)
+    if families is not None:
+        entries = entries.filter(family_id__in=families)
+    for row in entries.values("kind").annotate(total=Sum("amount_minor")):
         if row["kind"] in CREDIT_IN:
             balance += row["total"]
         elif row["kind"] in CREDIT_OUT:
@@ -86,14 +92,15 @@ def school_credit(school) -> int:
     return balance
 
 
-def school_position(school, *, today: date | None = None) -> dict:
+def school_position(school, *, today: date | None = None, families=None) -> dict:
     """What the school is owed right now, by period. `available` is false until the school has raised any charge:
-    a school with no fee ledger has no figures to show, and shows none."""
+    a school with no fee ledger has no figures to show, and shows none. `families`, when given, narrows it to those
+    families (one campus's)."""
     today = today or periods.school_today()
-    if not StudentReceivable.objects.filter(school=school).exclude(status=ReceivableStatus.VOID).exists():
+    if not _live(school, families=families).exists():
         return {"available": False, "currency": "NGN", "outstandingMinor": 0, "overdueMinor": 0, "arrearsMinor": 0, "currentMinor": 0,
-                "creditMinor": school_credit(school), "familiesOwing": 0, "periods": []}
-    receivables = list(_live(school))
+                "creditMinor": school_credit(school, families), "familiesOwing": 0, "periods": []}
+    receivables = list(_live(school, families=families))
     figures = ledger.positions(receivables)
     lines = rollup(receivables, figures, today=today)
     outstanding = sum(line["outstandingMinor"] for line in lines)
@@ -101,6 +108,6 @@ def school_position(school, *, today: date | None = None) -> dict:
     owing = {r.family_id for r in receivables if figures[r.id].outstanding > 0}
     return {
         "available": True, "currency": "NGN", "outstandingMinor": outstanding, "overdueMinor": sum(line["overdueMinor"] for line in lines),
-        "arrearsMinor": arrears, "currentMinor": outstanding - arrears, "creditMinor": school_credit(school), "familiesOwing": len(owing),
+        "arrearsMinor": arrears, "currentMinor": outstanding - arrears, "creditMinor": school_credit(school, families), "familiesOwing": len(owing),
         "periods": lines,
     }

@@ -5,6 +5,7 @@ from uuid import UUID
 from django.utils.dateparse import parse_datetime
 
 from apps.core.errors import Rejected
+from apps.owner.jobs import campus
 from apps.core.validation import choice, integer, text
 from apps.notifications.services import notify
 from apps.owner.jobs.access import has_duty
@@ -63,11 +64,10 @@ class ConcessionHandler(EntityHandler):
             raise Rejected("Only the owner, or someone the owner has given billing authority, can decide a concession request.")
 
     def visible(self, membership, payload):
-        if (
-            can_submit(membership)
-            or can_manage_billing(membership)
-            or payload.get("requestedByMembershipId") == str(membership.id)
-        ):
+        if payload.get("requestedByMembershipId") == str(membership.id):
+            return payload
+        # Only the campus's pupils' requests for someone the owner limited to one campus.
+        if (can_submit(membership) or can_manage_billing(membership)) and campus.sees_record(membership, payload, "className"):
             return payload
         # A parent sees a discount once it is approved for their own child: it is part of
         # what they owe. The request's reason and who asked stay with the school.
@@ -84,7 +84,10 @@ class ConcessionHandler(EntityHandler):
             raise Rejected("That request number is not valid.")
         if text(ctx.payload, "id", max_len=64) != ctx.entity_id:
             raise Rejected("id must match the record.")
-        return self._decide(ctx) if ctx.existing else self._create(ctx)
+        campus.require_record(ctx.membership, ctx.existing, "className", what="this request's pupil")
+        cleaned = self._decide(ctx) if ctx.existing else self._create(ctx)
+        campus.require_record(ctx.membership, cleaned, "className", what="this pupil's class")
+        return cleaned
 
     def _create(self, ctx: MutationContext) -> dict[str, Any]:
         p = ctx.payload

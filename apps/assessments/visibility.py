@@ -1,3 +1,4 @@
+from apps.owner.jobs import campus
 from apps.schools.models import Role
 from apps.students.models import GuardianLink, Student
 
@@ -22,6 +23,11 @@ def _assessment_from_payload(membership, payload):
 def assessment_visible_payload(membership, payload):
     item = _assessment_from_payload(membership, payload)
     if item is None:
+        return None
+    # The school's own people the owner limited to one campus see only that campus's marks.
+    if membership.role not in {Role.STUDENT, Role.PARENT} and not campus.sees_academic_class(
+        membership, item.class_subject.academic_class
+    ):
         return None
 
     if membership.role in {Role.PROPRIETOR, Role.ADMINISTRATOR}:

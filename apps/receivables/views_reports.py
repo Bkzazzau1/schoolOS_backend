@@ -4,6 +4,7 @@ office; everything is the school's own and derived from the ledger."""
 from rest_framework.response import Response
 
 from apps.academics.models import AcademicSession
+from apps.owner.jobs import campus
 
 from . import periods, reports
 from .http import ReceivablesView, found, uuid_arg
@@ -50,7 +51,8 @@ class TermReportView(ReceivablesView):
         session = None
         if request.query_params.get("session"):
             session = found(AcademicSession.objects.filter(school=membership.school, id=uuid_arg(request.query_params["session"], "session")), "session")
-        return Response({"report": reports.by_term(membership.school, session=session)})
+        # Only the campus's families' figures for someone the owner limited to one campus.
+        return Response({"report": reports.by_term(membership.school, session=session, families=campus.family_ids(membership))})
 
 
 class PositionView(ReceivablesView):
@@ -58,4 +60,4 @@ class PositionView(ReceivablesView):
 
     def get(self, request, school_id):
         membership = acting_membership(request, school_id)
-        return Response({"position": reports.school_position(membership.school)})
+        return Response({"position": reports.school_position(membership.school, families=campus.family_ids(membership))})

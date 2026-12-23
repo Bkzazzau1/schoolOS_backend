@@ -4,6 +4,7 @@ from apps.core.errors import Rejected
 from apps.core.identity import normalize_name, normalize_nin, normalize_phone
 from apps.core.validation import choice, integer, is_email, text
 from apps.notifications.services import notify_many
+from apps.owner.jobs import campus
 from apps.schools.models import Membership
 from apps.sync import records
 from apps.sync.registry import EntityHandler, MutationContext
@@ -36,8 +37,11 @@ class StaffProposalHandler(EntityHandler):
     roles = PROPOSER_ROLES
 
     def visible(self, membership, payload):
-        """The owner and anyone assigned to approve see every proposal; a proposer sees their own."""
-        if payload.get("proposedByMembershipId") == str(membership.id) or can_approve_staff(membership):
+        """The owner and anyone assigned to approve see every proposal (only their campus's, if the owner
+        limited them to one); a proposer sees their own."""
+        if payload.get("proposedByMembershipId") == str(membership.id):
+            return payload
+        if can_approve_staff(membership) and campus.sees_campus(membership, payload.get("campusId")):
             return payload
         return None
 
@@ -61,6 +65,14 @@ class StaffProposalHandler(EntityHandler):
             raise Rejected("Enter the staff member's email address. Their registration link is sent there once approved.")
         gross = integer(p, "gross", maximum=MAX_SALARY) if p.get("gross") is not None else 0
         name = text(p, "name")
+        # The campus the new staff member will work on. Someone the owner limited to one campus proposes
+        # for that campus only.
+        campus_id = campus.real_campus(ctx.membership.school, p.get("campusId"))
+        limited_to = campus.scope(ctx.membership)
+        if limited_to is not None:
+            if campus_id and campus_id != limited_to:
+                raise Rejected("You look after one campus only, so you propose staff for that campus.")
+            campus_id = limited_to
 
         # An owner appointing someone already on staff to a second role confirms
         # that explicitly (see StaffProposalRepository.propose); this is verified
@@ -92,6 +104,7 @@ class StaffProposalHandler(EntityHandler):
             "gross": gross,
             "deductions": integer(p, "deductions", maximum=gross) if p.get("deductions") is not None else 0,
             "appointmentOfStaffId": appointment_of,
+            "campusId": campus_id,
             # Set by the server:
             "status": PENDING,
             "proposedByMembershipId": str(ctx.membership.id),

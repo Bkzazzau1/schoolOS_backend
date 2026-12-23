@@ -203,6 +203,9 @@ def try_again(actor, family_id) -> StoreAccountRequest:
     if family is None:
         raise StoreRefused("That family was not found.", "not_found")
     _require(actor, family.school)
+    from .ledger import on_campus
+
+    on_campus(actor, family.id)
     if collection_accounts.live_account(family, AccountPurpose.STORE) is not None:
         raise StoreRefused("This family already has a store account.", "account_exists")
     if active_connection(family.school) is None:

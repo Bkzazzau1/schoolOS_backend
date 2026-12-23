@@ -1,3 +1,4 @@
+from apps.owner.jobs import campus
 from .services import can_classify
 
 
@@ -8,6 +9,7 @@ def bad_debt_classification_visible_payload(membership, payload):
     school, and never by any other school. Nothing here is discoverable
     through TransferVerify; that only ever happens through the separate,
     later, platform-level publish action."""
-    if can_classify(membership):
+    # Only the campus's pupils' for someone the owner limited to one campus.
+    if can_classify(membership) and campus.sees_student_id(membership, payload.get("studentId")):
         return payload
     return None

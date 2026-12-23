@@ -40,6 +40,7 @@ import re
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 
 from apps.core.errors import Rejected
+from apps.owner.jobs import campus
 from apps.schoollife.community.common import display_name
 from apps.schoollife.framework import MANAGERS, SchoolLifeHandler, Spec
 from apps.sync.models import SyncRecord
@@ -156,7 +157,10 @@ class StaffClockHandler(EntityHandler):
     roles = CLOCKING_ROLES
 
     def visible(self, membership, payload):
-        if membership.role in MANAGERS or payload.get("membershipId") == str(membership.id):
+        if payload.get("membershipId") == str(membership.id):
+            return payload
+        # A manager the owner limited to one campus sees only the days of that campus's staff.
+        if membership.role in MANAGERS and campus.sees_member(membership, payload.get("membershipId")):
             return payload
         return None
 

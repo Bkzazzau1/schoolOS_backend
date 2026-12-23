@@ -7,6 +7,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.owner.jobs import campus
 from apps.students.models import EnrollmentStatus, Student, StudentEnrollment
 
 from . import review, summary
@@ -26,7 +27,15 @@ def _payments(membership):
         to_attr="active_allocations",
     )
     # Smart Money Collection's own payments: a direct debit (no provider connection) is read in Mandates & Direct Debit.
-    return BankTransaction.objects.filter(school=membership.school, connection__isnull=False).select_related("family").prefetch_related(active)
+    rows = BankTransaction.objects.filter(school=membership.school, connection__isnull=False).select_related("family").prefetch_related(active)
+    return on_campus(membership, rows)
+
+
+def on_campus(membership, rows):
+    """Someone the owner limited to one campus sees the payments of that campus's families, and the ones not yet
+    put on any family (somebody has to match those). See apps.owner.jobs.campus."""
+    families = campus.family_ids(membership)
+    return rows if families is None else rows.filter(Q(family__isnull=True) | Q(family_id__in=families))
 
 
 def _filtered(rows, params):
@@ -117,6 +126,14 @@ class DecideView(APIView):
     def post(self, request, school_id, transaction_id):
         membership = acting_membership(request, school_id, need=NEED_RECONCILE)
         data = body(request)
+        if not _payments(membership).filter(id=transaction_id).exists():
+            raise NotFound("That payment was not found.")
+        named = [data.get("studentId")] + [item.get("studentId") for item in data.get("allocations") or [] if isinstance(item, dict)]
+        if any(value and not campus.sees_student_id(membership, value) for value in named):
+            return Response(
+                {"code": "student_not_on_campus", "message": "You look after one campus only, and that student is not on it."},
+                status=400,
+            )
         review.decide(
             membership, transaction_id,
             action=data.get("action"), expected_status=data.get("expectedStatus"),
@@ -135,12 +152,14 @@ class StudentSearchView(APIView):
         term = request.query_params.get("q", "").strip()[:60]
         if len(term) < 2:
             return Response({"students": []})
-        found = list(
-            Student.objects.filter(school=membership.school).filter(
-                Q(first_name__icontains=term) | Q(surname__icontains=term) | Q(other_name__icontains=term)
-                | Q(student_code__icontains=term) | Q(admission_number__icontains=term)
-            )[:20]
+        students = Student.objects.filter(school=membership.school).filter(
+            Q(first_name__icontains=term) | Q(surname__icontains=term) | Q(other_name__icontains=term)
+            | Q(student_code__icontains=term) | Q(admission_number__icontains=term)
         )
+        pupils = campus.student_ids(membership)
+        if pupils is not None:
+            students = students.filter(id__in=pupils)
+        found = list(students[:20])
         classes = dict(
             StudentEnrollment.objects.filter(student__in=found, status=EnrollmentStatus.ACTIVE)
             .order_by("started_at").values_list("student_id", "class_name")
@@ -167,4 +186,6 @@ class SummaryView(APIView):
         if period not in summary.PERIODS:
             return bad_filter("period")
         include_sandbox = request.query_params.get("includeSandbox") == "true"
-        return Response({"summary": summary.build(membership.school, period=period, include_sandbox=include_sandbox)})
+        return Response({"summary": summary.build(
+            membership.school, period=period, include_sandbox=include_sandbox, families=campus.family_ids(membership),
+        )})

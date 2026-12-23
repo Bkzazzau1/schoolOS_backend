@@ -73,6 +73,7 @@ def clean(membership, entity_id: str, raw: dict, now: datetime) -> dict:
         raise Rejected(f"A scan older than {BACKDATE_DAYS} days is no longer recorded.")
     kind = raw.get("kind")
     person = services.find_person(membership.school_id, kind, raw.get("personId"))
+    services.require_on_campus(membership, kind, raw.get("personId"))
     return {
         "id": entity_id,
         "readerId": reader_id,

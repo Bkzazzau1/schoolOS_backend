@@ -14,6 +14,7 @@ already uses for the school's other real messaging channel.
 from apps.academics.models import TeachingAssignment
 from apps.core.errors import Rejected
 from apps.core.validation import text
+from apps.owner.jobs import campus
 from apps.schools.models import Role
 from apps.students.models import GuardianLink, Student, StudentEnrollment
 from apps.sync.registry import EntityHandler, MutationContext
@@ -53,7 +54,8 @@ def _is_real_class_teacher(membership, student: Student) -> bool:
 
 def _may_reach_thread(membership, student: Student) -> bool:
     if membership.role in MANAGERS:
-        return True
+        # A manager the owner limited to one campus reaches only that campus's families.
+        return campus.sees_student(membership, student)
     if membership.role == Role.PARENT:
         return _is_real_guardian(membership, student)
     if membership.role == Role.TEACHER:
@@ -150,6 +152,11 @@ class ParentMessageReceiptHandler(EntityHandler):
         }
 
     def visible(self, membership, payload):
-        if membership.role in MANAGERS:
+        if payload.get("membershipId") == str(membership.id):
             return payload
-        return payload if payload.get("membershipId") == str(membership.id) else None
+        if membership.role in MANAGERS:
+            if campus.scope(membership) is None:
+                return payload
+            student = _student_for_thread(membership.school, str(payload.get("threadId") or ""))
+            return payload if student is not None and campus.sees_student(membership, student) else None
+        return None

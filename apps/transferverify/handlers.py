@@ -1,6 +1,7 @@
 from typing import Any
 
 from apps.core.errors import Rejected
+from apps.owner.jobs import campus
 from apps.core.validation import choice, integer, text
 from apps.sync.registry import EntityHandler, MutationContext
 
@@ -51,6 +52,9 @@ class BadDebtClassificationHandler(EntityHandler):
             "action",
         )
         cleaned: dict[str, Any] = {"id": entity_id, "action": action}
+        for about in (ctx.existing or {}, p if action == "classify" else {}):
+            if about.get("studentId") and not campus.sees_student_id(ctx.membership, about["studentId"]):
+                raise Rejected("You look after one campus only, and this pupil is not on it.")
         if action == "classify":
             cleaned["studentId"] = text(p, "studentId", max_len=64)
             cleaned["outstandingAmountMinor"] = integer(p, "outstandingAmountMinor", minimum=1)

@@ -3,6 +3,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core.permissions import require_membership
+from apps.owner.jobs import campus
 
 from . import pull as pulling
 from .serializers import MutationSerializer, PullQuery
@@ -43,6 +44,10 @@ class PullView(APIView):
     apply the records, remember `cursor`, and ask again while `hasMore` is true;
     afterwards ask with the last cursor to get only what changed. A deleted record
     comes back with "deleted": true. Records the person may not see are left out.
+
+    "campus" is the one campus the person is limited to (None for the whole school). When it differs
+    from what the device last saw, the device drops what it downloaded and pulls again from since=0,
+    so nothing from before the limit stays on it.
     """
 
     def get(self, request):
@@ -53,4 +58,11 @@ class PullView(APIView):
             request.user, q["school"], membership_id=q.get("membership"), allow_when_restricted=True
         )
         page = pulling.pull(membership, q["since"], q["limit"])
-        return Response({"records": page.records, "cursor": page.cursor, "hasMore": page.has_more})
+        return Response(
+            {
+                "records": page.records,
+                "cursor": page.cursor,
+                "hasMore": page.has_more,
+                "campus": campus.scope(membership),
+            }
+        )

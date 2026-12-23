@@ -137,9 +137,10 @@ def _named_membership(request):
 _CONTINUITY_NEEDS = (NEED_VIEW, NEED_RECONCILE)
 
 
-def acting_membership(request, school_id, *, manage: bool = False, need: str | None = None):
+def acting_membership(request, school_id, *, manage: bool = False, need: str | None = None, whole_school: bool = False):
     """The membership the person is acting as, checked for this school and this level of authority.
-    `manage=True` is the older spelling of `need="provider"`."""
+    `manage=True` is the older spelling of `need="provider"`. The school's provider connections, and anything
+    `whole_school`, are not for someone the owner limited to one campus."""
     need = need or (NEED_PROVIDER if manage else NEED_VIEW)
     membership = require_membership(
         request.user, school_id, membership_id=_named_membership(request),
@@ -148,4 +149,17 @@ def acting_membership(request, school_id, *, manage: bool = False, need: str | N
     check, message = _CHECKS[need]
     if not check(membership):
         raise PermissionDenied(message)
+    if whole_school or need == NEED_PROVIDER:
+        require_whole_school(membership)
     return membership
+
+#: Said to someone the owner limited to one campus (apps.owner.jobs.campus) where the work covers every campus.
+WHOLE_SCHOOL_ONLY = "This covers the whole school, so only someone who looks after the whole school can use it."
+
+
+def require_whole_school(membership) -> None:
+    from apps.owner.jobs import campus
+
+    if campus.scope(membership) is not None:
+        raise PermissionDenied(WHOLE_SCHOOL_ONLY)
+

@@ -247,6 +247,14 @@ def _require(actor, school) -> None:
         raise StoreRefused("Only the owner or the Finance Office can do this.", "not_authorised")
 
 
+def on_campus(actor, family_id) -> None:
+    """Someone the owner limited to one campus works only with that campus's families (apps.owner.jobs.campus)."""
+    from apps.owner.jobs import campus
+
+    if not campus.sees_family(actor, family_id):
+        raise StoreRefused("That family was not found.", "not_found")
+
+
 def _naira(value) -> int:
     try:
         amount = int(value)
@@ -264,6 +272,7 @@ def record_counter_payment(actor, charge_id, *, amount_naira, method, reference=
     if charge is None:
         raise StoreRefused("That sale was not found.", "not_found")
     _require(actor, charge.school)
+    on_campus(actor, charge.family_id)
     method, reference = _method(method, reference)
     amount = _naira(amount_naira)
     _lock(charge.family)
@@ -286,6 +295,7 @@ def refund_credit(actor, family_id, *, amount_naira, method, reference="", reaso
     if family is None:
         raise StoreRefused("That family was not found.", "not_found")
     _require(actor, family.school)
+    on_campus(actor, family.id)
     method, reference = _method(method, reference)
     amount = _naira(amount_naira)
     reason = " ".join(str(reason or "").split())[:300]

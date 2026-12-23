@@ -3,6 +3,7 @@ from typing import Any
 from apps.core.errors import Rejected
 from apps.core.validation import choice, is_email, text
 from apps.notifications.services import notify_many
+from apps.owner.jobs import campus
 from apps.schools.models import Membership
 from apps.sync import records
 from apps.sync.registry import EntityHandler, MutationContext
@@ -39,12 +40,19 @@ class StaffProfileHandler(EntityHandler):
         who = self._who(ctx)
         if ctx.membership.role not in INVITER_ROLES and not who.self_:
             raise Rejected("Your role may not change this kind of record.")
+        if not who.self_ and not campus.sees_staff(ctx.membership, ctx.entity_id):
+            raise Rejected("You look after one campus only, and this staff member is not on it.")
 
     def visible(self, membership, payload):
         """Owner, principal and the person themselves see everything, bank details
         included. The administrator reviews the file, so sees all but the bank
         account. Nobody else sees a staff record."""
-        if membership.role in EDITOR_ROLES or payload.get("linkedMembershipId") == str(membership.id):
+        if payload.get("linkedMembershipId") == str(membership.id):
+            return payload
+        # Someone the owner limited to one campus sees only that campus's staff.
+        if not campus.sees_staff(membership, payload.get("staffId")):
+            return None
+        if membership.role in EDITOR_ROLES:
             return payload
         if membership.role == "administrator":
             return {**payload, "payment": {key: "" for key in sections.PAYMENT_KEYS}}

@@ -52,7 +52,7 @@ class TemplatesView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
         try:
-            people = services.templates_for(membership.school_id)
+            people = services.templates_for(membership.school_id, membership)
         except VaultError:
             return Response(
                 {"code": "storage_error", "message": "Fingerprints cannot be read on this server just now."},
@@ -66,7 +66,7 @@ class TemplatesView(APIView):
 class PeopleView(APIView):
     def get(self, request, school_id):
         membership = _membership(request, school_id, roles=services.ENROLLERS)
-        return Response(services.candidates(membership.school_id))
+        return Response(services.candidates(membership.school_id, membership))
 
 
 class EnrolView(APIView):

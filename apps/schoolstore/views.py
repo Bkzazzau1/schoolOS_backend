@@ -3,10 +3,12 @@ counter for things bought on account, refunds of store credit, asking again for 
 orders parents place in the app (see orders.py): turning ordering on, handing a paid order over, cancelling one."""
 
 from django.db.models import Sum
+from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 from apps.receivables.http import ReceivablesView, body, found, paging, uuid_arg
 from apps.receivables.models import Family
+from apps.owner.jobs import campus
 from apps.receivables.permissions import acting_membership
 
 from . import accounts, ledger, orders
@@ -22,7 +24,11 @@ class StoreView(ReceivablesView):
 
 
 def _family(membership, family_id) -> Family:
-    return found(Family.objects.filter(school=membership.school, id=uuid_arg(family_id, "family")), "family")
+    """One of the school's families; another campus's looks, to someone limited to one campus, like no family at all."""
+    family = found(Family.objects.filter(school=membership.school, id=uuid_arg(family_id, "family")), "family")
+    if not campus.sees_family(membership, family.id):
+        raise NotFound("That family was not found.")
+    return family
 
 
 class StoreFamiliesView(StoreView):
@@ -34,6 +40,9 @@ class StoreFamiliesView(StoreView):
         owing_only = request.query_params.get("owing") in ("1", "true")
         ids = set(StoreCharge.objects.filter(school=membership.school).values_list("family_id", flat=True))
         ids |= set(StoreCreditEntry.objects.filter(school=membership.school).values_list("family_id", flat=True))
+        on_campus = campus.family_ids(membership)  # only the campus's families, for someone limited to one
+        if on_campus is not None:
+            ids = {family_id for family_id in ids if str(family_id) in on_campus}
         rows = []
         for family in Family.objects.filter(school=membership.school, id__in=ids).order_by("display_name", "id"):
             now = ledger.position(family)
@@ -41,7 +50,7 @@ class StoreFamiliesView(StoreView):
                 continue
             rows.append({"family": {"id": str(family.id), "code": family.code, "name": family.display_name}, **ledger.statement(family, staff=True, limit=10)})
         rows.sort(key=lambda r: (-r["outstandingMinor"], r["family"]["name"]))
-        open_total = StoreCharge.objects.filter(school=membership.school, status=ChargeStatus.OPEN).aggregate(total=Sum("amount_minor"))["total"] or 0
+        open_total = StoreCharge.objects.filter(school=membership.school, status=ChargeStatus.OPEN, family_id__in=ids).aggregate(total=Sum("amount_minor"))["total"] or 0
         return Response({
             "families": rows[offset:offset + limit], "count": len(rows),
             "owedMinor": sum(r["outstandingMinor"] for r in rows), "openChargesMinor": open_total,
@@ -99,7 +108,10 @@ class StoreOrdersView(StoreView):
     def get(self, request, school_id):
         membership = acting_membership(request, school_id)
         limit, offset = paging(request)
-        return Response(orders.staff_list(membership.school, state=request.query_params.get("state") or "open", limit=limit, offset=offset))
+        return Response(orders.staff_list(
+            membership.school, state=request.query_params.get("state") or "open", limit=limit, offset=offset,
+            families=campus.family_ids(membership),
+        ))
 
 
 class StoreOrderHandOverView(StoreView):
@@ -129,6 +141,8 @@ class StoreSettingsView(StoreView):
 
     def put(self, request, school_id):
         membership = acting_membership(request, school_id)
+        if campus.scope(membership) is not None:
+            raise StoreRefused("The store is the whole school's, so only someone who looks after the whole school changes this.", "whole_school_only")
         orders.set_parents_can_order(membership, body(request).get("parentsCanOrder"))
         return Response(self._body(membership.school))
 

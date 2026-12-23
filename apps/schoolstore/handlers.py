@@ -1,6 +1,7 @@
 from typing import Any
 
 from apps.core.errors import Rejected
+from apps.owner.jobs import campus
 from apps.core.validation import choice, integer, text
 from apps.financeledger.constants import PAYMENT_METHODS
 from apps.receivables.permissions import can_operate_receivables
@@ -54,9 +55,12 @@ class StoreSaleHandler(EntityHandler):
             raise Rejected("A sale cannot be deleted.")
         if not can_operate_receivables(ctx.membership):
             raise Rejected("Only the owner or the Finance Office can record a sale.")
+        # Someone the owner limited to one campus sells only to that campus's pupils.
+        campus.require_pupil(ctx.membership, ctx.existing, what="this sale's pupil")
+        campus.require_pupil(ctx.membership, ctx.payload, what="this pupil")
 
     def visible(self, membership, payload):
-        return payload if can_operate_receivables(membership) else None
+        return payload if can_operate_receivables(membership) and campus.sees_pupil(membership, payload) else None
 
     def clean(self, ctx: MutationContext) -> dict[str, Any]:
         if not ID.match(ctx.entity_id):

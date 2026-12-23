@@ -1,6 +1,7 @@
 from typing import Any
 
 from apps.core.errors import Rejected
+from apps.owner.jobs import campus
 from apps.core.validation import choice, integer, text
 from apps.receivables.permissions import can_manage_billing, can_operate_receivables
 from apps.schools.models import Role
@@ -99,7 +100,8 @@ class PaymentHandler(EntityHandler):
 
     def visible(self, membership, payload):
         if can_operate_receivables(membership):
-            return payload
+            # Only the campus's pupils' receipts for someone the owner limited to one campus.
+            return payload if campus.sees_pupil(membership, payload) else None
         # A parent sees the receipts for their own children only, without the office's
         # internal note or who keyed it in.
         if payload.get("studentId") in own_children(membership)[0]:
@@ -111,6 +113,8 @@ class PaymentHandler(EntityHandler):
             raise Rejected("That payment id is not valid.")
         if text(ctx.payload, "id", max_len=64) != ctx.entity_id:
             raise Rejected("id must match the record.")
+        campus.require_pupil(ctx.membership, ctx.existing, what="this payment's pupil")
+        campus.require_pupil(ctx.membership, ctx.payload, what="this pupil")
         return self._void(ctx) if ctx.existing else self._create(ctx)
 
     def _create(self, ctx: MutationContext) -> dict[str, Any]:
@@ -178,11 +182,12 @@ class ReminderHandler(EntityHandler):
             raise Rejected("Only the owner or the Finance Office can queue a reminder.")
 
     def visible(self, membership, payload):
-        return payload if can_operate_receivables(membership) else None
+        return payload if can_operate_receivables(membership) and campus.sees_pupil(membership, payload, class_field=None) else None
 
     def clean(self, ctx: MutationContext) -> dict[str, Any]:
         if not ID.match(ctx.entity_id):
             raise Rejected("That reminder id is not valid.")
+        campus.require_pupil(ctx.membership, ctx.payload, class_field=None)
         p = ctx.payload
         if text(p, "id", max_len=64) != ctx.entity_id:
             raise Rejected("id must match the record.")

@@ -15,7 +15,8 @@ from rest_framework.views import APIView
 from apps.bankconnect import summary as collections_summary
 from apps.bankconnect.constants import ConnectionStatus
 from apps.bankconnect.models import CollectionProviderConnection
-from apps.bankconnect.permissions import acting_membership, permissions_of
+from apps.bankconnect.permissions import acting_membership as _acting_membership
+from apps.bankconnect.permissions import permissions_of
 from apps.bankconnect.serializers import serialize_connection
 from apps.academics.models import AcademicSession, AcademicTerm
 from apps.receivables import periods
@@ -36,6 +37,13 @@ from .serializers import (
     serialize_resolved,
     serialize_switch,
 )
+
+
+def acting_membership(request, school_id, **kw):
+    """Smart Money Collection runs on the school's own provider accounts for every family: whole-school work, not for
+    someone the owner limited to one campus (apps.owner.jobs.campus)."""
+    return _acting_membership(request, school_id, whole_school=True, **kw)
+
 
 MAX_PAGE = 200
 #: Refusals that mean "what you were looking at is out of date": the app should reload, not retry.

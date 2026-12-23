@@ -113,4 +113,8 @@ def acting_membership(request, school_id, *, need: str = NEED_VIEW):
     check, message = _CHECKS[need]
     if not check(membership):
         raise PermissionDenied(message)
+    # Direct debits run on the school's own provider accounts for every family: whole-school work.
+    from apps.bankconnect.permissions import require_whole_school
+
+    require_whole_school(membership)
     return membership

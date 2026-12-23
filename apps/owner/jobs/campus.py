@@ -1,16 +1,23 @@
 """Campus isolation: what someone limited to one campus may see and change.
 
 The owner limits a person to one campus through a job assignment (a campus, or a section that belongs to a
-campus - see access.campus_scope_for). From then on the school's records about pupils follow the pupil's
-class: a class belongs to one campus (AcademicClass.campus_id), and class names are unique in a school, so a
-record that names a class names its campus. A person limited to a campus is not sent records about other
-campuses' classes, and cannot change them. A class not yet given a campus belongs to nobody's campus: only
-people with the whole school see it, until a whole-school administrator places it.
+campus - see access.campus_scope_for). From then on the school's records follow:
+
+- a pupil's class: a class belongs to one campus (AcademicClass.campus_id), and class names are unique in a
+  school, so a record that names a class, or a pupil (by their current class), names its campus;
+- a staff member's own campus, set by the owner on their staff record (the staff directory's `campusId`);
+- a family's children: a family with at least one child on the campus is that campus's family, siblings
+  elsewhere included, since the family's money is one account.
+
+A person limited to a campus is not sent records about other campuses, and cannot change them. A class or a
+staff member not yet given a campus belongs to nobody's campus: only people with the whole school see it,
+until someone with the whole school places it.
 
 Nobody else changes: the owner, and anyone without a campus-limited assignment, keep the whole school.
 
-A device that already held records before its person was limited keeps them until the app filters them out
-(lib/core/tenancy/campus_scope.dart); the server stops sending new ones and refuses changes either way.
+A device that already held records before its person was limited starts afresh from the server when the
+limit is set or changed (the pull says the campus; lib/core/sync/sync_puller.dart); the server sends only what is theirs, and
+refuses changes to anything else either way.
 """
 
 from apps.core.errors import Rejected
@@ -19,6 +26,11 @@ from .access import campus_scope_for
 
 _SCOPE = "_campus_scope"
 _CLASSES = "_campus_classes"
+_CLASS_IDS = "_campus_class_ids"
+_STUDENTS = "_campus_students"
+_STAFF = "_campus_staff"
+_MEMBERS = "_campus_members"
+_FAMILIES = "_campus_families"
 
 
 def scope(membership) -> str | None:
@@ -31,31 +43,92 @@ def scope(membership) -> str | None:
     return getattr(membership, _SCOPE)
 
 
+def _remembered(membership, name, build):
+    if not hasattr(membership, name):
+        setattr(membership, name, build())
+    return getattr(membership, name)
+
+
+def _forget(membership, *names) -> None:
+    for name in names:
+        if hasattr(membership, name):
+            delattr(membership, name)
+
+
+def sees_campus(membership, campus_id) -> bool:
+    """Whether something placed on this campus ('' or None for no campus) is this membership's to see."""
+    limited_to = scope(membership)
+    return limited_to is None or (campus_id or "") == limited_to
+
+
+def require_campus(membership, campus_id, *, what: str = "this record") -> None:
+    if not sees_campus(membership, campus_id):
+        raise Rejected(f"You look after one campus only, and {what} is not on it.")
+
+
+def real_campus(school, campus_id) -> str:
+    """The campus id, if it names one of this school's campuses ('' for none); otherwise Rejected."""
+    campus_id = str(campus_id or "").strip()
+    if not campus_id:
+        return ""
+    from apps.structure.constants import CAMPUS
+    from apps.sync.models import SyncRecord
+
+    if not SyncRecord.objects.filter(school=school, entity_type=CAMPUS, entity_id=campus_id, deleted=False).exists():
+        raise Rejected("Choose a real campus.")
+    return campus_id
+
+
+# -- classes ---------------------------------------------------------------------------------------
+
+
+def _key(class_name) -> str:
+    return str(class_name or "").strip().casefold()
+
+
 def _class_campuses(membership) -> dict[str, str]:
     """Each class of the school (by name, case ignored) and its campus ('' when it has none)."""
-    if not hasattr(membership, _CLASSES):
+
+    def build():
         from apps.academics.models import AcademicClass
 
         rows = AcademicClass.objects.filter(school_id=membership.school_id).values_list("name", "campus_id")
-        setattr(membership, _CLASSES, {name.strip().casefold(): campus or "" for name, campus in rows})
-    return getattr(membership, _CLASSES)
+        return {_key(name): campus or "" for name, campus in rows}
+
+    return _remembered(membership, _CLASSES, build)
 
 
 def forget_classes(membership) -> None:
     """A class was just written: the next question about classes reads them again."""
-    if hasattr(membership, _CLASSES):
-        delattr(membership, _CLASSES)
+    _forget(membership, _CLASSES, _CLASS_IDS)
 
 
 def class_campus(membership, class_name) -> str:
     """The campus of the class with this name ('' for no campus, or no such class)."""
-    return _class_campuses(membership).get(str(class_name or "").strip().casefold(), "")
+    return _class_campuses(membership).get(_key(class_name), "")
 
 
 def sees_class(membership, class_name) -> bool:
     """Whether this membership may see records about this class. Always true for the whole school."""
-    campus = scope(membership)
-    return campus is None or class_campus(membership, class_name) == campus
+    return scope(membership) is None or sees_campus(membership, class_campus(membership, class_name))
+
+
+def sees_class_id(membership, class_id) -> bool:
+    """The same, for a class named by its id."""
+    if scope(membership) is None:
+        return True
+
+    def build():
+        from apps.academics.models import AcademicClass
+
+        rows = AcademicClass.objects.filter(school_id=membership.school_id).values_list("id", "campus_id")
+        return {str(pk): campus or "" for pk, campus in rows}
+
+    return sees_campus(membership, _remembered(membership, _CLASS_IDS, build).get(str(class_id or ""), ""))
+
+
+def sees_academic_class(membership, academic_class) -> bool:
+    return scope(membership) is None or (academic_class is not None and sees_campus(membership, academic_class.campus_id))
 
 
 def sees_record(membership, payload, *class_fields: str) -> bool:
@@ -76,16 +149,6 @@ def sees_any(membership, payload, *class_fields: str) -> bool:
     return not named or any(sees_class(membership, name) for name in named)
 
 
-def sees_student(membership, student) -> bool:
-    """Whether this membership may see this pupil (apps.students.Student), by the class they are in now."""
-    if scope(membership) is None:
-        return True
-    from apps.students.services import current_enrollment
-
-    enrollment = current_enrollment(student)
-    return sees_class(membership, enrollment.class_name if enrollment else "")
-
-
 def require_class(membership, class_name, *, what: str = "this class") -> None:
     """Raises Rejected unless this membership's campus (if any) holds this class."""
     if not sees_class(membership, class_name):
@@ -100,3 +163,156 @@ def require_record(membership, payload: dict | None, *class_fields: str, what: s
         value = str(payload.get(name) or "").strip()
         if value:
             require_class(membership, value, what=f"{what} ({value})")
+
+
+# -- pupils ----------------------------------------------------------------------------------------
+
+
+def _pupil_classes(membership) -> tuple[dict[str, str], dict[str, str]]:
+    """(student code -> current class, student id -> current class), by each pupil's current enrolment
+    (the latest active one, as apps.students.services.current_enrollment)."""
+
+    def build():
+        from apps.students.models import EnrollmentStatus, StudentEnrollment
+
+        by_code, by_id = {}, {}
+        rows = (
+            StudentEnrollment.objects.filter(student__school_id=membership.school_id, status=EnrollmentStatus.ACTIVE)
+            .order_by("started_at")
+            .values_list("student_id", "student__student_code", "class_name")
+        )
+        for student_id, code, class_name in rows:  # the latest enrolment wins
+            by_id[str(student_id)] = class_name
+            by_code[code] = class_name
+        return by_code, by_id
+
+    return _remembered(membership, _STUDENTS, build)
+
+
+def sees_student(membership, student) -> bool:
+    """Whether this membership may see this pupil (apps.students.Student), by the class they are in now."""
+    if scope(membership) is None:
+        return True
+    return sees_class(membership, _pupil_classes(membership)[1].get(str(student.id), ""))
+
+
+def sees_student_id(membership, student_id) -> bool:
+    """The same, for a pupil named by their id."""
+    if scope(membership) is None:
+        return True
+    return sees_class(membership, _pupil_classes(membership)[1].get(str(student_id or ""), ""))
+
+
+def sees_student_code(membership, code) -> bool:
+    """The same, for a pupil named by their student code (what synced records carry as `studentId`)."""
+    if scope(membership) is None:
+        return True
+    return sees_class(membership, _pupil_classes(membership)[0].get(str(code or ""), ""))
+
+
+def require_student_code(membership, code, *, what: str = "this pupil") -> None:
+    if not sees_student_code(membership, code):
+        raise Rejected(f"You look after one campus only, and {what} is not on it.")
+
+
+def sees_pupil(membership, payload, code_field: str = "studentId", class_field: str | None = "className") -> bool:
+    """Whether a record about one pupil is on this membership's campus: by the pupil's current class when the
+    record names a pupil on the roll, otherwise by the class it names (when it has a class field)."""
+    if scope(membership) is None:
+        return True
+    by_code = _pupil_classes(membership)[0]
+    code = str(payload.get(code_field) or "")
+    if code in by_code:
+        return sees_class(membership, by_code[code])
+    return class_field is not None and sees_class(membership, payload.get(class_field))
+
+
+def require_pupil(membership, payload: dict | None, code_field: str = "studentId", class_field: str | None = "className",
+                  *, what: str = "this pupil") -> None:
+    if payload is not None and not sees_pupil(membership, payload, code_field, class_field):
+        raise Rejected(f"You look after one campus only, and {what} is not on it.")
+
+
+def student_ids(membership) -> set | None:
+    """The ids of the pupils on this membership's campus, for filtering a query; None for the whole school."""
+    if scope(membership) is None:
+        return None
+    return {pk for pk, class_name in _pupil_classes(membership)[1].items() if sees_class(membership, class_name)}
+
+
+# -- staff -----------------------------------------------------------------------------------------
+
+
+def _staff_campuses(membership) -> dict[str, str]:
+    """Each staff record (by staff id) and its campus ('' when it has none), from the staff directory."""
+
+    def build():
+        from apps.staff.constants import DIRECTORY
+        from apps.sync.models import SyncRecord
+
+        rows = SyncRecord.objects.filter(school_id=membership.school_id, entity_type=DIRECTORY, deleted=False)
+        return {entity_id: (payload or {}).get("campusId") or "" for entity_id, payload in rows.values_list("entity_id", "payload")}
+
+    return _remembered(membership, _STAFF, build)
+
+
+def sees_staff(membership, staff_id) -> bool:
+    """Whether this membership may see this staff member's records, by the campus on their staff record."""
+    if scope(membership) is None:
+        return True
+    return sees_campus(membership, _staff_campuses(membership).get(str(staff_id or ""), ""))
+
+
+def sees_member(membership, member_id) -> bool:
+    """The same, for a staff member named by their login (membership id): their linked staff record's campus."""
+    if scope(membership) is None:
+        return True
+
+    def build():
+        from apps.staff.constants import PROFILE
+        from apps.sync.models import SyncRecord
+
+        rows = SyncRecord.objects.filter(school_id=membership.school_id, entity_type=PROFILE, deleted=False)
+        staff = _staff_campuses(membership)
+        linked = {}
+        for entity_id, payload in rows.values_list("entity_id", "payload"):
+            member = (payload or {}).get("linkedMembershipId")
+            if member:
+                linked[str(member)] = staff.get(entity_id, "")
+        return linked
+
+    return sees_campus(membership, _remembered(membership, _MEMBERS, build).get(str(member_id or ""), ""))
+
+
+def forget_staff(membership) -> None:
+    """A staff record was just written: the next question about staff reads them again."""
+    _forget(membership, _STAFF, _MEMBERS)
+
+
+# -- families --------------------------------------------------------------------------------------
+
+
+def family_ids(membership) -> set[str] | None:
+    """The families (apps.receivables, by id) with at least one child on this membership's campus now;
+    None for the whole school."""
+    pupils = student_ids(membership)
+    if pupils is None:
+        return None
+
+    def build():
+        from apps.receivables.models import FamilyStudent
+
+        rows = FamilyStudent.objects.filter(school_id=membership.school_id, is_active=True, student_id__in=pupils)
+        return {str(family_id) for family_id in rows.values_list("family_id", flat=True)}
+
+    return _remembered(membership, _FAMILIES, build)
+
+
+def sees_family(membership, family_id) -> bool:
+    ids = family_ids(membership)
+    return ids is None or str(family_id) in ids
+
+
+def require_family(membership, family_id, *, what: str = "this family") -> None:
+    if not sees_family(membership, family_id):
+        raise Rejected(f"You look after one campus only, and {what} has no child on it.")

@@ -3,6 +3,7 @@ from typing import Any
 from apps.academics.models import AcademicClass, AcademicTerm
 from apps.core.errors import Rejected
 from apps.core.validation import choice, text
+from apps.owner.jobs import campus
 from apps.schools.models import Role
 from apps.sync.registry import EntityHandler, MutationContext
 
@@ -55,6 +56,8 @@ class ReportCardBatchHandler(EntityHandler):
             academic_class = AcademicClass.objects.get(id=stored["classId"], school=school)
         except (AcademicClass.DoesNotExist, ValueError, TypeError):
             raise Rejected("Class does not exist in this school.")
+        if not campus.sees_academic_class(ctx.membership, academic_class):
+            raise Rejected("You look after one campus only, and this class is not on it.")
         try:
             term = AcademicTerm.objects.get(id=stored["termId"], session__school=school)
         except (AcademicTerm.DoesNotExist, ValueError, TypeError):
@@ -84,6 +87,13 @@ class ReportCardHandler(EntityHandler):
         entity_id = text(p, "id", max_len=128)
         if entity_id != ctx.entity_id:
             raise Rejected("id must match the report-card entity id.")
+        from .models import ReportCard
+
+        card = ReportCard.objects.select_related("academic_class").filter(
+            school=ctx.membership.school, external_id=entity_id
+        ).first()
+        if card is not None and not campus.sees_academic_class(ctx.membership, card.academic_class):
+            raise Rejected("You look after one campus only, and this report card is not on it.")
 
         if ctx.membership.role == Role.PRINCIPAL:
             return {

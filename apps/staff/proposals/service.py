@@ -13,6 +13,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from apps.core.errors import Rejected
 from apps.notifications.services import notify
+from apps.owner.jobs import campus
 from apps.schools.models import Membership
 from apps.sync import records
 
@@ -50,6 +51,7 @@ def _require_approver(actor: Membership, proposal: dict) -> bool:
     if not can_approve_staff(actor):
         raise PermissionDenied("Only the owner, or someone the owner has authorized, can decide on staff.")
     is_owner = actor.role == "proprietor"
+    campus.require_campus(actor, proposal.get("campusId"), what="this proposal")
     if not is_owner and proposal.get("proposedByMembershipId") == str(actor.id):
         raise Rejected("You proposed this staff member, so someone else must decide it.")
     return is_owner
@@ -110,6 +112,7 @@ def approve(actor: Membership, proposal_id: str, *, gross=None, deductions=None,
         records.write(school, DIRECTORY, staff_id, {
             "id": staff_id, "name": p["name"], "role": p["roleTitle"], "section": p["workArea"],
             "fileStatus": "Missing document", "staffCategory": "approved", "systemRole": role,
+            "campusId": p.get("campusId") or "",
             "approvedFromProposal": proposal_id, "createdByMembershipId": str(actor.id), "createdAt": now,
         }, by=actor)
         records.write(school, SALARY, staff_id, {

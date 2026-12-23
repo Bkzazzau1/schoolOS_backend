@@ -2,6 +2,7 @@ from typing import Any
 
 from apps.core.errors import Rejected
 from apps.core.validation import choice, text
+from apps.owner.jobs import campus
 from apps.schools.models import Role
 from apps.sync.registry import EntityHandler, MutationContext
 
@@ -32,7 +33,8 @@ class ClassDayRegisterHandler(EntityHandler):
     roles = frozenset({Role.TEACHER})
 
     def visible(self, membership, payload):
-        if membership.role in LEADERSHIP:
+        # Leadership the owner limited to one campus sees only that campus's registers.
+        if membership.role in LEADERSHIP and campus.sees_record(membership, payload, "className"):
             return payload
         if payload.get("classId") in class_teacher_class_ids(membership):
             return payload
@@ -47,6 +49,8 @@ class ClassDayRegisterHandler(EntityHandler):
         check_day(day)
         assignment = assignment_for(ctx.membership, class_id)
         academic_class = assignment.academic_class
+        if not campus.sees_academic_class(ctx.membership, academic_class):
+            raise Rejected("You look after one campus only, and this class is not on it.")
         pupils = pupils_of(academic_class, assignment.session_id)
 
         raw_entries = p.get("entries")
@@ -102,7 +106,7 @@ class StudentAttendanceDayHandler(EntityHandler):
 
     def visible(self, membership, payload):
         if membership.role in LEADERSHIP:
-            return payload
+            return payload if campus.sees_record(membership, payload, "className") else None
         if membership.role == Role.PARENT and payload.get("studentId") in children_codes(membership):
             return payload
         return None

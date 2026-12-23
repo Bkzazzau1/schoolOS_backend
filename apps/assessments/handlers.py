@@ -2,6 +2,7 @@ from typing import Any
 
 from apps.core.errors import Rejected
 from apps.core.validation import choice, integer, text
+from apps.owner.jobs import campus
 from apps.schools.models import Role
 from apps.sync.registry import EntityHandler, MutationContext
 
@@ -44,6 +45,7 @@ class AssessmentHandler(EntityHandler):
 
         all_actions = _TEACHER_ACTIONS | _MANAGER_ACTIONS | _PRINCIPAL_ACTIONS | {_CORRECTION_ACTION}
         action = choice(p.get("action"), all_actions, "action")
+        self._require_campus(ctx, entity_id, p)
 
         if action in {"saveDraft", "publish"}:
             if ctx.membership.role != Role.TEACHER:
@@ -108,6 +110,30 @@ class AssessmentHandler(EntityHandler):
 
         raise Rejected("Unsupported assessment action.")
 
+    @staticmethod
+    def _require_campus(ctx: MutationContext, entity_id: str, payload: dict) -> None:
+        """Someone the owner limited to one campus works only on that campus's classes' marks."""
+        if campus.scope(ctx.membership) is None:
+            return
+        from apps.academics.models import ClassSubject
+
+        from .models import AssessmentDefinition
+
+        item = AssessmentDefinition.objects.select_related("class_subject__academic_class").filter(
+            school=ctx.membership.school, external_id=entity_id
+        ).first()
+        if item is not None:
+            academic_class = item.class_subject.academic_class
+        elif _is_uuid(payload.get("classSubjectId")):
+            class_subject = ClassSubject.objects.select_related("academic_class").filter(
+                id=str(payload["classSubjectId"]), academic_class__school=ctx.membership.school
+            ).first()
+            academic_class = class_subject.academic_class if class_subject else None
+        else:
+            academic_class = None
+        if academic_class is not None and not campus.sees_academic_class(ctx.membership, academic_class):
+            raise Rejected("You look after one campus only, and this class is not on it.")
+
     def after_write(self, ctx: MutationContext, stored: dict[str, Any]) -> None:
         action = stored["action"]
         if action in {"saveDraft", "publish"}:
@@ -138,6 +164,16 @@ class AssessmentHandler(EntityHandler):
         )
         stored.clear()
         stored.update(canonical)
+
+
+def _is_uuid(value) -> bool:
+    import uuid
+
+    try:
+        uuid.UUID(str(value))
+    except ValueError:
+        return False
+    return True
 
 
 HANDLERS = [AssessmentHandler()]

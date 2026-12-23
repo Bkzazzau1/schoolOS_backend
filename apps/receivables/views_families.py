@@ -1,8 +1,14 @@
 """Families, their statements and credit, and the collection accounts they pay into. For the owner and the
 finance office (and the billing authorities, who are among them); every object is looked up inside the
-acting person's own school, so another school's family is simply not found."""
+acting person's own school, so another school's family is simply not found.
 
+Someone the owner limited to one campus works only with that campus's families - a family with at least one
+child on the campus (apps.owner.jobs.campus) - and its pupils; any other family is simply not found."""
+
+from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
+
+from apps.owner.jobs import campus
 
 from apps.bankconnect.models import BankTransaction, TransactionAllocation
 from apps.students.models import GuardianLink, Student
@@ -15,14 +21,27 @@ from .permissions import acting_membership, can_manage_billing
 
 
 def _family(membership, family_id) -> Family:
-    return found(Family.objects.filter(school=membership.school, id=family_id), "family")
+    return _on_campus(membership, found(Family.objects.filter(school=membership.school, id=family_id), "family"))
+
+
+def _on_campus(membership, family: Family) -> Family:
+    if not campus.sees_family(membership, family.id):
+        raise NotFound("That family was not found.")
+    return family
 
 
 def _student(membership, student_id) -> Student:
     student = Student.objects.filter(school=membership.school, id=uuid_arg(student_id, "student")).first()
     if student is None:
         raise Refused("That student is not at this school.", "student_not_found")
+    if not campus.sees_student(membership, student):
+        raise Refused("You look after one campus only, and that student is not on it.", "student_not_on_campus")
     return student
+
+
+def _whole_school(membership) -> None:
+    if campus.scope(membership) is not None:
+        raise Refused("Only someone who looks after the whole school can do this.", "whole_school_only")
 
 
 def _connection(membership, data):
@@ -42,7 +61,10 @@ class FamiliesView(ReceivablesView):
         membership = acting_membership(request, school_id)
         limit, offset = paging(request, default=30)
         params = request.query_params
-        rows = families.search(membership.school, params.get("q", ""), limit=limit + 1, offset=offset, accounts=params.get("accounts") or None)
+        rows = families.search(
+            membership.school, params.get("q", ""), limit=limit + 1, offset=offset, accounts=params.get("accounts") or None,
+            ids=campus.family_ids(membership),
+        )
         more = len(rows) > limit
         show = params.get("withAccounts") in ("1", "true", "yes")
         return Response({
@@ -59,6 +81,8 @@ class FamiliesView(ReceivablesView):
         if not isinstance(ids, list):
             raise Refused("studentIds must be a list.", "invalid_students")
         students = [_student(membership, i) for i in ids]
+        if not students and campus.scope(membership) is not None:
+            raise Refused("Add at least one of your campus's students to the new family.", "students_required")
         family = families.create_family(membership.school, display_name=data.get("displayName"), actor=membership, students=students)
         for student in students:
             families.link_guardians_of(family, student, actor=membership)
@@ -91,6 +115,8 @@ class FamilyActionView(ReceivablesView):
             link = GuardianLink.objects.select_related("student").filter(id=uuid_arg(data.get("guardianId"), "guardian"), student__school=membership.school).first()
             if link is None:
                 raise Refused("That guardian is not at this school.", "guardian_not_found")
+            if not campus.sees_student(membership, link.student):
+                raise Refused("You look after one campus only, and that guardian's child is not on it.", "student_not_on_campus")
             families.link_guardian(family, link, primary=bool(data.get("primary")), actor=membership)
         elif self.action == "set-status":
             families.set_status(family, data.get("status"), actor=membership)
@@ -103,7 +129,11 @@ class StudentsWithoutFamilyView(ReceivablesView):
 
     def get(self, request, school_id):
         membership = acting_membership(request, school_id)
-        return Response({"students": [serializers.student_brief(s) for s in families.students_without_family(membership.school)[:500]]})
+        rows = families.students_without_family(membership.school)
+        pupils = campus.student_ids(membership)
+        if pupils is not None:
+            rows = rows.filter(id__in=pupils)
+        return Response({"students": [serializers.student_brief(s) for s in rows[:500]]})
 
 
 class BridgeView(ReceivablesView):
@@ -121,10 +151,12 @@ class BridgeView(ReceivablesView):
 
     def get(self, request, school_id):
         membership = acting_membership(request, school_id)
+        _whole_school(membership)
         return Response({"report": self._report(bridge.analyse(membership.school))})
 
     def post(self, request, school_id):
         membership = acting_membership(request, school_id)
+        _whole_school(membership)
         report = bridge.apply(membership.school, singletons=bool(body(request).get("singletons")), actor=membership)
         return Response({"report": self._report(report)})
 
@@ -266,6 +298,8 @@ class StatementVoidView(ReceivablesView):
     def post(self, request, school_id, statement_id):
         membership = acting_membership(request, school_id)
         statement = found(FamilyStatement.objects.filter(school=membership.school, id=statement_id), "statement")
+        if not campus.sees_family(membership, statement.family_id):
+            raise NotFound("That statement was not found.")
         return Response({"statement": serializers.statement_record(statements.void(statement, actor=membership, reason=body(request).get("reason")))})
 
 
@@ -275,6 +309,8 @@ class CollectionAccountActionView(ReceivablesView):
     def post(self, request, school_id, account_id):
         membership = acting_membership(request, school_id)
         account = found(FamilyCollectionAccount.objects.filter(school=membership.school, id=account_id), "collection account")
+        if not campus.sees_family(membership, account.family_id):
+            raise NotFound("That collection account was not found.")
         data = body(request)
         if self.action == "suspend":
             account = collection_accounts.suspend(account, actor=membership, reason=data.get("reason"))

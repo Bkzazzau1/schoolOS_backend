@@ -11,7 +11,7 @@ once the school has raised charges; until then it says so instead of showing zer
 
 from datetime import timedelta
 
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
 from apps.academics.models import AcademicLifecycleStatus, AcademicTerm
@@ -62,7 +62,9 @@ def _reconciliation(counted, credits) -> dict:
     }
 
 
-def build(school, *, period: str = "term", include_sandbox: bool = False, recent: int = 10, now=None) -> dict:
+def build(school, *, period: str = "term", include_sandbox: bool = False, recent: int = 10, now=None, families=None) -> dict:
+    """`families`, when given, narrows the money to those families' payments and the ones on no family yet (one
+    campus's - apps.owner.jobs.campus.family_ids)."""
     now = timezone.localtime(now or timezone.now())
     today = now.date()
     week_start = today - timedelta(days=today.weekday())
@@ -74,6 +76,8 @@ def build(school, *, period: str = "term", include_sandbox: bool = False, recent
 
     # Only what the collection providers reported: a direct-debit payment is counted in Mandates & Direct Debit.
     every = BankTransaction.objects.filter(school=school, direction=Direction.CREDIT, connection__isnull=False)
+    if families is not None:
+        every = every.filter(Q(family__isnull=True) | Q(family_id__in=families))
     credits = every if include_sandbox else every.filter(is_sandbox=False)
     naira = credits.filter(currency=DEFAULT_CURRENCY)
     counted = naira.exclude(reconciliation_status__in=NOT_COLLECTED)
@@ -95,7 +99,7 @@ def build(school, *, period: str = "term", include_sandbox: bool = False, recent
 
     from apps.receivables import reports  # imported here: receivables reads bank payments too
 
-    owed = reports.school_position(school, today=today)
+    owed = reports.school_position(school, today=today, families=families)
     return {
         "generatedAt": now.isoformat(),
         "currency": DEFAULT_CURRENCY,

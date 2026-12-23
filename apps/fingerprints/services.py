@@ -242,10 +242,29 @@ def is_own(membership, payload: dict) -> bool:
     return False
 
 
+def on_campus(membership, kind, person_id) -> bool:
+    """Whether this pupil or member of staff is on the campus the owner limited this membership to (always,
+    for someone with the whole school). See apps.owner.jobs.campus."""
+    from apps.owner.jobs import campus
+
+    if kind == PersonKind.STUDENT:
+        return campus.sees_student_code(membership, person_id)
+    if kind == PersonKind.STAFF:
+        return campus.sees_member(membership, person_id)
+    return False
+
+
+def require_on_campus(membership, kind, person_id) -> None:
+    if not on_campus(membership, kind, person_id):
+        raise Rejected("You look after one campus only, and this person is not on it.")
+
+
 def may_see_person(membership, payload: dict) -> bool:
-    """Whose registration a person may see: the school's operators anybody's, a parent
+    """Whose registration a person may see: the school's operators anybody's on their campus, a parent
     their own child's, a member of staff their own."""
-    return membership.role in OPERATORS or is_own(membership, payload)
+    if is_own(membership, payload):
+        return True
+    return membership.role in OPERATORS and on_campus(membership, payload.get("kind"), payload.get("personId"))
 
 
 # -- templates ------------------------------------------------------------------------------------
@@ -299,6 +318,7 @@ def enrol(
     consent_from = " ".join(consent_from.split())[:120] if isinstance(consent_from, str) else ""
     data = decode_template(template)
     found = find_person(membership.school_id, kind, person_id)
+    require_on_campus(membership, kind, person_id)
     with transaction.atomic():
         person = record_of(membership.school_id, kind, person_id)
         if person is None:
@@ -342,8 +362,10 @@ def remove(*, membership, kind: str, person_id: str, finger=None) -> dict | None
     if person is None:
         raise Rejected("No fingerprints are registered for this person.")
     payload = summary(person)
-    if membership.role not in ENROLLERS and not is_own(membership, payload):
-        raise Rejected("Only the school owner, the administrator, or the person's own family can remove these fingerprints.")
+    if not is_own(membership, payload):
+        if membership.role not in ENROLLERS:
+            raise Rejected("Only the school owner, the administrator, or the person's own family can remove these fingerprints.")
+        require_on_campus(membership, kind, person_id)
     with transaction.atomic():
         if finger is None:
             person.delete()
@@ -360,8 +382,9 @@ def remove(*, membership, kind: str, person_id: str, finger=None) -> dict | None
         return publish_person(person)
 
 
-def templates_for(school_id) -> list[dict]:
-    """Every registered person at the school, with their templates opened, for a reader."""
+def templates_for(school_id, membership=None) -> list[dict]:
+    """Every registered person at the school, with their templates opened, for a reader. Only the campus's
+    people for a membership the owner limited to one campus, so its reader recognises nobody else."""
     vault = get_vault()
     people = (
         FingerprintPerson.objects.filter(school_id=school_id)
@@ -373,6 +396,8 @@ def templates_for(school_id) -> list[dict]:
         if person.student_id and person.student.status != StudentStatus.ACTIVE:
             continue
         if person.membership_id and not person.membership.is_active:
+            continue
+        if membership is not None and not on_campus(membership, person.kind, id_of(person)):
             continue
         fingers = []
         for template in person.templates.all():
@@ -394,8 +419,9 @@ def templates_for(school_id) -> list[dict]:
     return found
 
 
-def candidates(school_id) -> dict:
-    """Everybody whose fingers can be registered: the pupils on the roll and the staff."""
+def candidates(school_id, membership=None) -> dict:
+    """Everybody whose fingers can be registered: the pupils on the roll and the staff (only the campus's,
+    for a membership the owner limited to one campus)."""
     students = [
         {"id": student.student_code, "name": student.full_name, "detail": class_name_of(student)}
         for student in Student.objects.filter(school_id=school_id, status=StudentStatus.ACTIVE)
@@ -412,6 +438,9 @@ def candidates(school_id) -> dict:
         .select_related("user")
         .order_by("user__first_name", "user__last_name", "id")
     ]
+    if membership is not None:
+        students = [item for item in students if on_campus(membership, PersonKind.STUDENT, item["id"])]
+        staff = [item for item in staff if on_campus(membership, PersonKind.STAFF, item["id"])]
     return {"students": students, "staff": staff}
 
 

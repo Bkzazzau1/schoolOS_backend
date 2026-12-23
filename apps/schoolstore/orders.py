@@ -246,6 +246,7 @@ def _staff_order(actor, order_id) -> StoreOrder:
     order = StoreOrder.objects.select_for_update().filter(school=actor.school, id=order_id).first()
     if order is None:
         raise StoreRefused("That order was not found.", "not_found")
+    ledger.on_campus(actor, order.family_id)
     return order
 
 
@@ -533,10 +534,13 @@ def held(school) -> dict[str, int]:
     return totals
 
 
-def staff_list(school, *, state: str = "open", limit: int = 50, offset: int = 0) -> dict:
+def staff_list(school, *, state: str = "open", limit: int = 50, offset: int = 0, families=None) -> dict:
+    """`families`, when given, narrows the orders to those families' (one campus's - apps.owner.jobs.campus)."""
     if state not in STAFF_STATES:
         raise StoreRefused(f"Choose which orders to show: {', '.join(STAFF_STATES)}.", "invalid_state")
     base = StoreOrder.objects.filter(school=school)
+    if families is not None:
+        base = base.filter(family_id__in=families)
     open_orders = base.filter(status=OrderStatus.OPEN)
     chosen = {
         "open": open_orders,
