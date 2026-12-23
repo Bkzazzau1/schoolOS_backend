@@ -1,0 +1,161 @@
+{% extends "console/base.html" %}
+{% block title %}Growth · SkulGen console{% endblock %}
+{% block content %}
+<style>
+  .quick { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1.25rem; }
+  .quick a { font-size: .82rem; font-weight: 700; text-decoration: none; padding: .3rem .75rem; border-radius: 999px; background: #EEF0F3; color: var(--ink); }
+  .quick a.on { background: var(--navy); color: #fff; }
+  table.figures td.num, table.figures th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.figures tr.current td:first-child::after { content: " (so far)"; color: var(--muted); font-size: .78rem; }
+  .table-wrap { overflow-x: auto; }
+  .hbar-row .hbar-label { width: 12rem; }
+  dl.terms { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem; font-size: .85rem; margin: 0; }
+  dl.terms dt { font-weight: 700; }
+  dl.terms dd { margin: 0; color: var(--muted); }
+  @media (max-width: 720px) {
+    dl.terms { grid-template-columns: 1fr; }
+    .hbar-row .hbar-label { width: 8rem; }
+    .grid-2 { grid-template-columns: minmax(0, 1fr); }
+    .card { min-width: 0; }
+  }
+</style>
+
+{% include "console/_marketing_tabs.html" %}
+<div class="page-head">
+  <div>
+    <h1>Growth</h1>
+    <p class="muted" style="margin:.35rem 0 0">How SkulGen is growing: schools joining and where they came from, free starts turning into
+      paying schools, and schools that stop paying. Only paid SkulGen bills count, never open ones.
+      SkulGen's own schools (the Google Play review school and the SkulGen Test School) are always left out.</p>
+  </div>
+</div>
+
+<p class="quick" aria-label="How far back">
+  {% for window in windows %}
+    <a class="{% if window == months %}on{% endif %}" href="?months={{ window }}">Last {{ window }} months</a>
+  {% endfor %}
+</p>
+
+<div class="stat-grid" style="margin-bottom:1.5rem">
+  <div class="stat hero"><div class="n">{{ totals.joined }}</div><div class="label">Schools joined</div></div>
+  <div class="stat hero"><div class="n">{{ totals.paying_now }}</div><div class="label">Paying now</div></div>
+  <div class="stat"><div class="n">{{ totals.first_payments }}</div><div class="label">Paid for the first time</div></div>
+  <div class="stat"><div class="n">{% if totals.conversion_rate is None %}&ndash;{% else %}{{ totals.conversion_rate }}%{% endif %}</div>
+    <div class="label">Free start to paid ({{ totals.converted }} of {{ totals.free_starts_ended }} ended)</div></div>
+  <div class="stat"><div class="n">{{ totals.in_free_start }}</div><div class="label">In their free start now</div></div>
+  <div class="stat"><div class="n">{{ totals.stopped }}</div><div class="label">Stopped paying</div></div>
+</div>
+
+<div class="card">
+  <h2>New schools per month</h2>
+  <p class="muted">{{ totals.joined }} school{{ totals.joined|pluralize }} joined in the last {{ months }} months.</p>
+  <div class="bar-chart" role="img" aria-label="New schools per month for the last {{ months }} months, {{ totals.joined }} in total. The table below gives every figure.">
+    {% for row in rows %}
+      <div class="bar-col">
+        <div class="bar" style="height: {{ row.height_pct }}%" title="{{ row.month|date:'F Y' }}: {{ row.joined }} new school{{ row.joined|pluralize }}"></div>
+        <div class="bar-label">{{ row.month|date:'M' }}{% if row.month.month == 1 or forloop.first %} {{ row.month|date:'y' }}{% endif %}</div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Month by month</h2>
+  <div class="table-wrap">
+    <table class="figures">
+      <thead>
+        <tr>
+          <th>Month</th>
+          <th class="num">New schools</th>
+          <th class="num">Free starts ended</th>
+          <th class="num">Paid for the first time</th>
+          <th class="num">Paying at month end</th>
+          <th class="num">Stopped paying</th>
+          <th class="num">Closed by SkulGen</th>
+          <th class="num">New leads</th>
+          <th class="num">Leads that signed up</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in newest_first %}
+          <tr class="{% if row.current %}current{% endif %}">
+            <td>{{ row.month|date:'F Y' }}</td>
+            <td class="num">{{ row.joined }}</td>
+            <td class="num">{{ row.free_starts_ended }}</td>
+            <td class="num">{{ row.first_payments }}</td>
+            <td class="num">{{ row.paying_at_end }}</td>
+            <td class="num">{{ row.stopped }}{% if row.stopped and row.stopped_rate is not None %} <span class="muted">({{ row.stopped_rate }}%)</span>{% endif %}</td>
+            <td class="num">{{ row.closed }}</td>
+            <td class="num">{{ row.new_leads }}</td>
+            <td class="num">{{ row.leads_signed_up }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Where schools came from</h2>
+    <p class="muted">Each school that joined in the last {{ months }} months, counted once: an invite first, then the lead SkulGen
+      worked, then a promo code.</p>
+    {% for row in by_source %}
+      <div class="hbar-row">
+        <div class="hbar-label">{{ row.label }}</div>
+        <div class="hbar-track"><div class="hbar" style="width: {{ row.width_pct }}%" title="{{ row.label }}: {{ row.joined }} school{{ row.joined|pluralize }}"></div></div>
+        <div class="hbar-value">{{ row.joined }}</div>
+      </div>
+    {% endfor %}
+    <div class="table-wrap" style="margin-top:1.25rem">
+      <table class="figures">
+        <thead><tr><th>Came from</th><th class="num">Joined</th><th class="num">Paid</th><th class="num">Still free</th><th class="num">Free start to paid</th></tr></thead>
+        <tbody>
+          {% for row in by_source %}
+            <tr>
+              <td>{{ row.label }}</td>
+              <td class="num">{{ row.joined }}</td>
+              <td class="num">{{ row.paid }}</td>
+              <td class="num">{{ row.still_free }}</td>
+              <td class="num">{% if row.rate is None %}&ndash;{% else %}{{ row.rate }}%{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Leads</h2>
+    <p class="muted">Leads that came in during the last {{ months }} months, and where each one is now
+      (<a href="{% url 'console:leads' %}">open the leads</a>).</p>
+    <div class="table-wrap">
+      <table class="figures">
+        <thead><tr><th>Source</th><th class="num">New</th><th class="num">Still open</th><th class="num">Signed up</th><th class="num">Lost</th><th class="num">Signed up rate</th></tr></thead>
+        <tbody>
+          {% for row in leads %}
+            <tr>
+              <td>{{ row.label }}</td>
+              <td class="num">{{ row.new }}</td>
+              <td class="num">{{ row.open }}</td>
+              <td class="num">{{ row.signed_up }}</td>
+              <td class="num">{{ row.lost }}</td>
+              <td class="num">{% if row.rate is None %}&ndash;{% else %}{{ row.rate }}%{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <h2 style="margin-top:1.5rem">What the words mean</h2>
+    <dl class="terms">
+      <dt>Free start</dt><dd>A new school's first 30 days, with everything open, before it pays.</dd>
+      <dt>Paid for the first time</dt><dd>The month a school first paid a SkulGen bill with real money. A bill covered by a free month from a reward does not count.</dd>
+      <dt>Paying</dt><dd>A paid bill covers that moment, and the school has paid real money by then.</dd>
+      <dt>Free start to paid</dt><dd>Of the schools whose free start has ended, how many have paid.</dd>
+      <dt>Stopped paying</dt><dd>The paid time ran out that month and has not been renewed since. The share is of the schools paying when the month began.</dd>
+      <dt>Closed by SkulGen</dt><dd>Accounts SkulGen closed from the console.</dd>
+    </dl>
+  </div>
+</div>
+{% endblock %}
