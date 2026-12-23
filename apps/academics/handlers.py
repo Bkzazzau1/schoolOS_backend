@@ -2,6 +2,7 @@ from typing import Any
 
 from apps.core.errors import Rejected
 from apps.core.validation import boolean, choice, text
+from apps.owner.jobs import campus
 from apps.owner.jobs.access import require_stage_access
 from apps.structure.constants import CAMPUS
 from apps.sync.models import SyncRecord
@@ -129,7 +130,10 @@ class AcademicClassHandler(EntityHandler):
     roles = _CLASS_WRITE_ROLES
 
     def visible(self, membership, payload):
-        return payload if membership.role in _READ_ROLES else None
+        if membership.role not in _READ_ROLES:
+            return None
+        limited_to = campus.scope(membership)
+        return payload if limited_to is None or payload.get("campusId") == limited_to else None
 
     def clean(self, ctx: MutationContext) -> dict[str, Any]:
         p = ctx.payload
@@ -142,6 +146,14 @@ class AcademicClassHandler(EntityHandler):
         if next_class_id == external_id:
             raise Rejected("A class cannot progress to itself. Use Repeat instead.")
         campus_id = _optional_text(p, "campusId", max_len=128)
+        limited_to = campus.scope(ctx.membership)
+        if limited_to is not None:
+            # Someone who looks after one campus keeps every class they create or change on it.
+            if ctx.existing is not None and (ctx.existing.get("campusId") or "") != limited_to:
+                raise Rejected("You look after one campus only, and this class is not on it.")
+            if campus_id and campus_id != limited_to:
+                raise Rejected("You look after one campus only: a class you create or change stays on it.")
+            campus_id = limited_to
         if campus_id and not SyncRecord.objects.filter(
             school=ctx.membership.school, entity_type=CAMPUS, entity_id=campus_id, deleted=False
         ).exists():
@@ -161,6 +173,7 @@ class AcademicClassHandler(EntityHandler):
 
     def after_write(self, ctx: MutationContext, stored: dict[str, Any]) -> None:
         upsert_academic_class(membership=ctx.membership, payload=stored)
+        campus.forget_classes(ctx.membership)
 
 
 class ProgressionBatchHandler(EntityHandler):

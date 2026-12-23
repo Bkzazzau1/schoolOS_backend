@@ -7,6 +7,7 @@ from apps.media.storage import get_storage
 from apps.media.storage.base import MediaStorageError
 
 from apps.core.permissions import require_membership
+from apps.owner.jobs import campus
 from apps.schools.models import Role
 
 from . import passport, profile
@@ -58,6 +59,8 @@ class SchoolStudentListView(APIView):
                 raise PermissionDenied("That student status is not available.")
             students = students.filter(status=requested_status)
         students = students.order_by("surname", "first_name", "student_code")
+        if campus.scope(membership) is not None:
+            students = [student for student in students if campus.sees_student(membership, student)]
         return Response(
             {
                 "students": [serialize_student(student) for student in students],
@@ -77,6 +80,8 @@ class SchoolStudentDetailView(APIView):
             ).get(id=student_id, school=membership.school)
         except Student.DoesNotExist as exc:
             raise PermissionDenied("This student is not available to this school.") from exc
+        if not campus.sees_student(membership, student):
+            raise PermissionDenied("This student is not available to this school.")
         payload = serialize_student(student)
         guardian = primary_guardian(student)
         payload["details"] = {
@@ -125,6 +130,8 @@ class SchoolAdmissionsListView(APIView):
         stage = request.query_params.get("stage")
         if stage:
             applications = applications.filter(stage=stage)
+        if campus.scope(membership) is not None:
+            applications = [item for item in applications if campus.sees_class(membership, item.proposed_class)]
         return Response(
             {"applications": [serialize_admission(item) for item in applications]}
         )

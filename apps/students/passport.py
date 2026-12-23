@@ -49,11 +49,16 @@ def may_see(membership, student) -> bool:
     with a fingerprint reader in use, to check a face at the gate."""
     from .models import GuardianLink
 
+    from apps.owner.jobs import campus
+
     if membership.school_id != student.school_id:
         return False
     if membership.role in SCHOOL_WIDE_ROLES:
-        return True
+        # Unless the owner limited them to one campus: then only that campus's pupils.
+        return campus.sees_student(membership, student)
     if membership.role == Role.STAFF:
+        if not campus.sees_student(membership, student):
+            return False
         # Support staff recording arrivals with the school's fingerprint reader check the face
         # against the photograph. Only at a school that has a reader in use.
         from apps.fingerprints.services import readers_in_use

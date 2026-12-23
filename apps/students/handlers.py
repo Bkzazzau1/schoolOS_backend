@@ -2,6 +2,7 @@ from typing import Any
 
 from apps.core.errors import Rejected
 from apps.core.validation import boolean, choice, text
+from apps.owner.jobs import campus
 from apps.sync.registry import EntityHandler, MutationContext
 
 from . import profile
@@ -105,13 +106,17 @@ class AdmissionApplicantHandler(EntityHandler):
     roles = _ADMIN_ROLES
 
     def visible(self, membership, payload):
-        return payload if membership.role in {"administrator", "proprietor"} else None
+        if membership.role not in {"administrator", "proprietor"}:
+            return None
+        return payload if campus.sees_record(membership, payload, "className") else None
 
     def clean(self, ctx: MutationContext) -> dict[str, Any]:
         p = ctx.payload
         reference = text(p, "reference", max_len=128)
         if reference != ctx.entity_id:
             raise Rejected("reference must match the record id.")
+        campus.require_record(ctx.membership, ctx.existing, "className", what="this application")
+        campus.require_record(ctx.membership, p, "className", what="the class applied for")
 
         stage = choice(p.get("stage"), _ADMISSION_STAGES, "stage")
         if ctx.existing is not None:
@@ -172,6 +177,8 @@ class StudentRegistrationHandler(EntityHandler):
     roles = _ADMIN_ROLES
 
     def visible(self, membership, payload):
+        if not campus.sees_record(membership, payload, "proposedClass"):
+            return None
         if membership.role in {"administrator", "proprietor"}:
             return payload
         if membership.role == "principal":
@@ -185,6 +192,8 @@ class StudentRegistrationHandler(EntityHandler):
         registration_id = text(p, "registrationId", max_len=128)
         if registration_id != ctx.entity_id:
             raise Rejected("registrationId must match the record id.")
+        campus.require_record(ctx.membership, ctx.existing, "proposedClass", what="this pupil's class")
+        campus.require_record(ctx.membership, p, "proposedClass", what="the class chosen")
 
         status = choice(p.get("status"), _REGISTRATION_LABELS, "status")
         existing = ctx.existing
@@ -305,17 +314,18 @@ class StudentLifecycleHandler(EntityHandler):
     roles = _ADMIN_ROLES
 
     def visible(self, membership, payload):
-        return (
-            payload
-            if membership.role in {"administrator", "proprietor", "principal"}
-            else None
-        )
+        if membership.role not in {"administrator", "proprietor", "principal"}:
+            return None
+        # A move between campuses is seen from both ends; only the whole school can make one.
+        return payload if campus.sees_any(membership, payload, "fromClass", "toClass") else None
 
     def clean(self, ctx: MutationContext) -> dict[str, Any]:
         p = ctx.payload
         external_id = text(p, "id", max_len=128)
         if external_id != ctx.entity_id:
             raise Rejected("id must match the lifecycle record id.")
+        campus.require_record(ctx.membership, ctx.existing, "fromClass", "toClass", what="this move")
+        campus.require_record(ctx.membership, p, "fromClass", "toClass", what="this move")
 
         workflow = choice(p.get("workflow"), _LIFECYCLE_WORKFLOWS, "workflow")
         status = choice(p.get("status"), _LIFECYCLE_LABELS, "status")

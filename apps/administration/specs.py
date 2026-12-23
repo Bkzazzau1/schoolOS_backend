@@ -26,6 +26,7 @@ ATTENDANCE_EVENTS = Spec(
     # to redundantly carry a matching id.
     id_field=None,
     required=("time", "student", "date"),
+    campus_classes=("className",),
 )
 
 ATTENDANCE_CORRECTIONS = Spec(
@@ -33,6 +34,7 @@ ATTENDANCE_CORRECTIONS = Spec(
     manage=_ADMINISTRATOR,
     read=MANAGERS,
     required=("id", "student", "requestedChange"),
+    campus_classes=("className",),
 )
 
 ATTENDANCE_DEVICES = Spec(

@@ -58,6 +58,9 @@ class Spec:
     #: Given a stored payload, the roles that may see it (None = every role in `read`).
     audience: Callable[[dict], frozenset | None] = lambda payload: None
     allow_delete: bool = False
+    #: Payload fields naming a pupil's class. Someone the owner limited to one campus neither receives
+    #: nor changes a record naming a class on another campus (apps.owner.jobs.campus).
+    campus_classes: tuple = ()
 
 
 class SchoolLifeHandler(EntityHandler):
@@ -87,6 +90,11 @@ class SchoolLifeHandler(EntityHandler):
         spec, p, old = self.spec, dict(ctx.payload), ctx.existing
         if len(json.dumps(p)) > MAX_BYTES:
             raise Rejected("This record is too large.")
+        if spec.campus_classes:
+            from apps.owner.jobs import campus
+
+            campus.require_record(ctx.membership, old, *spec.campus_classes)
+            campus.require_record(ctx.membership, p, *spec.campus_classes)
         if any(isinstance(v, str) and len(v) > MAX_TEXT for v in p.values()):
             raise Rejected("A text field is too long.")
         if spec.id_field and str(p.get(spec.id_field, "")).strip().lower() != ctx.entity_id.lower():
@@ -127,6 +135,11 @@ class SchoolLifeHandler(EntityHandler):
 
     def visible(self, membership, payload):
         spec = self.spec
+        if spec.campus_classes:
+            from apps.owner.jobs import campus
+
+            if not campus.sees_record(membership, payload, *spec.campus_classes):
+                return None
         if membership.role in spec.manage or self._is_own(payload, membership):
             return payload
         if membership.role not in spec.read:
