@@ -132,8 +132,7 @@ class AcademicClassHandler(EntityHandler):
     def visible(self, membership, payload):
         if membership.role not in _READ_ROLES:
             return None
-        limited_to = campus.scope(membership)
-        return payload if limited_to is None or payload.get("campusId") == limited_to else None
+        return payload if campus.sees_class_payload(membership, payload) else None
 
     def clean(self, ctx: MutationContext) -> dict[str, Any]:
         p = ctx.payload
@@ -149,7 +148,7 @@ class AcademicClassHandler(EntityHandler):
         limited_to = campus.scope(ctx.membership)
         if limited_to is not None:
             # Someone who looks after one campus keeps every class they create or change on it.
-            if ctx.existing is not None and (ctx.existing.get("campusId") or "") != limited_to:
+            if ctx.existing is not None and not campus.sees_class_payload(ctx.membership, ctx.existing):
                 raise Rejected("You look after one campus only, and this class is not on it.")
             if campus_id and campus_id != limited_to:
                 raise Rejected("You look after one campus only: a class you create or change stays on it.")

@@ -45,9 +45,10 @@ class PullView(APIView):
     afterwards ask with the last cursor to get only what changed. A deleted record
     comes back with "deleted": true. Records the person may not see are left out.
 
-    "campus" is the one campus the person is limited to (None for the whole school). When it differs
-    from what the device last saw, the device drops what it downloaded and pulls again from since=0,
-    so nothing from before the limit stays on it.
+    "campus" is the one campus the person is limited to (None for the whole school), and "campusLayout" a
+    fingerprint of where classes and staff sit for them. When either differs from what the device last saw,
+    the device drops what it downloaded and pulls again from since=0, so nothing from before the limit stays
+    on it and records of what just joined their campus reach it.
     """
 
     def get(self, request):
@@ -64,5 +65,6 @@ class PullView(APIView):
                 "cursor": page.cursor,
                 "hasMore": page.has_more,
                 "campus": campus.scope(membership),
+                "campusLayout": campus.layout(membership),
             }
         )

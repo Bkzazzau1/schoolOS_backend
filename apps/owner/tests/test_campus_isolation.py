@@ -165,4 +165,5 @@ class CampusIsolationTests(CampusTestCase):
             payload={"status": "active", "membershipId": str(principal.id), "role": "sectionHead",
                      "sectionId": "SEC-S", "duties": []},
         )
-        self.assertEqual(self.pulled(principal, "academic_class"), {C_S})
+        # JSS 1C has no campus of its own; Secondary's only section is on South, so it is South's too.
+        self.assertEqual(self.pulled(principal, "academic_class"), {C_S, C_X})

@@ -32,7 +32,7 @@ class StaffDirectoryHandler(EntityHandler):
     readers = frozenset({"proprietor", "principal", "administrator", "accountant"})
 
     def visible(self, membership, payload):
-        if membership.role in self.readers and campus.sees_campus(membership, payload.get("campusId")):
+        if membership.role in self.readers and campus.sees_campus(membership, campus.staff_campus(membership, payload)):
             return payload
         # Anyone on the staff sees their own row - their name, job title and section -
         # and nobody else's. The office's review status of their file stays with the office.
@@ -61,7 +61,7 @@ class StaffDirectoryHandler(EntityHandler):
             else (existing or {}).get("campusId", ""),
         }
         if existing is not None:
-            campus.require_campus(ctx.membership, existing.get("campusId"), what="this staff member")
+            campus.require_campus(ctx.membership, campus.staff_campus(ctx.membership, existing), what="this staff member")
             if ctx.membership.role == "administrator":
                 for key in ("name", "role", "section", "campusId"):
                     if cleaned[key] != (existing.get(key) or ""):

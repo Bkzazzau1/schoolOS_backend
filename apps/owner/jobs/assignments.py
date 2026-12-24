@@ -7,7 +7,7 @@ from apps.structure.constants import CAMPUS
 from apps.sync.models import SyncRecord
 from apps.sync.registry import EntityHandler, MutationContext
 
-from ..common import REVOKED, resolve_status, server_owned_link
+from ..common import REVOKED, grant_status_and_link, resolve_status
 from .constants import DUTIES, JOB_ROLES, RECIPIENT_TYPES
 
 
@@ -15,7 +15,8 @@ class JobAssignmentHandler(EntityHandler):
     """A job the owner gives to someone, registered or not.
 
     Like payroll authority, whether the assignment is active and which account
-    it is linked to are set only by the server. Records cannot be deleted, only
+    it is linked to are set only by the server: at once for a staff member who
+    already has a login, or when they link one. Records cannot be deleted, only
     revoked.
     """
 
@@ -43,7 +44,10 @@ class JobAssignmentHandler(EntityHandler):
             school=ctx.membership.school, entity_type=CAMPUS, entity_id=campus_id, deleted=False
         ).exists():
             raise Rejected("Choose a real campus.")
-        status = resolve_status(p, ctx.existing)
+        status, linked = grant_status_and_link(
+            ctx.membership.school, registered_id or None, resolve_status(p, ctx.existing), ctx.existing,
+            staff_field="registeredStaffId",
+        )
         cleaned = {
             "name": text(p, "name"),
             "email": email,
@@ -59,7 +63,7 @@ class JobAssignmentHandler(EntityHandler):
             "scope": "section" if section_id else ("campus" if campus_id else "school"),
             "duties": string_list(p, "duties", allowed=DUTIES),
             "status": status,
-            "membershipId": server_owned_link(ctx.existing),
+            "membershipId": linked,
             "assignedByMembershipId": str(ctx.membership.id),
             "createdAt": existing.get("createdAt") or ctx.now,
             "updatedAt": ctx.now,

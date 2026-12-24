@@ -4,8 +4,11 @@ The owner limits a person to one campus through a job assignment (a campus, or a
 campus - see access.campus_scope_for). From then on the school's records follow:
 
 - a pupil's class: a class belongs to one campus (AcademicClass.campus_id), and class names are unique in a
-  school, so a record that names a class, or a pupil (by their current class), names its campus;
-- a staff member's own campus, set by the owner on their staff record (the staff directory's `campusId`);
+  school, so a record that names a class, or a pupil (by their current class), names its campus. A class with no
+  campus of its own is on the campus of its stage's section (the owner places sections on campuses in Campus
+  Comparison), when every section of that stage is on that one campus;
+- a staff member's own campus, set by the owner on their staff record (the staff directory's `campusId`), or else
+  the campus of the section their record names (by the section's name or its stage);
 - a family's children: a family with at least one child on the campus is that campus's family, siblings
   elsewhere included, since the family's money is one account.
 
@@ -31,6 +34,8 @@ _STUDENTS = "_campus_students"
 _STAFF = "_campus_staff"
 _MEMBERS = "_campus_members"
 _FAMILIES = "_campus_families"
+_STAGES = "_campus_stages"
+_SECTION_NAMES = "_campus_section_names"
 
 
 def scope(membership) -> str | None:
@@ -86,21 +91,52 @@ def _key(class_name) -> str:
     return str(class_name or "").strip().casefold()
 
 
+def _sections(membership) -> list[dict]:
+    from apps.structure.constants import SECTION
+    from apps.sync.models import SyncRecord
+
+    rows = SyncRecord.objects.filter(school_id=membership.school_id, entity_type=SECTION, deleted=False)
+    return [payload or {} for payload in rows.values_list("payload", flat=True)]
+
+
+def _one_campus_each(pairs) -> dict[str, str]:
+    """key -> campus for every key whose entries all name the same campus ('' counts as a campus of its own, so a
+    key split between a campus and none has no campus)."""
+    found: dict[str, set] = {}
+    for key, campus_id in pairs:
+        if key:
+            found.setdefault(key, set()).add(campus_id or "")
+    return {key: next(iter(campuses)) for key, campuses in found.items() if len(campuses) == 1}
+
+
+def _stage_campuses(membership) -> dict[str, str]:
+    """Each stage (Nursery, Primary, Secondary, ...) whose sections are all on one campus, and that campus."""
+    return _remembered(
+        membership, _STAGES, lambda: _one_campus_each((_key(s.get("stage")), s.get("campusId")) for s in _sections(membership))
+    )
+
+
+def effective_class_campus(membership, campus_id, section) -> str:
+    """A class's campus: its own, or else its stage's (a class's `section` is its stage, as in
+    access.require_stage_access). '' when it has neither."""
+    return campus_id or _stage_campuses(membership).get(_key(section), "")
+
+
 def _class_campuses(membership) -> dict[str, str]:
     """Each class of the school (by name, case ignored) and its campus ('' when it has none)."""
 
     def build():
         from apps.academics.models import AcademicClass
 
-        rows = AcademicClass.objects.filter(school_id=membership.school_id).values_list("name", "campus_id")
-        return {_key(name): campus or "" for name, campus in rows}
+        rows = AcademicClass.objects.filter(school_id=membership.school_id).values_list("name", "section", "campus_id")
+        return {_key(name): effective_class_campus(membership, campus, section) for name, section, campus in rows}
 
     return _remembered(membership, _CLASSES, build)
 
 
 def forget_classes(membership) -> None:
     """A class was just written: the next question about classes reads them again."""
-    _forget(membership, _CLASSES, _CLASS_IDS)
+    _forget(membership, _CLASSES, _CLASS_IDS, _STAGES)
 
 
 def class_campus(membership, class_name) -> str:
@@ -121,14 +157,24 @@ def sees_class_id(membership, class_id) -> bool:
     def build():
         from apps.academics.models import AcademicClass
 
-        rows = AcademicClass.objects.filter(school_id=membership.school_id).values_list("id", "campus_id")
-        return {str(pk): campus or "" for pk, campus in rows}
+        rows = AcademicClass.objects.filter(school_id=membership.school_id).values_list("id", "section", "campus_id")
+        return {str(pk): effective_class_campus(membership, campus, section) for pk, section, campus in rows}
 
     return sees_campus(membership, _remembered(membership, _CLASS_IDS, build).get(str(class_id or ""), ""))
 
 
 def sees_academic_class(membership, academic_class) -> bool:
-    return scope(membership) is None or (academic_class is not None and sees_campus(membership, academic_class.campus_id))
+    return scope(membership) is None or (
+        academic_class is not None
+        and sees_campus(membership, effective_class_campus(membership, academic_class.campus_id, academic_class.section))
+    )
+
+
+def sees_class_payload(membership, payload) -> bool:
+    """Whether a synced class record (its own `campusId` and `section`) is on this membership's campus."""
+    return scope(membership) is None or sees_campus(
+        membership, effective_class_campus(membership, payload.get("campusId"), payload.get("section"))
+    )
 
 
 def sees_record(membership, payload, *class_fields: str) -> bool:
@@ -243,6 +289,25 @@ def student_ids(membership) -> set | None:
 # -- staff -----------------------------------------------------------------------------------------
 
 
+def staff_campus(membership, payload) -> str:
+    """A staff record's campus: its own `campusId`, or else the campus of the section it names. The staff form's
+    "Section or work area" is typed freely, so it may name a section ("Primary School") or its stage ("Primary"):
+    either counts, as long as every section it could mean is on one campus (Campus Comparison counts staff the
+    same way, lib/features/proprietor/data/owner_campuses.dart). '' when it has neither."""
+    payload = payload or {}
+    own = payload.get("campusId") or ""
+    if own:
+        return own
+    names = _remembered(membership, _SECTION_NAMES, lambda: _one_campus_each(_section_keys(_sections(membership))))
+    return names.get(_key(payload.get("section")), "")
+
+
+def _section_keys(sections):
+    for section in sections:
+        for field in ("name", "stage"):
+            yield _key(section.get(field)), section.get("campusId")
+
+
 def _staff_campuses(membership) -> dict[str, str]:
     """Each staff record (by staff id) and its campus ('' when it has none), from the staff directory."""
 
@@ -251,7 +316,7 @@ def _staff_campuses(membership) -> dict[str, str]:
         from apps.sync.models import SyncRecord
 
         rows = SyncRecord.objects.filter(school_id=membership.school_id, entity_type=DIRECTORY, deleted=False)
-        return {entity_id: (payload or {}).get("campusId") or "" for entity_id, payload in rows.values_list("entity_id", "payload")}
+        return {entity_id: staff_campus(membership, payload) for entity_id, payload in rows.values_list("entity_id", "payload")}
 
     return _remembered(membership, _STAFF, build)
 
@@ -286,7 +351,20 @@ def sees_member(membership, member_id) -> bool:
 
 def forget_staff(membership) -> None:
     """A staff record was just written: the next question about staff reads them again."""
-    _forget(membership, _STAFF, _MEMBERS)
+    _forget(membership, _STAFF, _MEMBERS, _SECTION_NAMES)
+
+
+def layout(membership) -> str | None:
+    """A short fingerprint of where the school's classes and staff sit, for someone limited to one campus (None
+    for the whole school). The sync pull sends it: when the owner moves a class, section or staff member, it
+    changes, and the device pulls everything again, so records of what just joined the campus reach it."""
+    if scope(membership) is None:
+        return None
+    import hashlib
+    import json
+
+    placed = {"classes": sorted(_class_campuses(membership).items()), "staff": sorted(_staff_campuses(membership).items())}
+    return hashlib.sha256(json.dumps(placed, separators=(",", ":")).encode()).hexdigest()[:16]
 
 
 # -- families --------------------------------------------------------------------------------------

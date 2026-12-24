@@ -29,6 +29,15 @@ class AuthorizerTests(OwnerTestCase):
         self.assertIsNone(stored["membershipId"])
         self.assertEqual(stored["grantedByMembershipId"], str(self.owner.id))
 
+    def test_authority_for_someone_already_signed_in_is_active_at_once(self):
+        from apps.invitations.models import StaffLink
+
+        bursar = self.members["accountant"]
+        StaffLink.objects.create(school=self.school, staff_id="STAFF-009", membership=bursar)
+        self.assertAccepted(self.push("STAFF-009", grant()))
+        stored = self.stored("STAFF-009").payload
+        self.assertEqual((stored["status"], stored["membershipId"]), ("active", str(bursar.id)))
+
     def test_nobody_but_the_owner_may_grant_authority(self):
         for role, member in self.members.items():
             if role != "proprietor":

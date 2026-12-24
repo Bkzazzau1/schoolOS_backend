@@ -105,3 +105,54 @@ class JobAssignmentTests(OwnerTestCase):
     def test_a_job_with_no_campus_or_section_is_whole_school(self):
         self.assertAccepted(self.push("J1", job(role="finance", sectionId="", sectionName="", duties=["finance.fees"])))
         self.assertEqual(self.stored("J1").payload["scope"], "school")
+
+
+class JobForSomeoneAlreadySignedInTests(OwnerTestCase):
+    """A job given to a staff member who already has a login takes effect at once (not when an invitation they
+    accepted long ago is accepted again)."""
+
+    entity_type = "owner_job_assignment"
+
+    def setUp(self):
+        super().setUp()
+        from apps.invitations.models import StaffLink
+
+        self.teacher = self.members["teacher"]
+        StaffLink.objects.create(school=self.school, staff_id="STAFF-021", membership=self.teacher)
+        SyncRecord.objects.create(school=self.school, entity_type="campus", entity_id="NORTH",
+                                  payload={"id": "NORTH", "name": "North Campus"})
+
+    def test_it_is_active_at_once_and_tied_to_their_login(self):
+        self.assertAccepted(self.push("J1", job()))
+        stored = self.stored("J1").payload
+        self.assertEqual((stored["status"], stored["membershipId"]), ("active", str(self.teacher.id)))
+
+    def test_a_campus_job_limits_them_at_once(self):
+        from apps.owner.jobs import campus
+        from apps.schools.models import Membership
+
+        self.assertAccepted(self.push("J1", job(role="custom", sectionId="", campusId="NORTH")))
+        self.assertEqual(campus.scope(Membership.objects.get(id=self.teacher.id)), "NORTH")
+
+    def test_moved_to_someone_without_a_login_it_waits_for_them(self):
+        self.assertAccepted(self.push("J1", job()))
+        first = self.stored("J1")
+        self.assertAccepted(self.push("J1", {**first.payload, "registeredStaffId": "STAFF-099"}, operation="update",
+                                      base_version=first.version))
+        stored = self.stored("J1").payload
+        self.assertEqual((stored["status"], stored["membershipId"]), ("pendingActivation", None))
+
+    def test_revoked_it_stays_revoked(self):
+        self.assertAccepted(self.push("J1", job()))
+        first = self.stored("J1")
+        self.assertAccepted(self.push("J1", {**first.payload, "status": "revoked"}, operation="update",
+                                      base_version=first.version))
+        stored = self.stored("J1").payload
+        self.assertEqual((stored["status"], stored["membershipId"]), ("revoked", str(self.teacher.id)))
+
+    def test_a_login_that_was_switched_off_does_not_activate_it(self):
+        self.teacher.is_active = False
+        self.teacher.save(update_fields=["is_active"])
+        self.assertAccepted(self.push("J1", job()))
+        stored = self.stored("J1").payload
+        self.assertEqual((stored["status"], stored["membershipId"]), ("pendingActivation", None))

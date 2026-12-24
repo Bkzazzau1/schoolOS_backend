@@ -5,7 +5,7 @@ from apps.core.validation import string_list, text
 from apps.schools.models import Role
 from apps.sync.registry import EntityHandler, MutationContext
 
-from ..common import REVOKED, resolve_status, server_owned_link
+from ..common import REVOKED, grant_status_and_link, resolve_status
 from .constants import AUTHORITIES
 
 
@@ -15,7 +15,8 @@ class AuthorizerHandler(EntityHandler):
 
     This is what gives a person real power, so the app cannot make one active
     or link it to an account itself: `status: active` and `membershipId` are
-    set only by the server when the person's account is linked. Records cannot
+    set only by the server: at once for a staff member who already has a login,
+    or when they link one. Records cannot
     be deleted, only revoked, so the trail of who was authorized stays.
     """
 
@@ -27,13 +28,15 @@ class AuthorizerHandler(EntityHandler):
         existing = ctx.existing or {}
         if text(p, "staffId", max_len=128) != ctx.entity_id:
             raise Rejected("staffId must match the record.")
-        status = resolve_status(p, ctx.existing)
+        status, linked = grant_status_and_link(
+            ctx.membership.school, ctx.entity_id, resolve_status(p, ctx.existing), ctx.existing, staff_field="staffId",
+        )
         cleaned = {
             "staffId": ctx.entity_id,
             "name": text(p, "name"),
             "authorities": string_list(p, "authorities", allowed=AUTHORITIES),
             "status": status,
-            "membershipId": server_owned_link(ctx.existing),
+            "membershipId": linked,
             "grantedByMembershipId": str(ctx.membership.id),
             "createdAt": existing.get("createdAt") or ctx.now,
             "updatedAt": ctx.now,

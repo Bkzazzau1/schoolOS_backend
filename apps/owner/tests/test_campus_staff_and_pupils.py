@@ -17,6 +17,7 @@ from apps.class_register.services import DAY_ENTITY, REGISTER_ENTITY
 from apps.core.errors import Rejected
 from apps.fingerprints import services as fingerprints
 from apps.fingerprints.models import PersonKind
+from apps.owner.jobs import campus
 from apps.report_cards.models import ReportCard
 from apps.report_cards.services import REPORT_CARD_ENTITY
 from apps.report_cards.visibility import report_card_visible_payload
@@ -26,7 +27,7 @@ from apps.sync import registry
 from apps.sync.models import SyncRecord
 from apps.sync.registry import MutationContext
 
-from .campus_fixtures import C_S, NORTH, NORTH_CLASS, SOUTH, SOUTH_CLASS, CampusTestCase
+from .campus_fixtures import C_N, C_S, C_X, NORTH, NORTH_CLASS, SOUTH, SOUTH_CLASS, UNPLACED_CLASS, CampusTestCase
 
 
 def _staff(staff_id, campus_id=None, **changes):
@@ -145,6 +146,71 @@ class CampusStaffTests(CampusTestCase):
         self.assertIsNotNone(clock.visible(admin, {"membershipId": str(self.members["staff"].id)}))
         self.assertIsNotNone(clock.visible(admin, {"membershipId": str(self.admin.id)}))
         self.assertIsNotNone(clock.visible(self.fresh(self.office), {"membershipId": str(teacher.id)}))
+
+
+class CampusFromSectionsTests(CampusTestCase):
+    """The owner places sections on campuses; a class or staff member with no campus of its own follows them."""
+
+    def section(self, section_id, name, stage, campus_id):
+        SyncRecord.objects.update_or_create(
+            school=self.school, entity_type="academic_section", entity_id=section_id,
+            defaults={"payload": {"id": section_id, "name": name, "stage": stage, "campusId": campus_id}},
+        )
+
+    def layout_of(self, member):
+        self.client.force_authenticate(member.user)
+        response = self.client.get("/api/v1/sync/pull/", {"school": str(self.school.id), "membership": str(member.id), "since": 0})
+        self.assertEqual(response.status_code, 200, response.json())
+        return response.json()["campusLayout"]
+
+    def test_a_class_with_no_campus_follows_its_stages_section(self):
+        self.assertEqual(self.pulled(self.admin, "academic_class"), {C_N})
+        self.section("SEC-1", "Secondary School", "Secondary", NORTH)
+        self.assertEqual(self.pulled(self.admin, "academic_class"), {C_N, C_X})
+        self.assertEqual(campus.class_campus(self.fresh(self.office), UNPLACED_CLASS), NORTH)
+        # A class's own campus still wins.
+        self.assertEqual(campus.class_campus(self.fresh(self.office), SOUTH_CLASS), SOUTH)
+
+        # Secondary split between two campuses: a class with no campus of its own is on neither.
+        self.section("SEC-2", "Secondary Annex", "Secondary", SOUTH)
+        self.assertEqual(self.pulled(self.admin, "academic_class"), {C_N})
+
+    def test_a_campus_administrator_may_change_a_class_on_their_campus_through_its_section(self):
+        self.section("SEC-1", "Secondary School", "Secondary", NORTH)
+        unplaced = self.stored(C_X, "academic_class")
+        payload = {**unplaced.payload, "stream": "Gold"}
+        self.assertAccepted(self.push(C_X, payload, operation="update", who=self.admin,
+                                      base_version=unplaced.version, entity_type="academic_class"))
+        self.assertEqual(self.stored(C_X, "academic_class").payload["campusId"], NORTH)
+
+    def test_a_staff_member_with_no_campus_follows_the_section_they_work_in(self):
+        self.assertAccepted(self.push("STAFF-1", _staff("STAFF-1", section="Primary School"), entity_type=DIRECTORY))
+        self.assertEqual(self.pulled(self.admin, DIRECTORY), set())
+        self.section("SEC-P", "Primary School", "Primary", NORTH)
+        self.assertEqual(self.pulled(self.admin, DIRECTORY), {"STAFF-1"})
+        self.assertTrue(campus.sees_staff(self.fresh(self.admin), "STAFF-1"))
+
+    def test_a_staff_member_may_name_their_section_by_its_stage(self):
+        # The staff form's "Section or work area" is typed freely: "Primary" means the Primary School section.
+        self.assertAccepted(self.push("STAFF-1", _staff("STAFF-1", section="primary"), entity_type=DIRECTORY))
+        self.section("SEC-P", "Primary School", "Primary", NORTH)
+        self.assertEqual(self.pulled(self.admin, DIRECTORY), {"STAFF-1"})
+        # Primary split between two campuses: "Primary" could mean either, so it is on neither.
+        self.section("SEC-P2", "Primary Annex", "Primary", SOUTH)
+        self.assertEqual(self.pulled(self.admin, DIRECTORY), set())
+        # Naming the section itself still places them.
+        self.assertAccepted(self.push("STAFF-2", _staff("STAFF-2", section="Primary School"), entity_type=DIRECTORY))
+        self.assertEqual(self.pulled(self.admin, DIRECTORY), {"STAFF-2"})
+
+    def test_the_pull_layout_changes_when_the_owner_moves_a_section_and_is_none_for_the_whole_school(self):
+        self.assertIsNone(self.layout_of(self.office))
+        before = self.layout_of(self.admin)
+        self.assertEqual(before, self.layout_of(self.admin))
+        self.section("SEC-1", "Secondary School", "Secondary", NORTH)
+        after = self.layout_of(self.admin)
+        self.assertNotEqual(before, after)
+        self.assertAccepted(self.push("STAFF-2", _staff("STAFF-2", SOUTH), entity_type=DIRECTORY))
+        self.assertNotEqual(after, self.layout_of(self.admin))
 
 
 class CampusPupilScreenTests(CampusTestCase):
