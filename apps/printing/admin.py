@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import PrintOrder, PrintPriceBand, PrintProduct, PrintSchoolSetting
+from .models import PrintOrder, PrintPayment, PrintPriceBand, PrintProduct, PrintSchoolSetting
 
 
 class PriceBandInline(admin.TabularInline):
@@ -28,6 +28,25 @@ class PrintOrderAdmin(admin.ModelAdmin):
 
     list_display = ("reference", "school", "state", "quantity", "total_minor", "created_at")
     list_filter = ("state",)
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PrintPayment)
+class PrintPaymentAdmin(admin.ModelAdmin):
+    """Payments are counted only by their own rules (payments.py): read here, never changed. Transfers are accepted
+    or refused with `manage.py print_payments` until the console has it."""
+
+    list_display = ("reference", "order", "method", "part", "status", "amount_minor", "currency", "created_at")
+    list_filter = ("method", "status")
+    search_fields = ("reference", "order__reference")
 
     def has_change_permission(self, request, obj=None):
         return False

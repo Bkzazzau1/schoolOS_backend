@@ -23,8 +23,8 @@ DUTIES = frozenset(
         "administration.admissions", "administration.students",
         "administration.staff", "administration.attendance",
         "administration.communications", "academics.teaching",
-        # SkulGen Print (apps/printing/access.py): prepare print orders, and approve them.
-        "printing.order", "printing.approve",
+        # SkulGen Print (apps/printing/access.py): prepare print orders, approve them, and pay for them.
+        "printing.order", "printing.approve", "printing.pay",
     }
 )
 

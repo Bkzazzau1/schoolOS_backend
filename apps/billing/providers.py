@@ -71,6 +71,7 @@ class PaystackProvider:
         amount_minor: int,
         currency: str,
         metadata: dict,
+        callback_url: str | None = None,
     ) -> CheckoutSession:
         payload = {
             "email": email,
@@ -79,7 +80,8 @@ class PaystackProvider:
             "reference": reference,
             "metadata": json.dumps(metadata, separators=(",", ":")),
         }
-        callback_url = settings.PAYSTACK_CALLBACK_URL.strip()
+        # Where Paystack sends the payer back to: the subscription page, unless the caller names its own.
+        callback_url = (callback_url if callback_url is not None else settings.PAYSTACK_CALLBACK_URL).strip()
         if callback_url:
             payload["callback_url"] = callback_url
         response = self._json_request("POST", "/transaction/initialize", payload)

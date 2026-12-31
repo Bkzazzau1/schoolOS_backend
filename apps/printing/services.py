@@ -8,6 +8,7 @@ and move the order through states.py the same way.
    report card copies in one file. The school opens the real files before approving.
 4. The owner (or whoever the owner gave `printing.approve`) approves it (`approve`): the price is copied onto the
    order and the files are final. Results or designs changed later do not change them.
+5. Then it is paid for (payments.py). Once anything is paid, only SkulGen cancels it, so the money can be returned.
 """
 
 from django.db import transaction
@@ -18,7 +19,9 @@ from apps.core.errors import Rejected
 from apps.core.validation import integer, text
 
 from . import access, checks, jobs, pricing, sources, states
-from .constants import MAX_CLASSES, MAX_NOTE, MAX_REASON, MAX_REQUEST_ID, PROBLEMS, FilesStatus, State
+from .constants import (
+    MAX_CLASSES, MAX_NOTE, MAX_REASON, MAX_REQUEST_ID, PROBLEMS, FilesStatus, PaymentMethod, PaymentStatus, State,
+)
 from .models import PrintOrder, PrintProduct, PrintSchoolSetting
 
 
@@ -212,8 +215,8 @@ def submit(membership, order_id) -> PrintOrder:
 def return_to_draft(membership, order_id, body: dict) -> PrintOrder:
     """Take an order waiting for approval back to draft, to change it. Its files are made again when it is sent."""
     order = locked(membership.school, order_id)
-    if not access.may_see(membership):
-        raise PermissionDenied("SkulGen Print orders are not available to you.")
+    if not access.may_see_contents(membership):
+        raise PermissionDenied("Only whoever prepares or approves print orders takes one back to draft.")
     states.move(order, State.DRAFT, by=states.SCHOOL, action="returned", actor=membership,
                 reason=text(body, "reason", max_len=MAX_REASON, required=False))
     order.files_status, order.files_error = FilesStatus.NONE, ""
@@ -258,6 +261,9 @@ def approve(membership, order_id, body: dict) -> PrintOrder:
     order.save()
     states.move(order, State.AWAITING_PAYMENT, by=states.SCHOOL, action="approved", actor=membership,
                 detail={"totalMinor": found.total_minor, "placeholder": found.placeholder})
+    # Nothing due before printing (a free order), or a payment that arrived before the approval was taken back
+    # and given again: confirmed at once.
+    states.confirm_if_paid(order)
     return order
 
 
@@ -274,6 +280,13 @@ def cancel(membership, order_id, body: dict) -> PrintOrder:
         raise PermissionDenied("Only the owner, or someone the owner allowed, cancels an approved order.")
     if not states.school_may_cancel(order):
         raise Rejected("This order can no longer be cancelled from the school. Ask SkulGen.")
+    if order.paid_minor > 0 or order.payments.filter(status=PaymentStatus.AWAITING_CHECK).exists():
+        raise Refused("paid", "Money has been paid towards this order. Ask SkulGen to cancel it, so the money can be "
+                              "returned.")
+    # A checkout left open and paid after all still counts, and SkulGen returns it (payments._credit).
+    order.payments.filter(method=PaymentMethod.PAYSTACK, status__in=(PaymentStatus.INITIALIZED, PaymentStatus.PENDING)) \
+        .update(status=PaymentStatus.CANCELLED, failure_message="Cancelled: the order was cancelled.",
+                updated_at=timezone.now())
     states.move(order, State.CANCELLED, by=states.SCHOOL, action="cancelled", actor=membership, reason=reason)
     return order
 

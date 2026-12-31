@@ -236,6 +236,13 @@ DOCUMENT_CHECKS_PER_HOUR = env.int("DOCUMENT_CHECKS_PER_HOUR", default=120)
 # The part of a print order paid before it is printed (apps/printing/pricing.py). A placeholder until the team decides
 # (docs/features/print.md 13, item 1).
 PRINT_DEPOSIT_PERCENT = env.int("PRINT_DEPOSIT_PERCENT", default=50)
+# Paying for print orders (apps/printing/payments.py). Online payment uses SkulGen's own Paystack account
+# (PAYSTACK_SECRET_KEY, the same as subscriptions); Paystack sends the payer back here afterwards (empty: to the
+# callback set on SkulGen's Paystack dashboard). A bank transfer is offered only once all three account details are set.
+PRINT_PAYSTACK_CALLBACK_URL = env("PRINT_PAYSTACK_CALLBACK_URL", default="")
+PRINT_TRANSFER_BANK = env("PRINT_TRANSFER_BANK", default="")
+PRINT_TRANSFER_ACCOUNT_NAME = env("PRINT_TRANSFER_ACCOUNT_NAME", default="")
+PRINT_TRANSFER_ACCOUNT_NUMBER = env("PRINT_TRANSFER_ACCOUNT_NUMBER", default="")
 # Where the welcome email tells a new staff member to sign in (apps.invitations.welcome):
 # the web app, and the page the Android app is downloaded from.
 SIGN_IN_WEB_URL = env("SIGN_IN_WEB_URL", default="https://app.skulgen.com").rstrip("/")

@@ -1,8 +1,9 @@
-"""Orders as the school sees them. Never the printer's cost (`unit_cost_minor`, `cost_minor`)."""
+"""Orders as the school sees them. Never the printer's cost (`unit_cost_minor`, `cost_minor`), and, to someone who
+only pays, never the pupils or the files."""
 
-from . import access, pricing, services, states
-from .constants import FilesStatus, State
-from .models import PrintFile, PrintOrder, PrintProduct
+from . import access, payments, pricing, services, states
+from .constants import FilesStatus, PaymentMethod, PaymentStatus, State
+from .models import PrintFile, PrintOrder, PrintPayment, PrintProduct
 
 
 def _name(membership) -> str:
@@ -72,31 +73,73 @@ def summary(order: PrintOrder) -> dict:
         "term": {"id": order.term_id, "name": order.term_name, "session": order.session_name},
         "classes": order.classes, "quantity": order.quantity, "rush": order.rush,
         "totalMinor": price["totalMinor"] if price else None, "currency": price["currency"] if price else "",
+        "paidMinor": order.paid_minor, "balanceMinor": payments.balance_due(order),
         "createdAt": _when(order.created_at), "approvedAt": _when(order.approved_at),
     }
 
 
-def _may(order: PrintOrder, membership) -> dict:
+def _may(order: PrintOrder, membership, blocked: str, open_check: bool) -> dict:
     prepare, approve = access.may_prepare(membership), access.may_approve(membership)
     draft = order.state == State.DRAFT
     waiting = order.state == State.AWAITING_APPROVAL
     before = draft or waiting
+    unpaid = order.paid_minor == 0 and not open_check
     return {
         "change": prepare and draft,
         "submit": prepare and draft,
         "returnToDraft": waiting and (prepare or approve),
         "approve": approve and waiting and order.files_status == FilesStatus.READY,
-        "cancel": states.school_may_cancel(order) and (approve or (before and prepare)),
+        "withdrawApproval": approve and order.state == State.AWAITING_PAYMENT and unpaid,
+        "pay": access.may_pay(membership) and not blocked,
+        "cancel": states.school_may_cancel(order) and unpaid and (approve or (before and prepare)),
+    }
+
+
+def payment_json(payment: PrintPayment) -> dict:
+    is_open = payment.method == PaymentMethod.PAYSTACK and payment.status == PaymentStatus.PENDING
+    return {
+        "id": str(payment.id), "reference": payment.reference, "method": payment.method, "part": payment.part,
+        "status": payment.status, "statusLabel": PaymentStatus(payment.status).label,
+        "amountMinor": payment.amount_minor, "currency": payment.currency,
+        # The Paystack checkout, while it is still open, so the payer can go back to it.
+        "checkoutUrl": payment.checkout_url if is_open else "", "accessCode": payment.access_code if is_open else "",
+        "hasProof": payment.proof_id is not None, "note": payment.note,
+        # Why SkulGen refused a transfer, or why a payment failed.
+        "problem": payment.check_note if payment.status == PaymentStatus.REJECTED else payment.failure_message,
+        "by": _name(payment.initiated_by), "createdAt": _when(payment.created_at), "paidAt": _when(payment.settled_at),
+    }
+
+
+def _payment(order: PrintOrder, blocked: str) -> dict:
+    account = payments.transfer_account()
+    return {
+        "paidMinor": order.paid_minor,
+        "depositDueMinor": payments.deposit_due(order),
+        "balanceMinor": payments.balance_due(order),
+        "depositWaived": bool(order.deposit_waived_reason), "balanceWaived": bool(order.balance_waived_reason),
+        # How the school may pay, and, when it cannot now, why (payments.BLOCKED).
+        "online": payments.online_available(),
+        "transfer": {**account, "narration": order.reference} if account else None,
+        "blocked": blocked, "blockedMessage": payments.BLOCKED.get(blocked, ""),
+        "items": [payment_json(p) for p in order.payments.select_related("initiated_by__user").order_by("-created_at")],
     }
 
 
 def detail(order: PrintOrder, membership) -> dict:
     body = summary(order)
+    blocked = payments.blocked(order)
+    open_check = blocked == "awaiting_check" or payments.awaiting_check(order) is not None
+    body.update({
+        "options": order.options, "note": order.note, "price": _price(order), "payment": _payment(order, blocked),
+        "createdBy": _name(order.created_by), "approvedBy": _name(order.approved_by),
+        "may": _may(order, membership, blocked, open_check),
+    })
+    if not access.may_see_contents(membership):
+        # Someone who only pays: the order, its price and its payments. Not the pupils, the files or the history.
+        return body
     items = list(order.items.select_related("left_out_by__user"))
     replaced = {item.id for item in services.out_of_date(order)} if order.approved_at is not None else set()
     body.update({
-        "options": order.options, "note": order.note,
-        "price": _price(order),
         "check": {
             "problems": sum(1 for item in items if item.problems and not item.left_out),
             "leftOut": sum(1 for item in items if item.left_out),
@@ -110,14 +153,12 @@ def detail(order: PrintOrder, membership) -> dict:
             ],
         },
         "files": _files(order),
-        "createdBy": _name(order.created_by), "submittedBy": _name(order.submitted_by),
-        "submittedAt": _when(order.submitted_at), "approvedBy": _name(order.approved_by),
+        "submittedBy": _name(order.submitted_by), "submittedAt": _when(order.submitted_at),
         "events": [
             {"action": e.action, "from": e.from_state, "to": e.to_state,
              "by": _name(e.actor) or ("SkulGen" if e.staff_user_id or not e.actor_id else ""),
              "at": _when(e.at), "reason": e.reason}
             for e in order.events.select_related("actor__user")
         ],
-        "may": _may(order, membership),
     })
     return body

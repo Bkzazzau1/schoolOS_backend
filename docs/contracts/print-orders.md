@@ -1,8 +1,8 @@
 # Contract: SkulGen Print orders
 
-**Status: built on the server (SkulGen Print, phase 1 step 6). The app's screens are step 9; payment is step 7;
-printers and the console are step 8.** Prices are placeholders until SkulGen sets real ones (`docs/features/print.md`
-section 13).
+**Status: built on the server (SkulGen Print, phase 1 steps 6 and 7: orders, then paying for them). The app's screens
+are step 9; printers and the console are step 8.** Prices are placeholders until SkulGen sets real ones
+(`docs/features/print.md` section 13), and nobody can pay a placeholder price.
 
 A school orders printed report cards from SkulGen. The server counts the pupils, checks each card, prices the order and
 makes the files the printer will print. The app shows these and sends the school's choices. It never sends a price, a
@@ -14,9 +14,10 @@ Code: `apps/printing/`. Orders are not synced records: every call below needs a 
 
 | Person | May |
 | --- | --- |
-| Proprietor | Everything: prepare, approve, cancel |
-| Administrator | Prepare and follow orders. Approve only with the duty `printing.approve` |
-| Principal | Prepare orders only with the duty `printing.order`, and only for secondary classes |
+| Proprietor | Everything: prepare, approve, pay, cancel |
+| Administrator | Prepare and follow orders. Approve only with the duty `printing.approve`; pay only with `printing.pay` |
+| Finance officer (`accountant`) | Only with the duty `printing.pay`: see approved orders and pay them. Never the pupils, the files or the history |
+| Principal | Prepare orders only with the duty `printing.order`, and only for secondary classes. Never pays |
 | Anyone else | Nothing (403) |
 
 - The owner gives these duties in Jobs & Delegation, like the finance duties.
@@ -45,8 +46,11 @@ All are under `/api/v1/schools/<school id>/printing/`.
 | `POST orders/<id>/submit/` | | Sends the draft for approval. The files are made in the background |
 | `POST orders/<id>/return/` | `reason?` | Back to draft, to change it |
 | `POST orders/<id>/approve/` | `expectedTotalMinor` | Approves the files and the price the person saw |
+| `POST orders/<id>/withdraw-approval/` | `reason?` | Takes back an approval nothing was paid on: the order waits for approval again |
 | `POST orders/<id>/cancel/` | `reason` | Cancels, saying why |
 | `GET orders/<id>/files/<file id>/` | | One file, as a PDF |
+| `POST orders/<id>/pay/` | `method`, `part?`, `proofAssetId?`, `note?` | Starts paying (see Paying). 201, with the new payment as `startedPayment` |
+| `POST orders/<id>/payments/<payment id>/check/` | | After coming back from Paystack: the server asks Paystack whether it was paid |
 
 - `termId` and `classIds` are the server's ids, the same ones the report card screens use (`termId` on a card, and the
   class id compiling uses).
@@ -63,6 +67,21 @@ Every call that acts returns the order in full.
 | `no_price` | The price list has no price for this quantity |
 | `files_out_of_date` | A card changed after the files were made. Return to draft and send again |
 | `price_changed` | The price is not what the person saw. Show the new one and ask again |
+
+Paying adds these:
+
+| Code | Meaning |
+| --- | --- |
+| `not_payable` | The order is not approved, or is past paying (closed, cancelled, on hold) |
+| `placeholder_price` | The price is a placeholder. Nobody pays it: when real prices come, take the approval back and approve again |
+| `paid` | Nothing is left to pay; or, for `cancel` and `withdraw-approval`, money has already been paid (ask SkulGen) |
+| `awaiting_check` | A bank transfer is waiting for SkulGen to check it |
+| `deposit_paid` | `part: "deposit"` asked for, but the deposit is already paid |
+| `online_unavailable` | SkulGen's Paystack is not switched on yet |
+| `transfer_unavailable` | SkulGen's account for transfers is not set yet |
+| `no_email` | Paystack needs an email for the receipt: the person's, or else the school's |
+| `proof_not_ready` | The proof upload is still being checked by the media service. Try again in a moment |
+| `paystack_error` | Paystack refused or could not be reached. The message says why |
 
 ## An order
 
@@ -84,17 +103,23 @@ Every call that acts returns the order in full.
     {"id": "…", "classId": "…", "className": "Primary 5A", "part": 1, "parts": 1, "copies": 40, "pages": 40,
      "byteSize": 812345}]},
   "createdBy": "…", "submittedBy": "…", "submittedAt": "…", "approvedBy": "", "approvedAt": null,
+  "paidMinor": 0, "balanceMinor": 0,
+  "payment": {"paidMinor": 0, "depositDueMinor": 0, "balanceMinor": 0, "depositWaived": false, "balanceWaived": false,
+              "online": true, "transfer": null, "blocked": "not_payable", "blockedMessage": "…", "items": []},
   "events": [{"action": "submitted", "from": "draft", "to": "awaiting_approval", "by": "…", "at": "…", "reason": ""}],
-  "may": {"change": false, "submit": false, "returnToDraft": true, "approve": true, "cancel": true}
+  "may": {"change": false, "submit": false, "returnToDraft": true, "approve": true, "withdrawApproval": false,
+          "pay": false, "cancel": true}
 }
 ```
+
+Someone who only pays (see Who may) gets the same order without `check`, `files`, `events` or `submittedBy`.
 
 **Amounts** are whole kobo, as everywhere else. Some fields need care:
 
 - `price` is worked out afresh while the order is a draft or waiting for approval.
 - After approval, `price` is the price copied onto the order, with `final: true`.
 - `placeholder: true` means SkulGen has not set real prices. The app must say the price is not final. Nobody can pay a
-  placeholder price.
+  placeholder price (`payment.blocked` is `placeholder_price`).
 
 **Pupils and problems.** `problems` lists each pupil's problems as `{code, message}`. The codes are:
 
@@ -141,11 +166,58 @@ copy is no longer the current card, and the app should say so. A reprint is a ne
 | draft -> awaiting_approval | `submit` |
 | awaiting_approval -> draft | `return`, or the server when the files cannot be made |
 | awaiting_approval -> awaiting_payment | `approve` |
+| awaiting_payment -> awaiting_approval | `withdraw-approval`, while nothing is paid |
+| awaiting_payment -> confirmed | the server, when the deposit is in (at once when no deposit is due); or SkulGen staff letting the deposit go |
 | -> cancelled | `cancel` |
 
-- The school may cancel until printing starts.
+- The school may cancel until printing starts, and only while nothing is paid. Once money is in, only SkulGen cancels,
+  so it can be returned.
 - Before approval, whoever prepares orders may cancel. After approval, only whoever may approve.
-- Payment (step 7) moves an order from `awaiting_payment` to `confirmed`.
+- Whoever moves the order, it is confirmed only once the deposit is paid, and sent out (`dispatched`) only once all of
+  it is paid, unless SkulGen staff let the payment go, saying why.
+
+## Paying
+
+`POST orders/<id>/pay/` with:
+
+- `method`: `"paystack"` or `"transfer"`.
+- `part`: `"deposit"` (what is due before confirming) or `"full"` (everything still owed). Left out, it is the deposit
+  while that is due, and everything still owed after.
+- For a transfer, `proofAssetId` (and `note?`, such as the payer's name).
+
+The server sets the amount from the approved price. The app never sends one, and anything it sends is ignored.
+
+**Online.** `startedPayment.checkoutUrl` (and `accessCode`) is SkulGen's Paystack checkout for exactly what is due.
+Open it; afterwards Paystack tells the server, and the app calls `payments/<id>/check/` to see it at once. Tapping pay
+again within 30 minutes returns the same checkout; asking for a different part closes the old one. A checkout closed
+and then paid anyway still counts.
+
+**By bank transfer**, when `payment.transfer` is not null (`{bank, accountName, accountNumber, narration}`; put the
+narration, the order's reference, on the transfer):
+
+1. Upload the proof as a media file: `POST /api/v1/schools/<id>/media/assets/` with `ownerType: "print_order_payment"`,
+   `ownerId: <order id>`, `category: "print_payment_proof"`, then upload and complete it as for any media file. A PDF,
+   JPEG or PNG, at most 10 MB. Only whoever may pay can upload one, and only while something is left to pay.
+2. `POST orders/<id>/pay/` with `method: "transfer"` and `proofAssetId`. The payment is `awaiting_check` until SkulGen
+   staff accept it (it counts) or refuse it (`problem` says why, and the school may pay again). Nothing else can be
+   paid meanwhile.
+
+**A payment** in `payment.items` (newest first):
+
+```json
+{"id": "…", "reference": "skp-…", "method": "paystack", "part": "deposit", "status": "pending",
+ "statusLabel": "Waiting for the payment", "amountMinor": 310000, "currency": "NGN",
+ "checkoutUrl": "https://checkout.paystack.com/…", "accessCode": "…", "hasProof": false, "note": "",
+ "problem": "", "by": "…", "createdAt": "…", "paidAt": null}
+```
+
+`status` is one of `initialized`, `pending`, `awaiting_check`, `succeeded`, `failed`, `cancelled`, `rejected`. Only
+`succeeded` counts. `checkoutUrl` is given only while the checkout is open.
+
+**What is owed.** `payment.depositDueMinor` is what is still due before confirming; `payment.balanceMinor` (also
+`balanceMinor` on summaries) is everything still owed. `depositWaived` and `balanceWaived` mean SkulGen let that part go
+for now; a balance let go is still owed, and can still be paid. `payment.blocked` says why the order cannot be paid
+now (one of the codes above, or `""`).
 
 ## On the server
 
@@ -162,3 +234,18 @@ copy is no longer the current card, and the app should say so. A reprint is a ne
   `pypdf` and WeasyPrint.
 - **The switch.** `manage.py print_orders <school id> on|off` turns ordering on or off for a school, until the console
   has a switch.
+- **Payments** (`apps/printing/payments.py`) are `PrintPayment` records, never subscription payments or school fees.
+  Online payments go through SkulGen's own Paystack account (`PAYSTACK_SECRET_KEY`). Their references start `skp-`
+  (transfers `skt-`), and the Paystack webhook (`/api/v1/billing/webhooks/paystack/`) sends those to print orders only
+  (`apps/billing/payment_routes.py`). A subscription bill's `sos-` reference never reaches print orders, and a print
+  payment never reaches a subscription bill. The webhook's signature is checked, and the same message twice counts once.
+  Each payment's status, amount, currency and reference are checked against what was asked: one that does not match is
+  marked failed and recorded in the order's history (`payment_mismatch`), never counted.
+- **Settings.** `PRINT_DEPOSIT_PERCENT` (50); `PRINT_PAYSTACK_CALLBACK_URL` (where Paystack sends the payer back); and
+  `PRINT_TRANSFER_BANK`, `PRINT_TRANSFER_ACCOUNT_NAME`, `PRINT_TRANSFER_ACCOUNT_NUMBER` (transfers are offered only when
+  all three are set).
+- **SkulGen staff** check transfers, and let a payment go, with `manage.py print_payments` until the console has it:
+  `waiting`, `proof <reference> <file>`, `accept <reference> --by <staff email>`, `refuse <reference> --by … --reason …`,
+  and `waive <order id> deposit|balance --by … --reason …`. Each is recorded in the order's history with the staff
+  member. Money paid on an order after it was cancelled, or more than its total, is recorded (`paid_after_cancel`,
+  `overpaid`) for SkulGen to return.

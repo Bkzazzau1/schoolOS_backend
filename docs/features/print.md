@@ -1,10 +1,10 @@
 # Feature: SkulGen Print (specification)
 
-**Status: phase 1 steps 2 to 5 built (`apps/designs`: brand kit, print logo, signatures and stamps, templates, design
+**Status: phase 1 steps 2 to 7 built (`apps/designs`: brand kit, print logo, signatures and stamps, templates, design
 format, publishing and versions; then the server's report card PDF with WeasyPrint, issued copies and the public QR
 check; then the app's brand kit and design screens with live preview, its renderer reading the published design, and
 the official PDF when online; then correcting a released card; then orders on the server, with placeholder prices
-(`apps/printing`); see `docs/contracts/design-format.md` and `docs/contracts/print-orders.md`).** The rest is planned. This is the brief
+(`apps/printing`); then paying for them; see `docs/contracts/design-format.md` and `docs/contracts/print-orders.md`).** The rest is planned. This is the brief
 for building it, written against the code as it stood on
 31 December 2026 (backend `975e684`, app `6f2f8cc`).
 
@@ -257,13 +257,34 @@ before approval and flag work at risk of being late.
 - Bank transfer: the school uploads proof, and SkulGen staff confirm it.
 - Do not mix this with `apps/bankconnect`, `apps/smartcollect` or `apps/mandates`. Those collect school fees for schools.
 
+**As built in step 7** (`apps/printing/payments.py`, contract `docs/contracts/print-orders.md`, "Paying"):
+
+- `PrintPayment`, one per try, with our own references: `skp-` for Paystack and `skt-` for transfers. The Paystack
+  webhook routes by prefix (`apps/billing/payment_routes.py`), so a print payment only ever reaches print orders and a
+  subscription bill's `sos-` reference never does. Dedupe stays the webhook's own (`ProviderWebhookEvent`).
+- The server sets the amount from the approved price: the deposit, or everything still owed. The status, amount,
+  currency and reference are checked; a payment that does not match is marked failed and recorded, never counted.
+- The deposit and balance rules live in `states.move`, so no one can confirm or dispatch an unpaid order, whoever
+  moves it. The server confirms an order the moment its deposit is in.
+- Nobody pays a placeholder price. An order approved at placeholder prices has its approval taken back
+  (`withdraw-approval`, allowed only while nothing is paid) and is approved again at the real price.
+- Bank transfer: offered only once `PRINT_TRANSFER_*` are set. The proof is a private media file
+  (`print_order_payment`, `print_payment_proof`). SkulGen staff accept or refuse it, and may let the deposit or the
+  balance go with a reason, using `manage.py print_payments` until the console order board (step 8).
+- The school may not cancel once anything is paid or a transfer is waiting to be checked. Money arriving after a
+  cancel, or above the total, is recorded for SkulGen to return. Refunds themselves are handled outside SkulGen for now.
+- Who pays: the owner; an administrator or the finance officer (`accountant`) with the duty `printing.pay`. Someone who
+  only pays sees approved orders on their campus, never the pupils or the files.
+- Live, it stays off until SkulGen's Paystack key is set (`PAYSTACK_SECRET_KEY`) and real prices replace the
+  placeholders.
+
 ## 8. Who may do what
 
 | Person | May |
 | --- | --- |
 | Proprietor | Everything for the school: brand kit, publish, approve, pay, confirm delivery |
 | Administrator | Edit designs, prepare orders, follow delivery. Approve or pay only if the owner grants it |
-| Finance officer | See and pay approved orders, if the owner grants it |
+| Finance officer | See and pay approved orders, if the owner grants it (`printing.pay`, built in step 7) |
 | Principal | Preview. Order only if the owner grants it |
 | Teacher | Upload an exam paper when named for it (phase 2). No prices or orders |
 | SkulGen staff (`is_staff`) | Products, prices, printers, assignment, payments and disputes, in the console |
@@ -319,7 +340,7 @@ models came with them:
 - `PrintFile`: one class's file, a private media file of category `print_file`.
 - `PrintFileJob`: the background work that makes the files.
 
-`PrintJob` stays the name for a printer's job (step 8).
+`PrintJob` stays the name for a printer's job (step 8). `PrintPayment` was built in step 7.
 
 - UUID keys. Every school-owned row carries `school`, and rows with money or authority use `PROTECT`.
 - Features do not import each other. `designs` needs results and student data, so have `report_cards` and `students`

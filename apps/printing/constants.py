@@ -50,6 +50,8 @@ class JobStatus(models.TextChoices):
 #: and to approve them (an administrator, say). The owner always may.
 ORDER_DUTY = "printing.order"
 APPROVE_DUTY = "printing.approve"
+#: And to pay approved orders (a finance officer, or an administrator).
+PAY_DUTY = "printing.pay"
 
 #: What the check before ordering finds (print.md 4.2). Each must be fixed, or the pupil left out on purpose.
 PROBLEMS = {
@@ -74,3 +76,50 @@ FILE_PART_MAX_BYTES = 20 * 1024 * 1024
 LEASE_SECONDS = 30 * 60
 BACKOFF_SECONDS = (60, 300, 900, 3600)
 MAX_ATTEMPTS = 5
+
+
+# -- paying (print.md 7) -----------------------------------------------------------------------------------------
+
+
+class PaymentMethod(models.TextChoices):
+    #: Online, through SkulGen's own Paystack account (never a school's).
+    PAYSTACK = "paystack", "Paystack"
+    #: A bank transfer to SkulGen; the school uploads the proof and SkulGen staff check it.
+    TRANSFER = "transfer", "Bank transfer"
+
+
+class PaymentStatus(models.TextChoices):
+    INITIALIZED = "initialized", "Starting"
+    PENDING = "pending", "Waiting for the payment"
+    AWAITING_CHECK = "awaiting_check", "Waiting for SkulGen to check it"
+    SUCCEEDED = "succeeded", "Paid"
+    FAILED = "failed", "Failed"
+    CANCELLED = "cancelled", "Cancelled"
+    REJECTED = "rejected", "Not accepted"
+
+
+class PaymentPart(models.TextChoices):
+    #: What is due before the order is confirmed (PRINT_DEPOSIT_PERCENT of the total).
+    DEPOSIT = "deposit", "Deposit"
+    #: Everything still unpaid: the whole total at once, or the balance after the deposit.
+    FULL = "full", "Everything still due"
+
+
+#: Our own references, so the Paystack webhook sends a print payment here and never to a subscription bill
+#: (apps/billing/payment_routes.py). Subscription references start "sos-".
+PAYSTACK_PREFIX = "skp-"
+TRANSFER_PREFIX = "skt-"
+
+#: The school pays while the order waits for payment, and the balance any time after. (An order goes out only once
+#: the balance is paid, unless SkulGen let it go without: then the school can still pay what it owes.)
+PAYABLE_STATES = frozenset({
+    State.AWAITING_PAYMENT, State.CONFIRMED, State.ASSIGNED, State.IN_PRODUCTION, State.QUALITY_CHECK,
+    State.DISPATCHED, State.DELIVERED,
+})
+
+#: The proof of a bank transfer is a private media file of this category, owned by the order's payments (not the
+#: order itself, whose files hold pupils' report cards).
+PROOF_OWNER = "print_order_payment"
+PROOF_CATEGORY = "print_payment_proof"
+PROOF_TYPES = frozenset({"application/pdf", "image/jpeg", "image/png"})
+PROOF_MAX_BYTES = 10 * 1024 * 1024

@@ -25,6 +25,7 @@ from .models import (
     SubscriptionStatus,
     WebhookProcessingStatus,
 )
+from . import payment_routes
 from .providers import PaymentProviderError, provider_for
 from .services import transition_subscription
 
@@ -336,19 +337,27 @@ def process_paystack_webhook(raw_body: bytes, signature: str | None) -> dict:
             reference = data.get("reference")
             if not isinstance(reference, str) or not reference:
                 raise ValidationError({"message": "Webhook payment reference is missing."})
-            try:
-                settle_payment_attempt(
-                    reference,
-                    provider_code="paystack",
-                    provider_data=data,
-                    source="webhook",
-                )
-            except PaymentAttempt.DoesNotExist:
-                event.status = WebhookProcessingStatus.IGNORED
-                event.detail = {"reason": "unknown_payment_reference"}
+            # Another SkulGen payment (a print order's, say) goes to its own feature only, by our own reference;
+            # it never reaches a subscription bill (payment_routes.py).
+            route = payment_routes.route_for(reference)
+            if route is not None:
+                ours = route(reference, data, "webhook")
+                event.status = WebhookProcessingStatus.PROCESSED if ours else WebhookProcessingStatus.IGNORED
+                event.detail = {"reference": reference} if ours else {"reason": "unknown_payment_reference"}
             else:
-                event.status = WebhookProcessingStatus.PROCESSED
-                event.detail = {"reference": reference}
+                try:
+                    settle_payment_attempt(
+                        reference,
+                        provider_code="paystack",
+                        provider_data=data,
+                        source="webhook",
+                    )
+                except PaymentAttempt.DoesNotExist:
+                    event.status = WebhookProcessingStatus.IGNORED
+                    event.detail = {"reason": "unknown_payment_reference"}
+                else:
+                    event.status = WebhookProcessingStatus.PROCESSED
+                    event.detail = {"reference": reference}
     except Exception as problem:
         event.status = WebhookProcessingStatus.FAILED
         event.detail = {"error": type(problem).__name__, "message": str(problem)[:200]}

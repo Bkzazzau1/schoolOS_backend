@@ -14,7 +14,9 @@ from django.utils import timezone
 from apps.media.models import MediaAsset
 from apps.schools.models import Membership, School
 
-from .constants import FilesStatus, JobStatus, ProductKind, ReprintReason, State
+from .constants import (
+    FilesStatus, JobStatus, PaymentMethod, PaymentPart, PaymentStatus, ProductKind, ReprintReason, State,
+)
 
 
 class PrintProduct(models.Model):
@@ -157,6 +159,13 @@ class PrintOrder(models.Model):
     approved_by = models.ForeignKey(Membership, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     approved_at = models.DateTimeField(null=True, blank=True)
 
+    #: Money received towards the order (payments.py): only a payment that succeeded adds to it.
+    paid_minor = models.BigIntegerField(default=0)
+    #: SkulGen staff may confirm an order without its deposit, or send it out before the balance is paid, always
+    #: saying why (print.md 7). Who did it, and when, is in the order's history.
+    deposit_waived_reason = models.CharField(max_length=300, blank=True)
+    balance_waived_reason = models.CharField(max_length=300, blank=True)
+
     #: A reprint is a new order linked to the one it reprints.
     reprint_of = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="reprints")
     reprint_reason = models.CharField(max_length=24, choices=ReprintReason.choices, blank=True)
@@ -167,6 +176,7 @@ class PrintOrder(models.Model):
             models.UniqueConstraint(fields=["school", "reference"], name="print_order_reference_once"),
             models.UniqueConstraint(fields=["school", "request_id"], name="print_order_one_per_request"),
             models.CheckConstraint(condition=Q(discount_minor__gte=0), name="print_order_discount_not_negative"),
+            models.CheckConstraint(condition=Q(paid_minor__gte=0), name="print_order_paid_not_negative"),
         ]
         indexes = [models.Index(fields=["school", "state"], name="print_order_school_state")]
 
@@ -286,3 +296,50 @@ class PrintFileJob(models.Model):
 
     def __str__(self):
         return f"files round {self.round} of {self.order_id}: {self.status}"
+
+
+class PrintPayment(models.Model):
+    """Money towards one order (print.md 7): online through SkulGen's own Paystack account, or a bank transfer
+    SkulGen staff check against the proof the school uploaded. It is never a subscription payment (apps/billing) and
+    never school fees (apps/bankconnect, apps/smartcollect, apps/mandates).
+
+    The amount is set by the server when the payment starts, from the order's approved price; the app never sends
+    one. Only a payment that succeeded counts, and it counts once (payments.settle_paystack)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    order = models.ForeignKey(PrintOrder, on_delete=models.PROTECT, related_name="payments")
+    #: "skp-..." (Paystack) or "skt-..." (a transfer): our own, so a webhook can never reach a subscription bill.
+    reference = models.CharField(max_length=64, unique=True)
+    method = models.CharField(max_length=12, choices=PaymentMethod.choices)
+    part = models.CharField(max_length=12, choices=PaymentPart.choices)
+    status = models.CharField(max_length=16, choices=PaymentStatus.choices, default=PaymentStatus.INITIALIZED)
+    amount_minor = models.BigIntegerField()
+    currency = models.CharField(max_length=3)
+    #: Paystack's checkout, while it is open.
+    checkout_url = models.URLField(max_length=500, blank=True)
+    access_code = models.CharField(max_length=128, blank=True)
+    provider_transaction_id = models.CharField(max_length=128, blank=True)
+    provider_detail = models.JSONField(default=dict, blank=True)
+    failure_message = models.CharField(max_length=250, blank=True)
+    #: A transfer's proof (a private media file, category print_payment_proof) and the school's note on it.
+    proof = models.ForeignKey(MediaAsset, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    note = models.CharField(max_length=500, blank=True)
+    initiated_by = models.ForeignKey(Membership, on_delete=models.PROTECT, related_name="+")
+    #: The SkulGen staff member who accepted or refused a transfer, and what they said.
+    checked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    check_note = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+    settled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["order", "created_at"]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount_minor__gt=0), name="print_payment_amount_positive"),
+        ]
+        indexes = [models.Index(fields=["method", "status"], name="print_payment_method_status")]
+
+    def __str__(self):
+        return f"{self.reference} ({self.status})"

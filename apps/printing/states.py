@@ -6,8 +6,11 @@
 
 Who moves: the school (its people, as access.py allows), SkulGen staff (the console), the printer (their portal)
 and the server itself (a payment arriving, files that could not be made). The school may cancel only before
-printing starts; after that only SkulGen may. Steps not built yet (payments, printers, delivery) use the moves
-already listed here, so nothing about the order's life changes when they come.
+printing starts; after that only SkulGen may. Steps not built yet (printers, delivery) use the moves already listed
+here, so nothing about the order's life changes when they come.
+
+Money is checked here too, whoever moves the order (print.md 7): it is confirmed only once its deposit is paid, and
+sent out only once all of it is, unless SkulGen staff accepted it without, saying why.
 """
 
 from django.utils import timezone
@@ -29,6 +32,8 @@ MOVES: dict[tuple[str, str], frozenset[str]] = {
     (_S.AWAITING_APPROVAL, _S.CANCELLED): frozenset({SCHOOL, STAFF}),
     # A deposit arrives (step 7), or SkulGen staff accept the order without one, giving a reason.
     (_S.AWAITING_PAYMENT, _S.CONFIRMED): frozenset({SERVER, STAFF}),
+    # The approver takes back an approval nothing was paid on (to approve it again at a new price, say).
+    (_S.AWAITING_PAYMENT, _S.AWAITING_APPROVAL): frozenset({SCHOOL, STAFF}),
     (_S.AWAITING_PAYMENT, _S.CANCELLED): frozenset({SCHOOL, STAFF}),
     (_S.CONFIRMED, _S.ASSIGNED): frozenset({STAFF}),
     (_S.CONFIRMED, _S.CANCELLED): frozenset({SCHOOL, STAFF}),
@@ -69,6 +74,26 @@ def school_may_cancel(order: PrintOrder) -> bool:
     return may_move(order, _S.CANCELLED, SCHOOL)
 
 
+def deposit_settled(order: PrintOrder) -> bool:
+    return bool(order.deposit_waived_reason) or (
+        order.approved_at is not None and order.paid_minor >= (order.deposit_minor or 0)
+    )
+
+
+def balance_settled(order: PrintOrder) -> bool:
+    return bool(order.balance_waived_reason) or (
+        order.approved_at is not None and order.paid_minor >= (order.total_minor or 0)
+    )
+
+
+def _money_refuses(order: PrintOrder, to_state: str) -> str:
+    if to_state == _S.CONFIRMED and not deposit_settled(order):
+        return "The deposit has not been paid, so the order cannot be confirmed yet."
+    if to_state == _S.DISPATCHED and not balance_settled(order):
+        return "The balance has not been paid, so the order cannot be sent out yet."
+    return ""
+
+
 def move(order: PrintOrder, to_state: str, *, by: str, action: str, actor=None, staff_user=None, reason: str = "",
          detail: dict | None = None) -> PrintOrderEvent:
     """Move the order and record it. The caller holds the order's row lock (services.locked) in a transaction."""
@@ -76,12 +101,19 @@ def move(order: PrintOrder, to_state: str, *, by: str, action: str, actor=None, 
         raise Rejected(
             f"An order that is {State(order.state).label.lower()} cannot become {State(to_state).label.lower()}."
         )
+    unpaid = _money_refuses(order, to_state)
+    if unpaid:
+        raise Rejected(unpaid)
     from_state = order.state
     order.held_from = from_state if to_state == _S.ON_HOLD else ""
     order.state = to_state
     order.save(update_fields=["state", "held_from", "updated_at"])
-    return record(order, action, actor=actor, staff_user=staff_user, reason=reason, detail=detail,
-                  from_state=from_state, to_state=to_state)
+    event = record(order, action, actor=actor, staff_user=staff_user, reason=reason, detail=detail,
+                   from_state=from_state, to_state=to_state)
+    if from_state == _S.ON_HOLD:
+        # A checkout paid while SkulGen held the order: released, it is confirmed at once.
+        confirm_if_paid(order)
+    return event
 
 
 def record(order: PrintOrder, action: str, *, actor=None, staff_user=None, reason: str = "", detail: dict | None = None,
@@ -91,3 +123,12 @@ def record(order: PrintOrder, action: str, *, actor=None, staff_user=None, reaso
         order=order, action=action, from_state=from_state, to_state=to_state, actor=actor, staff_user=staff_user,
         reason=reason, detail=detail or {}, at=timezone.now(),
     )
+
+
+def confirm_if_paid(order: PrintOrder) -> PrintOrderEvent | None:
+    """The server confirms an approved order as soon as its deposit is in (at once, when none is due). Never one
+    priced with placeholder prices: nobody pays those."""
+    if order.state != _S.AWAITING_PAYMENT or order.prices_placeholder or not deposit_settled(order):
+        return None
+    return move(order, _S.CONFIRMED, by=SERVER, action="confirmed",
+                detail={"paidMinor": order.paid_minor, "depositMinor": order.deposit_minor or 0})

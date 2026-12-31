@@ -91,6 +91,7 @@ CATEGORY_MAX_BYTES = {
     "profile_photo": 6 * 1024 * 1024,
     "school_logo": 2 * 1024 * 1024,
     "brand_mark": 2 * 1024 * 1024,
+    "print_payment_proof": 10 * 1024 * 1024,
 }
 
 #: The mime types a media type accepts, each mapped to the file extension SkulGen stores it under (never the
@@ -160,6 +161,8 @@ CATEGORIES = {
     "issued_document": MediaType.GENERATED_DOCUMENT,
     # A print order's file: one class's frozen report cards, for the printer (apps/printing/files.py)
     "print_file": MediaType.GENERATED_DOCUMENT,
+    # The proof of a bank transfer for a print order, which SkulGen staff check (apps/printing/payments.py)
+    "print_payment_proof": MediaType.DOCUMENT,
     # Messaging (registered ahead of the feature that will use it, per the brief's "ready for... Messaging")
     "message_attachment": MediaType.IMAGE,
 }

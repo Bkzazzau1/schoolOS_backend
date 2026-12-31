@@ -12,10 +12,15 @@ orders are not synced records.
 - POST schools/<id>/printing/orders/<order>/submit/    send for approval: the files are made in the background
 - POST schools/<id>/printing/orders/<order>/return/    {reason?}  back to draft, to change it
 - POST schools/<id>/printing/orders/<order>/approve/   {expectedTotalMinor}  the price the person saw
+- POST schools/<id>/printing/orders/<order>/withdraw-approval/  {reason?}  take back an approval nothing was paid on
 - POST schools/<id>/printing/orders/<order>/cancel/    {reason}
 - GET  schools/<id>/printing/orders/<order>/files/<file>/   one of the files, as a PDF
+- POST schools/<id>/printing/orders/<order>/pay/       {method, part?, proofAssetId?, note?}  start paying
+- POST schools/<id>/printing/orders/<order>/payments/<payment>/check/   ask Paystack whether it was paid
 
-Refusals are 422 {"code", "message"}: "rejected", or "not_ready", "no_price", "files_out_of_date", "price_changed".
+Refusals are 422 {"code", "message"}: "rejected", or "not_ready", "no_price", "files_out_of_date", "price_changed",
+and for payments "not_payable", "placeholder_price", "paid", "awaiting_check", "deposit_paid", "online_unavailable",
+"transfer_unavailable", "no_email", "proof_not_ready", "paystack_error".
 """
 
 from django.http import HttpResponse
@@ -27,7 +32,7 @@ from apps.core.errors import Rejected
 from apps.media.storage import get_storage
 from apps.media.storage.base import MediaStorageError
 
-from . import access, serializers, services, sources
+from . import access, payments, serializers, services
 from .models import PrintFile, PrintOrder, PrintProduct
 
 _MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -42,17 +47,13 @@ def _not_found() -> Response:
     return Response({"code": "not_found", "message": "There is no such order here."}, status=status.HTTP_404_NOT_FOUND)
 
 
-def _theirs(membership, order: PrintOrder) -> bool:
-    """Someone the owner limited to one campus, or a principal, sees only orders for classes they may see."""
-    return sources.sees_classes(membership, [chosen["id"] for chosen in order.classes])
-
-
 def _order(membership, order_id) -> PrintOrder | None:
+    """The order, if this person may see it at all (access.sees_order); None looks the same as no such order."""
     try:
         order = PrintOrder.objects.select_related("product").filter(school=membership.school, id=order_id).first()
     except ValueError:
         return None
-    return order if order is not None and _theirs(membership, order) else None
+    return order if order is not None and access.sees_order(membership, order) else None
 
 
 class ProductsView(APIView):
@@ -65,7 +66,7 @@ class OrdersView(APIView):
     def get(self, request, school_id):
         membership = access.require(request, school_id)
         orders = PrintOrder.objects.filter(school=membership.school).select_related("product")[:200]
-        return Response({"orders": [serializers.summary(order) for order in orders if _theirs(membership, order)]})
+        return Response({"orders": [serializers.summary(o) for o in orders if access.sees_order(membership, o)]})
 
     def post(self, request, school_id):
         membership = access.require(request, school_id)
@@ -93,6 +94,7 @@ _ACTIONS = {
     "submit": lambda membership, order_id, body: services.submit(membership, order_id),
     "return": services.return_to_draft,
     "approve": services.approve,
+    "withdraw-approval": payments.withdraw_approval,
     "cancel": services.cancel,
 }
 
@@ -111,10 +113,39 @@ class OrderActionView(APIView):
         return Response(serializers.detail(order, membership))
 
 
+class OrderPayView(APIView):
+    """Start paying. The answer is the order, with the payment just started as "startedPayment" (its Paystack
+    checkout to open, or the transfer waiting for SkulGen to check it)."""
+
+    def post(self, request, school_id, order_id):
+        membership = access.require(request, school_id)
+        if _order(membership, order_id) is None:
+            return _not_found()
+        body = request.data if isinstance(request.data, dict) else {}
+        try:
+            order, payment = payments.pay(membership, order_id, body)
+        except Rejected as error:
+            return _refused(error)
+        return Response({**serializers.detail(order, membership), "startedPayment": serializers.payment_json(payment)},
+                        status=status.HTTP_201_CREATED)
+
+
+class PaymentCheckView(APIView):
+    def post(self, request, school_id, order_id, payment_id):
+        membership = access.require(request, school_id)
+        if _order(membership, order_id) is None:
+            return _not_found()
+        try:
+            order = payments.check(membership, order_id, payment_id)
+        except Rejected as error:
+            return _refused(error)
+        return Response(serializers.detail(order, membership))
+
+
 class OrderFileView(APIView):
     def get(self, request, school_id, order_id, file_id):
         membership = access.require(request, school_id)
-        order = _order(membership, order_id)
+        order = _order(membership, order_id) if access.may_see_contents(membership) else None
         found = PrintFile.objects.select_related("asset").filter(order=order, id=file_id).first() if order else None
         if found is None:
             return Response({"code": "not_found", "message": "There is no such file here."}, status=404)
