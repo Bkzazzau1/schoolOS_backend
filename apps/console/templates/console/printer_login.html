@@ -1,0 +1,21 @@
+{% extends "console/printer_base.html" %}
+{% block header_who %}{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 26rem; margin: 3rem auto;">
+  <h2>Printer sign-in</h2>
+  <p class="muted">For SkulGen Print's partner printers. Schools sign in through the SkulGen app instead.</p>
+  {% if locked_minutes %}
+    <ul class="messages"><li class="error">Too many wrong attempts. Sign-in for this email is paused for
+      {{ locked_minutes }} minute{{ locked_minutes|pluralize }}. Try again after that.</li></ul>
+  {% elif form.errors %}
+    <ul class="messages"><li class="error">That email and password do not match. After 5 wrong attempts
+      sign-in for the email is paused for 15 minutes.</li></ul>
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <p><label>Email<br><input type="email" name="username" required autofocus style="width:100%"></label></p>
+    <p><label>Password<br><input type="password" name="password" required style="width:100%"></label></p>
+    <button type="submit">Sign in</button>
+  </form>
+</div>
+{% endblock %}

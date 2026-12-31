@@ -94,8 +94,8 @@ def _money_refuses(order: PrintOrder, to_state: str) -> str:
     return ""
 
 
-def move(order: PrintOrder, to_state: str, *, by: str, action: str, actor=None, staff_user=None, reason: str = "",
-         detail: dict | None = None) -> PrintOrderEvent:
+def move(order: PrintOrder, to_state: str, *, by: str, action: str, actor=None, staff_user=None, printer_user=None,
+         reason: str = "", detail: dict | None = None) -> PrintOrderEvent:
     """Move the order and record it. The caller holds the order's row lock (services.locked) in a transaction."""
     if not may_move(order, to_state, by):
         raise Rejected(
@@ -108,20 +108,20 @@ def move(order: PrintOrder, to_state: str, *, by: str, action: str, actor=None, 
     order.held_from = from_state if to_state == _S.ON_HOLD else ""
     order.state = to_state
     order.save(update_fields=["state", "held_from", "updated_at"])
-    event = record(order, action, actor=actor, staff_user=staff_user, reason=reason, detail=detail,
-                   from_state=from_state, to_state=to_state)
+    event = record(order, action, actor=actor, staff_user=staff_user, printer_user=printer_user, reason=reason,
+                   detail=detail, from_state=from_state, to_state=to_state)
     if from_state == _S.ON_HOLD:
         # A checkout paid while SkulGen held the order: released, it is confirmed at once.
         confirm_if_paid(order)
     return event
 
 
-def record(order: PrintOrder, action: str, *, actor=None, staff_user=None, reason: str = "", detail: dict | None = None,
-           from_state: str = "", to_state: str = "") -> PrintOrderEvent:
+def record(order: PrintOrder, action: str, *, actor=None, staff_user=None, printer_user=None, reason: str = "",
+           detail: dict | None = None, from_state: str = "", to_state: str = "") -> PrintOrderEvent:
     """Something that happened to the order without moving it (a pupil left out, the files made)."""
     return PrintOrderEvent.objects.create(
         order=order, action=action, from_state=from_state, to_state=to_state, actor=actor, staff_user=staff_user,
-        reason=reason, detail=detail or {}, at=timezone.now(),
+        printer_user=printer_user, reason=reason, detail=detail or {}, at=timezone.now(),
     )
 
 

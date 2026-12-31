@@ -230,6 +230,10 @@ class PrintOrderEvent(models.Model):
     staff_user = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    #: A partner printer's login (their portal), when it was them. The school sees "SkulGen" for both.
+    printer_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     reason = models.TextField(blank=True)
     detail = models.JSONField(default=dict, blank=True)
     at = models.DateTimeField(default=timezone.now)
@@ -343,3 +347,7 @@ class PrintPayment(models.Model):
 
     def __str__(self):
         return f"{self.reference} ({self.status})"
+
+
+# Partner printers, their jobs, downloads and disputes live in their own module (step 8).
+from .partner_models import PrintDispute, PrintFileDownload, PrintJob, PrintPartner, PrintPartnerUser  # noqa: E402,F401

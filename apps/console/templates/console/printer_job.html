@@ -1,0 +1,96 @@
+{% extends "console/printer_base.html" %}
+{% block title %}{{ card.order.reference }} · SkulGen Print{% endblock %}
+{% block content %}
+{% with job=card.job %}
+<p class="crumbs"><a href="{% url 'printer:home' %}">Your jobs</a> ›</p>
+<h1>{{ card.order.reference }} <span class="pill tone-info">{{ card.status }}</span>
+  {% if card.rush %}<span class="pill tone-warn">Rush</span>{% endif %}
+  {% if card.late %}<span class="pill tone-critical">Late</span>{% endif %}</h1>
+<p class="subtitle">{{ card.product }} × {{ card.quantity }} · due {{ job.due_on|date:"l d M Y" }}</p>
+
+{% if card.cancelled %}
+  <ul class="messages"><li class="error">SkulGen cancelled this order. Do not print or send it.</li></ul>
+{% elif card.paused %}
+  <ul class="messages"><li class="error">SkulGen has paused this order. Stop work on it until SkulGen says to go on.</li></ul>
+{% endif %}
+
+<div class="card">
+  <h2>The job</h2>
+  <table>
+    <tbody>
+      <tr><th>What</th><td>{{ card.product }}</td></tr>
+      <tr><th>How many</th><td>{{ card.quantity }}</td></tr>
+      {% for choice in card.choices %}<tr><th>{% if forloop.first %}Choices{% endif %}</th><td>{{ choice }}</td></tr>{% endfor %}
+      <tr><th>For</th><td>{{ card.school }}{% if card.place %}<br><span class="muted">{{ card.place }}</span>{% endif %}</td></tr>
+      <tr><th>Due</th><td>{{ job.due_on|date:"l d M Y" }}</td></tr>
+      {% if job.packing_note %}<tr><th>Packing</th><td>{{ job.packing_note|linebreaksbr }}</td></tr>{% endif %}
+      {% if job.quality_note %}<tr><th>Quality note</th><td>{{ job.quality_note }}</td></tr>{% endif %}
+      {% if job.carrier or job.tracking %}<tr><th>Sent with</th><td>{{ job.carrier }}{% if job.tracking %} · {{ job.tracking }}{% endif %}</td></tr>{% endif %}
+    </tbody>
+  </table>
+</div>
+
+{% if files %}
+<div class="card">
+  <h2>Files to print</h2>
+  <p class="section-note">Each link works for {{ link_minutes }} minutes; open this page again for fresh ones. Every
+    opening is recorded. Keep the files private and delete them when the job is sent.</p>
+  <table>
+    <thead><tr><th>File</th><th>Copies</th><th>Pages</th><th></th></tr></thead>
+    <tbody>
+    {% for item in files %}
+      <tr><td>{{ item.file.class_name }}{% if item.file.parts > 1 %} · part {{ item.file.part }} of {{ item.file.parts }}{% endif %}</td>
+        <td>{{ item.file.copies }}</td><td>{{ item.file.pages }}</td>
+        <td><a class="open-button" href="{{ item.link }}">Download</a></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if not card.cancelled and not card.paused %}
+<div class="card">
+  <h2>Next step</h2>
+  {% if job.status == 'offered' %}
+    <form method="post">{% csrf_token %}
+      <p>Can you print this by {{ job.due_on|date:"l d M" }}?</p>
+      <button type="submit" name="step" value="accept">Accept the job</button>
+    </form>
+    <form method="post" style="margin-top:1rem;">{% csrf_token %}
+      <p><label>Or decline it, and say why<br><input type="text" name="reason" required maxlength="500" style="width:100%" placeholder="Machine down until Friday"></label></p>
+      <button type="submit" class="button secondary" name="step" value="decline">Decline</button>
+    </form>
+  {% elif job.status == 'accepted' %}
+    <form method="post">{% csrf_token %}
+      <p>Download the files above, then say when printing starts.</p>
+      <button type="submit" name="step" value="start">Printing has started</button>
+    </form>
+  {% elif job.status == 'in_production' %}
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}
+      <p>Check the printed work, then send a photo of it (a JPEG or PNG under 8 MB).</p>
+      <p><label>Photo<br><input type="file" name="photo" accept="image/jpeg,image/png" required></label></p>
+      <p><label>Note (optional)<br><input type="text" name="note" maxlength="500" style="width:100%"></label></p>
+      <button type="submit" name="step" value="checked">Quality checked</button>
+    </form>
+  {% elif job.status == 'checked' %}
+    {% if may_go_out %}
+    <form method="post">{% csrf_token %}
+      <p>Packed and ready? Say how it is going out.</p>
+      <p><label>Carrier or driver<br><input type="text" name="carrier" maxlength="120" style="width:100%"></label></p>
+      <p><label>Tracking or waybill number<br><input type="text" name="tracking" maxlength="120" style="width:100%"></label></p>
+      <p><label>Note for the school (optional; the school sees it)<br><input type="text" name="note" maxlength="500" style="width:100%"></label></p>
+      <button type="submit" name="step" value="dispatched">Sent out</button>
+    </form>
+    {% else %}
+      <p class="muted">Pack it and keep it. SkulGen has not cleared this job to go out yet; this page will let you send
+        it as soon as SkulGen does.</p>
+    {% endif %}
+  {% elif job.status == 'dispatched' %}
+    <p class="muted">Sent out on {{ job.dispatched_at|date:"d M Y H:i" }}. Thank you.</p>
+  {% else %}
+    <p class="muted">This job is closed{% if job.status == 'declined' and job.closed_reason %}: you declined it ("{{ job.closed_reason }}"){% endif %}.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endwith %}
+{% endblock %}

@@ -351,8 +351,7 @@ def withdraw_approval(membership, order_id, body: dict) -> PrintOrder:
 
 
 def _staff_or_refuse(user) -> None:
-    if user is None or not user.is_active or not user.is_staff:
-        raise PermissionDenied("Only SkulGen staff do this.")
+    access.require_staff(user)
 
 
 def _reason(reason: str) -> str:

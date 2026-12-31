@@ -243,6 +243,8 @@ PRINT_PAYSTACK_CALLBACK_URL = env("PRINT_PAYSTACK_CALLBACK_URL", default="")
 PRINT_TRANSFER_BANK = env("PRINT_TRANSFER_BANK", default="")
 PRINT_TRANSFER_ACCOUNT_NAME = env("PRINT_TRANSFER_ACCOUNT_NAME", default="")
 PRINT_TRANSFER_ACCOUNT_NUMBER = env("PRINT_TRANSFER_ACCOUNT_NUMBER", default="")
+# Where partner printers sign in (apps/console/printer_views.py), for the email telling them of a new job.
+PRINTER_PORTAL_URL = env("PRINTER_PORTAL_URL", default="https://console.skulgen.com/printer/")
 # Where the welcome email tells a new staff member to sign in (apps.invitations.welcome):
 # the web app, and the page the Android app is downloaded from.
 SIGN_IN_WEB_URL = env("SIGN_IN_WEB_URL", default="https://app.skulgen.com").rstrip("/")

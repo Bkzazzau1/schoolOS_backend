@@ -17,6 +17,8 @@ orders are not synced records.
 - GET  schools/<id>/printing/orders/<order>/files/<file>/   one of the files, as a PDF
 - POST schools/<id>/printing/orders/<order>/pay/       {method, part?, proofAssetId?, note?}  start paying
 - POST schools/<id>/printing/orders/<order>/payments/<payment>/check/   ask Paystack whether it was paid
+- POST schools/<id>/printing/orders/<order>/confirm-delivery/  {note?}  it arrived
+- POST schools/<id>/printing/orders/<order>/report-problem/    {kind, description}  something was wrong with it
 
 Refusals are 422 {"code", "message"}: "rejected", or "not_ready", "no_price", "files_out_of_date", "price_changed",
 and for payments "not_payable", "placeholder_price", "paid", "awaiting_check", "deposit_paid", "online_unavailable",
@@ -32,7 +34,7 @@ from apps.core.errors import Rejected
 from apps.media.storage import get_storage
 from apps.media.storage.base import MediaStorageError
 
-from . import access, payments, serializers, services
+from . import access, delivery, payments, serializers, services
 from .models import PrintFile, PrintOrder, PrintProduct
 
 _MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -96,6 +98,8 @@ _ACTIONS = {
     "approve": services.approve,
     "withdraw-approval": payments.withdraw_approval,
     "cancel": services.cancel,
+    "confirm-delivery": delivery.confirm_delivery,
+    "report-problem": delivery.report_problem,
 }
 
 

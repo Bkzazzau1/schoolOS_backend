@@ -1,7 +1,7 @@
 # Contract: SkulGen Print orders
 
-**Status: built on the server (SkulGen Print, phase 1 steps 6 and 7: orders, then paying for them). The app's screens
-are step 9; printers and the console are step 8.** Prices are placeholders until SkulGen sets real ones
+**Status: built on the server (SkulGen Print, phase 1 steps 6 to 8: orders, paying for them, then printers,
+delivery and the console). The app's screens are step 9.** Prices are placeholders until SkulGen sets real ones
 (`docs/features/print.md` section 13), and nobody can pay a placeholder price.
 
 A school orders printed report cards from SkulGen. The server counts the pupils, checks each card, prices the order and
@@ -14,7 +14,7 @@ Code: `apps/printing/`. Orders are not synced records: every call below needs a 
 
 | Person | May |
 | --- | --- |
-| Proprietor | Everything: prepare, approve, pay, cancel |
+| Proprietor | Everything: prepare, approve, pay, cancel, confirm delivery, report a problem |
 | Administrator | Prepare and follow orders. Approve only with the duty `printing.approve`; pay only with `printing.pay` |
 | Finance officer (`accountant`) | Only with the duty `printing.pay`: see approved orders and pay them. Never the pupils, the files or the history |
 | Principal | Prepare orders only with the duty `printing.order`, and only for secondary classes. Never pays |
@@ -51,6 +51,8 @@ All are under `/api/v1/schools/<school id>/printing/`.
 | `GET orders/<id>/files/<file id>/` | | One file, as a PDF |
 | `POST orders/<id>/pay/` | `method`, `part?`, `proofAssetId?`, `note?` | Starts paying (see Paying). 201, with the new payment as `startedPayment` |
 | `POST orders/<id>/payments/<payment id>/check/` | | After coming back from Paystack: the server asks Paystack whether it was paid |
+| `POST orders/<id>/confirm-delivery/` | `note?` | It arrived: `dispatched` to `delivered` |
+| `POST orders/<id>/report-problem/` | `kind`, `description` | Something was wrong with what came (see Delivery) |
 
 - `termId` and `classIds` are the server's ids, the same ones the report card screens use (`termId` on a card, and the
   class id compiling uses).
@@ -107,8 +109,9 @@ Paying adds these:
   "payment": {"paidMinor": 0, "depositDueMinor": 0, "balanceMinor": 0, "depositWaived": false, "balanceWaived": false,
               "online": true, "transfer": null, "blocked": "not_payable", "blockedMessage": "…", "items": []},
   "events": [{"action": "submitted", "from": "draft", "to": "awaiting_approval", "by": "…", "at": "…", "reason": ""}],
+  "delivery": null, "problem": null,
   "may": {"change": false, "submit": false, "returnToDraft": true, "approve": true, "withdrawApproval": false,
-          "pay": false, "cancel": true}
+          "pay": false, "confirmDelivery": false, "reportProblem": false, "cancel": true}
 }
 ```
 
@@ -176,6 +179,48 @@ copy is no longer the current card, and the app should say so. A reprint is a ne
 - Whoever moves the order, it is confirmed only once the deposit is paid, and sent out (`dispatched`) only once all of
   it is paid, unless SkulGen staff let the payment go, saying why.
 
+Step 8 adds the rest. The school sees these states and their history but makes only the last two moves:
+
+| Move | Who |
+| --- | --- |
+| confirmed -> assigned | SkulGen staff give it to a printer |
+| assigned -> confirmed | the printer declined, or SkulGen took it back |
+| assigned -> in_production -> quality_check -> dispatched | the printer (or SkulGen for them) |
+| dispatched -> delivered | `confirm-delivery`, or SkulGen for a school that phoned |
+| dispatched or delivered -> disputed | `report-problem` |
+| disputed -> closed, delivered -> closed | SkulGen staff |
+| -> on_hold, and back to where it was | SkulGen staff, with a reason the school sees |
+| -> cancelled | SkulGen staff, at any time before it is closed, with a reason the school sees |
+
+In the history, everything a printer did shows as `"by": "SkulGen"`, and the reasons a printer gave SkulGen (accepting,
+declining, a job taken back, the quality check) are `""`. The school buys from SkulGen: it is never told which
+printer made its cards.
+
+## Delivery
+
+`delivery` is `null` until the order is given to a printer, then:
+
+```json
+{"dueOn": "2027-01-20", "dispatchedAt": null, "carrier": "", "tracking": "", "note": "", "deliveredAt": null}
+```
+
+- `dueOn` is the day it must go out by. `carrier`, `tracking` and `note` come once it is sent out.
+- `may.confirmDelivery` while it is on its way. `confirm-delivery` takes an optional `note`.
+- `may.reportProblem` once it is on its way or delivered, while no problem is open. `report-problem` takes `kind`, one
+  of `missing`, `damaged`, `wrong`, `late`, `other`, and `description` (required, up to 2000 characters).
+- Both are for whoever prepares or approves the school's orders. Someone who only pays cannot.
+
+`problem` is `null`, or the latest one reported:
+
+```json
+{"kind": "missing", "kindLabel": "Some are missing", "description": "…", "status": "open", "outcome": "",
+ "outcomeLabel": "", "resolution": "", "raisedBy": "…", "raisedAt": "…", "resolvedAt": null}
+```
+
+SkulGen answers it in the console: `status` becomes `resolved`, `outcome` is one of `resolved`, `reprint`, `refund`,
+`no_action`, `resolution` says what SkulGen did, and the order is closed. A reprint is arranged by SkulGen for now;
+reprint orders come in a later step.
+
 ## Paying
 
 `POST orders/<id>/pay/` with:
@@ -232,8 +277,12 @@ now (one of the codes above, or `""`).
   The placeholder list is added by migration `printing.0002`.
 - **The files** are made by `manage.py run_print_jobs --loop` (its own `Procfile` line, `worker_print`). This needs
   `pypdf` and WeasyPrint.
-- **The switch.** `manage.py print_orders <school id> on|off` turns ordering on or off for a school, until the console
-  has a switch.
+- **The switch.** SkulGen staff turn ordering on or off for a school on the console's Print board (or
+  `manage.py print_orders <school id> on|off`).
+- **Printers** (step 8) are partner businesses with their own logins, never `is_staff` and never a school member. They
+  use the portal at `/printer/` (`PRINTER_PORTAL_URL`) and see no prices, margins or pupils. They open the files only
+  while their job is being worked on, through signed links that last 10 minutes, and every opening, theirs or SkulGen
+  staff's, is recorded (`PrintFileDownload`).
 - **Payments** (`apps/printing/payments.py`) are `PrintPayment` records, never subscription payments or school fees.
   Online payments go through SkulGen's own Paystack account (`PAYSTACK_SECRET_KEY`). Their references start `skp-`
   (transfers `skt-`), and the Paystack webhook (`/api/v1/billing/webhooks/paystack/`) sends those to print orders only

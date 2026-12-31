@@ -1,9 +1,14 @@
 """Orders as the school sees them. Never the printer's cost (`unit_cost_minor`, `cost_minor`), and, to someone who
 only pays, never the pupils or the files."""
 
-from . import access, payments, pricing, services, states
-from .constants import FilesStatus, PaymentMethod, PaymentStatus, State
+from . import access, payments, pricing, production, services, states
+from .constants import DisputeKind, DisputeOutcome, FilesStatus, PaymentMethod, PaymentStatus, State
 from .models import PrintFile, PrintOrder, PrintPayment, PrintProduct
+
+
+#: What passed between SkulGen and its printer: the school sees that it happened, never the printer's words (they may
+#: name the printer, and the school buys from SkulGen).
+_PRINTER_SIDE = frozenset({"printer_accepted", "printer_declined", "printer_withdrawn", "quality_checked"})
 
 
 def _name(membership) -> str:
@@ -91,6 +96,8 @@ def _may(order: PrintOrder, membership, blocked: str, open_check: bool) -> dict:
         "approve": approve and waiting and order.files_status == FilesStatus.READY,
         "withdrawApproval": approve and order.state == State.AWAITING_PAYMENT and unpaid,
         "pay": access.may_pay(membership) and not blocked,
+        "confirmDelivery": (prepare or approve) and order.state == State.DISPATCHED,
+        "reportProblem": (prepare or approve) and order.state in (State.DISPATCHED, State.DELIVERED),
         "cancel": states.school_may_cancel(order) and unpaid and (approve or (before and prepare)),
     }
 
@@ -125,12 +132,38 @@ def _payment(order: PrintOrder, blocked: str) -> dict:
     }
 
 
+def _delivery(order: PrintOrder) -> dict | None:
+    """When it is due out and how it was sent. Never which printer has it: the school buys from SkulGen."""
+    job = production.current_job(order)
+    if job is None:
+        return None
+    delivered = order.events.filter(action="delivered").order_by("-at").first()
+    return {
+        "dueOn": job.due_on.isoformat(), "dispatchedAt": _when(job.dispatched_at), "carrier": job.carrier,
+        "tracking": job.tracking, "note": job.dispatch_note, "deliveredAt": _when(delivered.at if delivered else None),
+    }
+
+
+def _problem(order: PrintOrder) -> dict | None:
+    dispute = order.disputes.first()
+    if dispute is None:
+        return None
+    return {
+        "kind": dispute.kind, "kindLabel": DisputeKind(dispute.kind).label, "description": dispute.description,
+        "status": dispute.status, "outcome": dispute.outcome,
+        "outcomeLabel": DisputeOutcome(dispute.outcome).label if dispute.outcome else "",
+        "resolution": dispute.resolution, "raisedBy": _name(dispute.raised_by), "raisedAt": _when(dispute.raised_at),
+        "resolvedAt": _when(dispute.resolved_at),
+    }
+
+
 def detail(order: PrintOrder, membership) -> dict:
     body = summary(order)
     blocked = payments.blocked(order)
     open_check = blocked == "awaiting_check" or payments.awaiting_check(order) is not None
     body.update({
         "options": order.options, "note": order.note, "price": _price(order), "payment": _payment(order, blocked),
+        "delivery": _delivery(order), "problem": _problem(order),
         "createdBy": _name(order.created_by), "approvedBy": _name(order.approved_by),
         "may": _may(order, membership, blocked, open_check),
     })
@@ -157,7 +190,7 @@ def detail(order: PrintOrder, membership) -> dict:
         "events": [
             {"action": e.action, "from": e.from_state, "to": e.to_state,
              "by": _name(e.actor) or ("SkulGen" if e.staff_user_id or not e.actor_id else ""),
-             "at": _when(e.at), "reason": e.reason}
+             "at": _when(e.at), "reason": "" if e.action in _PRINTER_SIDE else e.reason}
             for e in order.events.select_related("actor__user")
         ],
     })

@@ -91,7 +91,7 @@ A known gap: if someone loses access to a record, their device keeps its old cop
   note), reassign, waiting blocks, audit list; warn before granting a `sensitive` activity.
 - **Invitation status** (C5) and a **needs your attention** list (G3).
 
-## I. SkulGen Print (`features/print.md`) (report cards built in step 4; orders on the server in step 6; paying in step 7)
+## I. SkulGen Print (`features/print.md`) (report cards built in step 4; orders on the server in step 6; paying in step 7; printers and delivery in step 8)
 
 1. Brand kit and design screens with live preview. **Report cards: done.** Exam sheets, memos, ID cards and school
    files come later.
@@ -103,6 +103,12 @@ A known gap: if someone loses access to a record, their device keeps its old cop
    `printing.pay` (done in the app with steps 6 and 7). Paying opens SkulGen's Paystack checkout in the browser; the
    Android app must not sell SkulGen's own subscription, but print orders are physical goods, so paying for them is
    fine there. A transfer's proof is uploaded through the media endpoints first.
+   Following an order (step 8 on the server): show `delivery` (the day it is due out, then the carrier, tracking and
+   note), a "It arrived" button (`confirm-delivery`, when `may.confirmDelivery`) and "Report a problem"
+   (`report-problem` with a kind and what went wrong, when `may.reportProblem`), then SkulGen's answer in `problem`.
+   The new states (with a printer, being printed, being checked, on its way, delivered, problem reported, on hold)
+   come with `stateLabel`. Never ask for or show the printer: the school buys from SkulGen. Notification kind
+   `print_order_dispatched` opens the order (`data.orderId`).
 4. Add the `owner.printing` and `administrator.printing` screens in step with the server's access catalog. **Done.**
 
 ## Suggested order

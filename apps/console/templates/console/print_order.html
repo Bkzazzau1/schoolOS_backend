@@ -1,0 +1,245 @@
+{% extends "console/base.html" %}
+{% load console_extras %}
+{% block title %}{{ order.reference }} · Print · SkulGen console{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{% url 'console:print_board' %}">Print</a> ›</p>
+<h1>{{ order.reference }} <span class="pill {{ tone }}">{{ label }}</span>
+  {% for flag in flags %}<span class="pill {{ flag.tone }}">{{ flag.label }}</span>{% endfor %}</h1>
+<p class="subtitle"><a href="{% url 'console:school_detail' order.school.id %}">{{ order.school.name }}</a> ·
+  {{ order.product.name }} × {{ order.quantity }}{% if order.rush %} · rush{% endif %} ·
+  {{ order.term_name }} {{ order.session_name }} ·
+  {% for chosen in order.classes %}{{ chosen.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+
+<div class="card">
+  <h2>Price</h2>
+  {% if order.approved_at %}
+  <table>
+    <tbody>
+      <tr><th>Unit price</th><td>{{ order.unit_price_minor|money:order.currency }} × {{ order.quantity }}</td></tr>
+      <tr><th>Setup</th><td>{{ order.setup_minor|money:order.currency }}</td></tr>
+      <tr><th>Rush</th><td>{{ order.rush_minor|money:order.currency }}</td></tr>
+      <tr><th>Delivery</th><td>{{ order.delivery_minor|money:order.currency }}</td></tr>
+      <tr><th>Discount</th><td>{{ order.discount_minor|money:order.currency }}</td></tr>
+      <tr><th>Total</th><td><strong>{{ order.total_minor|money:order.currency }}</strong>{% if order.prices_placeholder %} <span class="pill tone-warn">Placeholder price: nobody pays it</span>{% endif %}</td></tr>
+      <tr><th>Deposit</th><td>{{ order.deposit_minor|money:order.currency }} ({{ order.deposit_percent }}%)</td></tr>
+      <tr><th>Printer's cost</th><td>{{ order.cost_minor|money:order.currency }} <span class="muted">never shown to the school</span></td></tr>
+      <tr><th>SkulGen's margin</th><td>{{ margin|money:order.currency }}</td></tr>
+    </tbody>
+  </table>
+  <p class="muted">Approved by {{ order.approved_by.user.get_full_name|default:order.approved_by.user.email }} on {{ order.approved_at|date:"d M Y H:i" }}.</p>
+  {% else %}
+    <p class="muted">Not approved yet.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Payments</h2>
+  <p>Paid {{ order.paid_minor|money:order.currency }}. Deposit still due {{ deposit_due|money:order.currency }};
+    balance {{ balance_due|money:order.currency }}.
+    {% if order.deposit_waived_reason %}<br><span class="pill tone-info">Deposit let go</span> "{{ order.deposit_waived_reason }}"{% endif %}
+    {% if order.balance_waived_reason %}<br><span class="pill tone-info">Balance let go</span> "{{ order.balance_waived_reason }}"{% endif %}</p>
+  {% if payments %}
+  <table>
+    <thead><tr><th>Reference</th><th>How</th><th>Amount</th><th>Status</th><th>By</th><th></th></tr></thead>
+    <tbody>
+    {% for payment in payments %}
+      <tr>
+        <td><code>{{ payment.reference }}</code><br><span class="muted">{{ payment.created_at|date:"d M Y H:i" }}</span></td>
+        <td>{{ payment.get_method_display }} · {{ payment.get_part_display }}{% if payment.note %}<br><span class="muted">"{{ payment.note }}"</span>{% endif %}</td>
+        <td>{{ payment.amount_minor|money:payment.currency }}</td>
+        <td>{{ payment.get_status_display }}
+          {% if payment.failure_message %}<br><span class="muted">{{ payment.failure_message }}</span>{% endif %}
+          {% if payment.check_note %}<br><span class="muted">"{{ payment.check_note }}"{% if payment.checked_by %} ({{ payment.checked_by.email }}){% endif %}</span>{% endif %}</td>
+        <td class="muted">{{ payment.initiated_by.user.email }}</td>
+        <td>
+          {% if payment.proof_id %}<a class="open-button" href="{% url 'console:print_proof' payment.id %}" target="_blank" rel="noopener">See the proof</a>{% endif %}
+          {% if payment.status == 'awaiting_check' %}
+          <form method="post" class="action-row">{% csrf_token %}
+            <input type="hidden" name="reference" value="{{ payment.reference }}">
+            <input type="text" name="note" placeholder="Seen on the statement on…" size="18">
+            <button type="submit" name="action" value="accept_transfer" onclick="return confirm('The money is in SkulGen\'s account?');">Accept</button>
+          </form>
+          <form method="post" class="action-row">{% csrf_token %}
+            <input type="hidden" name="reference" value="{{ payment.reference }}">
+            <input type="text" name="reason" placeholder="Why (the school sees it)" size="18" required>
+            <button type="submit" name="action" value="refuse_transfer" class="button danger">Refuse</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted">No payments yet.</p>
+  {% endif %}
+  {% if may.waive_deposit %}
+  <form method="post" class="action-row">{% csrf_token %}
+    <input type="hidden" name="which" value="deposit">
+    <input type="text" name="reason" placeholder="Why it goes ahead without the deposit" size="40" required>
+    <button type="submit" name="action" value="waive" class="button secondary">Confirm without the deposit</button>
+  </form>
+  {% endif %}
+  {% if may.waive_balance %}
+  <form method="post" class="action-row">{% csrf_token %}
+    <input type="hidden" name="which" value="balance">
+    <input type="text" name="reason" placeholder="Why it may go out before the balance is paid" size="40" required>
+    <button type="submit" name="action" value="waive" class="button secondary">Let it go out before the balance</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Printer</h2>
+  {% if job %}
+    <p><strong>{{ job.partner.name }}</strong> · <span class="pill tone-info">{{ job.get_status_display }}</span> ·
+      out by {{ job.due_on|date:"d M Y" }}</p>
+    {% if job.packing_note %}<p class="muted">Packing note: {{ job.packing_note|linebreaksbr }}</p>{% endif %}
+    {% if job.quality_photo_id %}<p><a class="open-button" href="{% url 'console:print_photo' job.id %}" target="_blank" rel="noopener">Quality check photo</a>{% if job.quality_note %} "{{ job.quality_note }}"{% endif %}</p>{% endif %}
+    <form method="post" class="action-row">{% csrf_token %}
+      <input type="hidden" name="action" value="on_behalf">
+      <input type="hidden" name="job_id" value="{{ job.id }}">
+      <span class="muted">For the printer:</span>
+      {% if job.status == 'offered' %}<button type="submit" name="step" value="accept" class="button secondary">Accepted</button>{% endif %}
+      {% if job.status == 'accepted' %}<button type="submit" name="step" value="start" class="button secondary">Printing started</button>{% endif %}
+      {% if job.status == 'in_production' %}<input type="text" name="note" placeholder="Note" size="16"><button type="submit" name="step" value="checked" class="button secondary">Quality checked</button>{% endif %}
+      {% if job.status == 'checked' %}<input type="text" name="carrier" placeholder="Carrier" size="12"><input type="text" name="tracking" placeholder="Tracking" size="12"><button type="submit" name="step" value="dispatched" class="button secondary">Sent out</button>{% endif %}
+    </form>
+    {% if may.withdraw %}
+    <form method="post" class="action-row">{% csrf_token %}
+      <input type="hidden" name="job_id" value="{{ job.id }}">
+      <input type="text" name="reason" placeholder="Why it is taken back" size="30" required>
+      <button type="submit" name="action" value="withdraw" class="button danger">Take it back from {{ job.partner.name }}</button>
+    </form>
+    {% endif %}
+  {% elif may.assign %}
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="action" value="assign">
+      <table>
+        <thead><tr><th></th><th>Printer</th><th>Where</th><th>Cards in hand</th><th>A day</th><th>Days of work</th></tr></thead>
+        <tbody>
+        {% for row in printers %}
+          <tr>
+            <td><input type="radio" name="partner_id" value="{{ row.partner.id }}" required></td>
+            <td>{{ row.partner.name }}</td><td class="muted">{{ row.partner.area|default:"-" }}</td>
+            <td>{{ row.in_hand }}</td><td>{{ row.partner.daily_capacity|default:"-" }}</td>
+            <td>{{ row.days|default_if_none:"-" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="muted">No active printers. <a href="{% url 'console:printers' %}">Add one</a>.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <div class="action-row">
+        <label>Out by <input type="date" name="due_on" min="{{ today }}" required></label>
+        <textarea name="packing_note" rows="2" cols="50" placeholder="Packing note for the printer: labelling, who to hand it to"></textarea>
+        <button type="submit">Give to the printer</button>
+      </div>
+    </form>
+  {% else %}
+    <p class="muted">{% if order.state == 'awaiting_payment' %}Given to a printer once it is confirmed.{% else %}No printer has it now.{% endif %}</p>
+  {% endif %}
+  {% if jobs %}
+  <table>
+    <thead><tr><th>Printer</th><th>Given</th><th>Status</th><th>Why it ended</th></tr></thead>
+    <tbody>
+    {% for past in jobs %}
+      <tr><td>{{ past.partner.name }}</td><td class="muted">{{ past.assigned_at|date:"d M Y" }} by {{ past.assigned_by.email }}</td>
+        <td>{{ past.get_status_display }}{% if past.carrier or past.tracking %}<br><span class="muted">{{ past.carrier }} {{ past.tracking }}</span>{% endif %}</td>
+        <td class="muted">{{ past.closed_reason|default:"-" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Files</h2>
+  {% if files %}
+  <table>
+    <thead><tr><th>Class</th><th>Cards</th><th>Pages</th><th>Size</th><th></th></tr></thead>
+    <tbody>
+    {% for file in files %}
+      <tr><td>{{ file.class_name }}{% if file.parts > 1 %} (part {{ file.part }} of {{ file.parts }}){% endif %}</td>
+        <td>{{ file.copies }}</td><td>{{ file.pages }}</td><td>{{ file.byte_size|filesizeformat }}</td>
+        <td><a class="open-button" href="{% url 'console:print_file' file.id %}">Open</a></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted">No files made yet.</p>
+  {% endif %}
+  {% if downloads %}
+  <p class="chart-subtitle" style="margin-top:1rem;">Opened</p>
+  <table>
+    <thead><tr><th>When</th><th>Who</th><th>File</th><th>From</th></tr></thead>
+    <tbody>
+    {% for d in downloads %}
+      <tr><td class="muted">{{ d.at|date:"d M Y H:i" }}</td>
+        <td>{{ d.user.email }}{% if d.job %} ({{ d.job.partner.name }}){% else %} (SkulGen){% endif %}</td>
+        <td>{{ d.file.class_name }}</td><td class="muted">{{ d.ip|default:"-" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+
+{% if disputes %}
+<div class="card">
+  <h2>Problems reported</h2>
+  {% for dispute in disputes %}
+    <p><span class="pill {% if dispute.status == 'open' %}tone-critical{% else %}tone-muted{% endif %}">{{ dispute.get_kind_display }}</span>
+      by {{ dispute.raised_by.user.email }} on {{ dispute.raised_at|date:"d M Y H:i" }}</p>
+    <p>{{ dispute.description|linebreaksbr }}</p>
+    {% if dispute.status == 'resolved' %}<p class="muted">{{ dispute.get_outcome_display }}: {{ dispute.resolution|linebreaksbr }} ({{ dispute.resolved_by.email }}, {{ dispute.resolved_at|date:"d M Y" }})</p>{% endif %}
+  {% endfor %}
+  {% if open_problem %}
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="action" value="resolve">
+    <div class="action-row">
+      <select name="outcome" required><option value="">What SkulGen did</option>
+        {% for value, text in outcomes %}<option value="{{ value }}">{{ text }}</option>{% endfor %}</select>
+      <textarea name="resolution" rows="2" cols="50" required placeholder="What SkulGen did about it (the school sees this)"></textarea>
+      <button type="submit">Answer and close</button>
+    </div>
+    <p class="muted">A reprint is arranged outside SkulGen for now: reprint orders come with their own step.</p>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>What SkulGen may do</h2>
+  <div class="action-row">
+    {% if may.release %}<form method="post" class="inline">{% csrf_token %}<button type="submit" name="action" value="release">Release the hold ({{ order.get_held_from_display }})</button></form>{% endif %}
+    {% if may.mark_delivered %}<form method="post" class="inline">{% csrf_token %}<input type="text" name="note" placeholder="How you know" size="16"><button type="submit" name="action" value="mark_delivered" class="button secondary">Mark delivered</button></form>{% endif %}
+    {% if may.close %}<form method="post" class="inline">{% csrf_token %}<button type="submit" name="action" value="close" class="button secondary">Close</button></form>{% endif %}
+  </div>
+  {% if may.hold %}
+  <form method="post" class="action-row">{% csrf_token %}
+    <input type="text" name="reason" placeholder="Why it is on hold (the school sees it)" size="40" required>
+    <button type="submit" name="action" value="hold" class="button secondary">Put on hold</button>
+  </form>
+  {% endif %}
+  {% if may.cancel %}
+  <form method="post" class="action-row" onsubmit="return confirm('Cancel {{ order.reference }}? This cannot be undone.');">{% csrf_token %}
+    <input type="text" name="reason" placeholder="Why it is cancelled (the school sees it)" size="40" required>
+    <button type="submit" name="action" value="cancel" class="button danger">Cancel the order</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>History</h2>
+  <table>
+    <thead><tr><th>When</th><th>What</th><th>Who</th><th>Why</th></tr></thead>
+    <tbody>
+    {% for row in events %}
+      <tr><td class="muted">{{ row.event.at|date:"d M Y H:i" }}</td><td>{{ row.label }}</td>
+        <td>{% if row.event.actor %}{{ row.event.actor.user.email }}{% elif row.event.staff_user %}{{ row.event.staff_user.email }} (SkulGen){% elif row.event.printer_user %}{{ row.event.printer_user.email }} (printer){% else %}<span class="muted">SkulGen (automatic)</span>{% endif %}</td>
+        <td class="muted">{{ row.event.reason|default:"" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

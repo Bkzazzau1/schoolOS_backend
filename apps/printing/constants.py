@@ -123,3 +123,62 @@ PROOF_OWNER = "print_order_payment"
 PROOF_CATEGORY = "print_payment_proof"
 PROOF_TYPES = frozenset({"application/pdf", "image/jpeg", "image/png"})
 PROOF_MAX_BYTES = 10 * 1024 * 1024
+
+
+# -- printers and delivery (print.md 6, 9; step 8) ---------------------------------------------------------------
+
+
+class PrinterJobStatus(models.TextChoices):
+    #: SkulGen offered it to the printer, who has not answered yet.
+    OFFERED = "offered", "Waiting for the printer"
+    ACCEPTED = "accepted", "Accepted"
+    DECLINED = "declined", "Declined"
+    IN_PRODUCTION = "in_production", "Printing"
+    CHECKED = "checked", "Quality checked"
+    DISPATCHED = "dispatched", "Dispatched"
+    #: SkulGen took it back from the printer (to give it to another, say).
+    WITHDRAWN = "withdrawn", "Taken back by SkulGen"
+
+
+#: A job still in the printer's hands: only one per order at a time, and only these open the files.
+OPEN_JOB_STATUSES = (
+    PrinterJobStatus.OFFERED, PrinterJobStatus.ACCEPTED, PrinterJobStatus.IN_PRODUCTION, PrinterJobStatus.CHECKED,
+)
+FILE_JOB_STATUSES = (PrinterJobStatus.ACCEPTED, PrinterJobStatus.IN_PRODUCTION, PrinterJobStatus.CHECKED)
+
+
+class DisputeKind(models.TextChoices):
+    MISSING = "missing", "Some are missing"
+    DAMAGED = "damaged", "Damaged"
+    WRONG = "wrong", "Wrong cards or wrong printing"
+    LATE = "late", "Not delivered"
+    OTHER = "other", "Something else"
+
+
+class DisputeStatus(models.TextChoices):
+    OPEN = "open", "Open"
+    RESOLVED = "resolved", "Resolved"
+
+
+class DisputeOutcome(models.TextChoices):
+    RESOLVED = "resolved", "Sorted out with the school"
+    REPRINT = "reprint", "SkulGen reprints them"
+    REFUND = "refund", "SkulGen returns money"
+    NO_ACTION = "no_action", "Nothing to put right"
+
+
+#: A printer's file link works for this long (print.md 9: short-lived links). The page makes new ones each time.
+FILE_LINK_SECONDS = 10 * 60
+
+#: The photo a printer takes at the quality check: a private media file, owned by the printer's job.
+QUALITY_PHOTO_OWNER = "print_job"
+QUALITY_PHOTO_CATEGORY = "print_quality_photo"
+PHOTO_TYPES = {"image/jpeg": ".jpg", "image/png": ".png"}
+PHOTO_MAX_BYTES = 8 * 1024 * 1024
+
+#: A job due within this many days and not yet dispatched is flagged at risk on the console board.
+AT_RISK_DAYS = 1
+#: A confirmed order with no printer after this many days is flagged on the board.
+UNASSIGNED_DAYS = 2
+
+MAX_DISPUTE = 2000

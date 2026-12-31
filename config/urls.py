@@ -7,6 +7,8 @@ from apps.leads.web import demo_request
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("console/", include("apps.console.urls")),
+    # SkulGen Print's partner printers sign in here (apps/console/printer_views.py): not the console, not a school.
+    path("printer/", include("apps.console.printer_urls")),
     path("api/v1/", include("config.api_v1")),
     path("iclock/", include("apps.terminals.urls")),
     path("", include("apps.domains.urls")),

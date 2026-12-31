@@ -89,6 +89,12 @@ def sees_order(membership, order) -> bool:
     )
 
 
+def require_staff(user) -> None:
+    """SkulGen's own staff (the console). A partner printer's login never is."""
+    if user is None or not user.is_active or not user.is_staff:
+        raise PermissionDenied("Only SkulGen staff do this.")
+
+
 def enabled(school) -> bool:
     return PrintSchoolSetting.objects.filter(school=school, enabled=True).exists()
 

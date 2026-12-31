@@ -1,0 +1,9 @@
+<a class="row-link" href="{% url 'printer:job' card.job.id %}" style="display:block; padding:.6rem 0; border-bottom:1px solid #EEF0F3;">
+  <strong>{{ card.order.reference }}</strong> · {{ card.product }} × {{ card.quantity }}
+  {% if card.rush %}<span class="pill tone-warn">Rush</span>{% endif %}
+  {% if card.paused %}<span class="pill tone-warn">Paused by SkulGen</span>{% endif %}
+  {% if card.cancelled %}<span class="pill tone-critical">Cancelled</span>{% endif %}
+  {% if card.late %}<span class="pill tone-critical">Late</span>{% endif %}
+  <br><span class="muted">{{ card.school }}{% if card.place %}, {{ card.place }}{% endif %} · {{ card.status }} ·
+    due {{ card.job.due_on|date:"D d M" }}{% if not card.late and card.days_left >= 0 and card.job.status != 'dispatched' %} ({{ card.days_left }} day{{ card.days_left|pluralize }} left){% endif %}</span>
+</a>

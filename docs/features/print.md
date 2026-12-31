@@ -278,6 +278,34 @@ before approval and flag work at risk of being late.
 - Live, it stays off until SkulGen's Paystack key is set (`PAYSTACK_SECRET_KEY`) and real prices replace the
   placeholders.
 
+**As built in step 8** (`apps/printing/production.py`, `delivery.py`, `partners.py`; console `apps/console/print_views.py`;
+portal `apps/console/printer_views.py`):
+
+- The console's **Print** tab: a board of every order past approval, with flags for what needs SkulGen's eye (a
+  problem reported, a transfer to check, a confirmed order with no printer after two days, a job late or due within a
+  day, a printer who has not answered in a day, an order checked but held back by its unpaid balance). One order's
+  page shows the price with the printer's cost and SkulGen's margin, the payments (accept or refuse a transfer, let the
+  deposit or balance go), the printer's job, the files (each staff opening is recorded too), the downloads and the
+  history. The board also turns a school's SkulGen Print on or off. `manage.py print_payments` still works.
+- Staff give a confirmed order to an active printer with the day it must go out by and a packing note. The printer is
+  emailed (order reference, product, quantity and due day only). Staff may take a job back before printing starts, and
+  may do any printer step for a printer who phoned in, recorded as SkulGen's.
+- **Printers** page: add a printer (name, contact, area, daily capacity), switch one off, give someone a login (a new
+  login gets a temporary password shown once and must change it), and take a login away. A SkulGen staff login, a login
+  that signs in to a school, or a switched-off login is refused; a printer's login that later joins a school loses the
+  portal.
+- The order goes out only once its balance is paid or let go (`states.move`, step 7). The printer is told only "not
+  cleared yet", never why.
+- The school: `confirm-delivery` (dispatched to delivered) and `report-problem` (missing, damaged, wrong, late or other,
+  with what went wrong). Staff answer a problem with what they did (resolved, reprint, refund or no action), which the
+  school sees, and the order closes. Staff may also mark an order delivered for a school that phoned, close a delivered
+  order, put an order on hold with a reason and release it to where it was, and cancel it with a reason at any time
+  before it closes: the printer's job ends, open checkouts close, and money already paid is recorded
+  (`money_to_return`) for SkulGen to return outside SkulGen.
+- The school's order shows when it is due out, the carrier, tracking and note, and when it arrived; never which printer
+  made it, nor the reasons a printer gave SkulGen (accepted, declined, taken back, quality note). Their steps show as
+  "SkulGen".
+
 ## 8. Who may do what
 
 | Person | May |
@@ -303,6 +331,15 @@ before approval and flag work at risk of being late.
 A small, phone-friendly web page: assigned jobs, quantity, options, due date and packing notes. It never shows the school's
 price, margins or student lists. Files open through short-lived links, every download is recorded, and access ends when the
 job closes. Actions: accept, decline with a reason, start, quality checked (with a photo), dispatched.
+
+**As built in step 8:** `/printer/` on the console host (`PRINTER_PORTAL_URL`). Its own sign-in, which locks an email
+for 15 minutes after 5 wrong passwords (`SignInLock`), and a password page a new login must pass first. SkulGen staff
+and school logins are refused. The printer sees the jobs offered to them, in hand and sent out in the last 60 days:
+reference, product, quantity, choices, rush, the school's name and area, due day and packing note. Files open only
+after the printer accepts, and only while the job is accepted, printing or checked and the order is not on hold or
+cancelled: each link is signed for that login and job, lasts 10 minutes, and every opening is recorded
+(`PrintFileDownload`). The quality-check photo is a JPEG or PNG under 8 MB, checked by its first bytes, kept as a
+private media file (`print_quality_photo`). Another printer's job is "not found".
 
 ## 10. Exam papers (phase 2)
 
@@ -341,6 +378,14 @@ models came with them:
 - `PrintFileJob`: the background work that makes the files.
 
 `PrintJob` stays the name for a printer's job (step 8). `PrintPayment` was built in step 7.
+
+As built in step 8: `PrintPartner`, `PrintPartnerUser`, `PrintJob`, `PrintFileDownload` (append-only) and
+`PrintDispute` (`apps/printing/partner_models.py`). `PrintDelivery` was folded into `PrintJob` (due day, carrier,
+tracking, note, sent time) and the order's events (delivered). `PrintOrderEvent` gained `printer_user`. One open job and
+one open problem per order, enforced by the database.
+
+Not built yet: reprints as linked orders (who pays for each kind is decision 1 below), an estimated delivery day before
+approval, a per-term order deadline, and a photo with a reported problem.
 
 - UUID keys. Every school-owned row carries `school`, and rows with money or authority use `PROTECT`.
 - Features do not import each other. `designs` needs results and student data, so have `report_cards` and `students`

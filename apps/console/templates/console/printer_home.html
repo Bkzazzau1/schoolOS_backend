@@ -1,0 +1,27 @@
+{% extends "console/printer_base.html" %}
+{% block content %}
+<h1>Your print jobs</h1>
+<p class="subtitle">{% for partner in partners %}{{ partner.name }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+
+{% if offered %}
+<div class="card">
+  <h2>Offered to you</h2>
+  <p class="section-note">SkulGen would like you to print these. Open each one to accept or decline it.</p>
+  {% for card in offered %}{% include "console/_printer_job_row.html" %}{% endfor %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>In hand</h2>
+  {% for card in in_hand %}{% include "console/_printer_job_row.html" %}{% empty %}
+    <p class="muted">Nothing in hand just now.</p>
+  {% endfor %}
+</div>
+
+{% if done %}
+<div class="card">
+  <h2>Sent out (last 60 days)</h2>
+  {% for card in done %}{% include "console/_printer_job_row.html" %}{% endfor %}
+</div>
+{% endif %}
+{% endblock %}
