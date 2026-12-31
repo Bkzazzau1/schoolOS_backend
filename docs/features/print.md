@@ -1,10 +1,10 @@
 # Feature: SkulGen Print (specification)
 
-**Status: phase 1 steps 2 to 7 built (`apps/designs`: brand kit, print logo, signatures and stamps, templates, design
+**Status: phase 1 steps 2 to 8 built (`apps/designs`: brand kit, print logo, signatures and stamps, templates, design
 format, publishing and versions; then the server's report card PDF with WeasyPrint, issued copies and the public QR
 check; then the app's brand kit and design screens with live preview, its renderer reading the published design, and
 the official PDF when online; then correcting a released card; then orders on the server, with placeholder prices
-(`apps/printing`); then paying for them; see `docs/contracts/design-format.md` and `docs/contracts/print-orders.md`).** The rest is planned. This is the brief
+(`apps/printing`); then paying for them; then the console order board and the printer portal; see `docs/contracts/design-format.md` and `docs/contracts/print-orders.md`).** The rest is planned. This is the brief
 for building it, written against the code as it stood on
 31 December 2026 (backend `975e684`, app `6f2f8cc`).
 
@@ -314,7 +314,7 @@ portal `apps/console/printer_views.py`):
 | Administrator | Edit designs, prepare orders, follow delivery. Approve or pay only if the owner grants it |
 | Finance officer | See and pay approved orders, if the owner grants it (`printing.pay`, built in step 7) |
 | Principal | Preview. Order only if the owner grants it |
-| Teacher | Upload an exam paper when named for it (phase 2). No prices or orders |
+| Teacher | Set a question paper for a subject they teach (section 10). No prices or orders |
 | SkulGen staff (`is_staff`) | Products, prices, printers, assignment, payments and disputes, in the console |
 | Partner printer | Only the jobs assigned to them |
 | Public | The QR check only |
@@ -341,12 +341,46 @@ cancelled: each link is signed for that login and job, lasts 10 minutes, and eve
 (`PrintFileDownload`). The quality-check photo is a JPEG or PNG under 8 MB, checked by its first bytes, kept as a
 private media file (`print_quality_photo`). Another printer's job is "not found".
 
-## 10. Exam papers (phase 2)
+## 10. Exam papers
+
+### 10.1 Setting questions in SkulGen (agreed with the owner on 1 January 2027)
+
+The owner asked for "a flexible way of setting questions and print, like mathematics". Teachers set the paper in SkulGen
+rather than uploading a finished file, so the school's papers look alike and the questions can be reused.
+
+- **A paper:** subject (a class subject the teacher teaches), class, term, kind (test, exam or assignment), title, time
+  allowed, general instructions, and sections. A section has a title ("Section A: Objective"), its own instructions,
+  and "answer all" or "answer any N". Marks are added up by the server.
+- **Question types:** multiple choice (A to D or A to E, one right answer), true or false, fill in the blank, short
+  answer, matching (column A to column B), and theory with parts (a), (b) and (i), (ii), each part with its own marks.
+- **Writing a question:** plain text with bold, italic and underline; maths; a table; and a picture (a diagram, map or
+  photo) as a private media file. Theory questions say how much answer space to leave: none, a number of lines, or a
+  graph box.
+- **Maths:** a row of buttons inserts a fraction, power, subscript, square or other root, ×, ÷, ±, ≤, ≥, ≠, π, θ, degrees,
+  angle, triangle, vector, sum and the like, with a live preview, so a teacher never types code. It is stored as TeX
+  between `$` signs. The app draws it with a Dart TeX renderer; the server draws it as vector shapes inside the PDF,
+  so fractions and roots print as in a textbook. Chemistry (H₂O, arrows) uses the same.
+- **What comes out:**
+  - the question paper, with the school's header from the brand kit, candidate lines, the instructions box, "Page 1
+    of 4", "Turn over" and "End of paper", and a larger type size for lower classes;
+  - the marking scheme (answers, marks and the teacher's guide), never printed on a pupil's copy;
+  - a matching objective answer sheet (section 5).
+  Shuffled versions (A, B, C) of the objective section are a later idea.
+- **Question bank:** every question is kept by subject, class level and syllabus topic, for reuse in later terms. A
+  multiple-choice question can go into a CBT test (`apps/cbt`) in one tap, and a CBT test's questions can start a paper.
+- **Approval:** the teacher drafts it and sends it for review. The principal (secondary) or head teacher (primary), by
+  their stage scope, or someone the owner gives an exam duty, approves it or returns it with a reason. An approved paper
+  is locked; any change sends it back for review.
+- **Printing:** first, the school downloads the approved paper and prints it itself. Ordering papers through SkulGen
+  Print comes after the protections in 10.2.
+
+### 10.2 Keeping papers secret
 
 One leaked paper would damage trust in the whole platform.
 
-- Encrypt the file itself, with the key kept outside the database. Do not rely on private storage alone.
-- Only the uploader, the named exam officer and the owner may open it. SkulGen staff see the order, not the paper.
+- Seal the questions and every paper file with a key kept outside the database (the vault that already seals credentials
+  and bank details). Do not rely on private storage alone.
+- Only the teacher who set it, whoever approves it and the owner may open it. SkulGen staff see the order, not the paper.
 - Send it only to printers approved for exams, only inside a set time window, after a second sign-in step.
 - Mark each printer copy with its job code so a leak can be traced.
 - Record every view, download and refusal in a log nobody can edit.
@@ -415,7 +449,11 @@ approval, a per-term order deadline, and a photo with a reported problem.
 11. Packages and their included quantities.
 12. Pilot with 3 to 5 schools.
 
-**Phase 2: exam papers**, after the pilot is reviewed.
+**Question papers** (10.1), agreed on 1 January 2027, come after step 9 and before step 10: setting papers with maths
+and pictures, the marking scheme, approval, the question bank and the PDF the school prints itself. Then step 10, so
+the objective answer sheet can match a paper. Student ID card designs follow step 10.
+
+**Phase 2: ordering exam papers from SkulGen Print** (10.2), after the pilot is reviewed.
 
 **Phase 3:** memos and letterheads, then ID cards, then school files, then exercise books, registers, booklets, certificates
 and other items the console adds. For any uploaded book, the school confirms it owns it or has permission.
