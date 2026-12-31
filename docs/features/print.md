@@ -1,0 +1,332 @@
+# Feature: SkulGen Print (specification)
+
+**Status: planned, nothing built.** This is the brief for building it, written against the code as it stood on
+31 December 2026 (backend `975e684`, app `6f2f8cc`).
+
+**The school releases its results; we deliver the printed report cards.** A school orders printed materials from inside
+SkulGen, a partner printer produces them, and the school follows the order until it arrives. Schools also make their
+documents look like their own: report cards, exam sheets, student ID cards, school files, memos and letterheads.
+
+SkulGen is for nursery, primary and secondary schools. Printing for higher institutions is out of scope, and so are
+controlling printing machines directly, a delivery driver app, and reprinting published textbooks without permission.
+
+## 1. How to work on this
+
+1. Read `docs/architecture.md`, `docs/MEDIA.md` and `docs/contracts/access-control.md` first. Their rules apply here.
+2. **Check section 2 against the current code before building**, because the code may have moved on. Report
+   differences and a plan, and wait for approval before the first migration.
+3. Build one step of section 12 at a time, each in its own commit. Stop at the end of each phase for review.
+4. Migrations only add. Never change or delete existing school data.
+5. Do not invent prices, printers or business rules. Use settings with obvious placeholders and list the questions
+   (section 13).
+
+## 2. What already exists, and what is missing
+
+| Area | Already there | Missing |
+| --- | --- | --- |
+| Report card data | `apps/report_cards`: `ReportCard`, subject lines, events; draft, submitted, reviewed, released | A frozen copy of what was printed; **a way to correct a released card** (4.3) |
+| Report card PDF | App: `administrator/domain/report_card_pdf.dart`, one fixed design | School designs, signatures, grading key, QR code. It uses one `pw.Page`, so test that many subjects or long comments are not cut off |
+| ID card PDF | App: `administrator/domain/student_id_card_pdf.dart`, 85.6 x 53.98 mm, ten to an A4 page, fixed colours | School designs, a back side, QR code, expiry, replacements |
+| School look | `apps/structure/appearance.py`: theme, two colours, a logo | Motto, contacts, signatures, stamp, and **a logo good enough to print** (3.1) |
+| Files | `apps/media`: private storage, checks, malware scan, short-lived links, jobs | An owner kind and categories for print files |
+| Student photos | `apps/students/passport.py` | A check that the picture is good enough to print |
+| Server PDFs | `apps/smartcollect/pdf.py`, a small table writer | Images, embedded fonts and designs. Do not stretch that file to do this |
+| Payment | `apps/billing`: Paystack provider, `PaymentAttempt`, webhook | `PaymentAttempt` belongs to a subscription invoice, so print orders need their own payment record |
+| Paid features | `premium_access.py`: `report_card_generation`, `student_id_cards` | Codes for print packages, if the team wants them |
+| Permissions | `apps/access`, 115+ activities, `require_activity()` | Printing activities |
+| Operations side | `apps/console`, gated by `is_staff` | Print orders, prices, printers |
+| Memos and letterheads | Nothing | All of it |
+| Exam sheets | Nothing | All of it (section 5) |
+
+`apps/schoolstore` sells items to **families**. Print orders are bought by the **school** from SkulGen. Keep them apart.
+
+## 3. School designs
+
+Built once, used by every product. New app: `apps/designs/`.
+
+### 3.1 Brand kit
+
+- Extends the existing appearance record; it does not replace it. Theme, colours and small logo stay where they are.
+- Adds motto, address, phone, email, website, signatures and stamp.
+- **Print logo.** The app shrinks the current logo to at most 256 px and 140 KB. At 300 dpi that is only about 2.2 cm
+  wide, so it will look blurred on a file cover. Keep it for screens, and store a separate high-quality print logo in
+  `apps/media` (the `school_logo` category). Never put the large file in a sync record.
+- Signatures and stamps are private media files. Only the owner, or someone the owner names, may add, replace or use
+  them. Record every use.
+
+### 3.2 Designs
+
+Guided templates, **not a free drawing canvas**: the school picks a template, changes the allowed settings and sees a live
+preview. This is easier on a phone and cannot produce a design that will not print.
+
+| Product | The school can change |
+| --- | --- |
+| Report card | Template, colours, header, watermark, which optional fields show, labels, subject order, grading key, position on or off, attendance on or off, photo on or off, signatures, footer |
+| Exam sheet | Type, pages, header, print logo, exam title, which candidate fields show, instructions, marks table, ruled, plain or graph, number of questions and options on an objective sheet, footer |
+| Student ID card | Portrait or landscape, front and back, colours, photo position, which fields show, expiry date, return address |
+| School file (folder) | Cover colour, print logo, motto, cover text, contacts, name and class lines |
+| Memo and letterhead | Header, footer, colours, reference number format, signatory |
+| Other products | Logo, colours and cover text, in the areas the product allows |
+
+- **Locked everywhere:** scores, averages, grades, position, CA and exam parts, student identity, comments, QR code, safe margins and
+  minimum text size. A school may hide an optional field but can never type over a result.
+- A design is `draft`, then `published`. Publishing makes a new version. Old versions are kept, and an order keeps the
+  version it was approved with.
+- One school default, with optional designs per section (nursery, primary, secondary).
+- "Reset to template" and "copy design".
+- Before publishing, refuse a logo too small for its printed size, unreadable colour contrast, text that does not fit
+  and missing required fields.
+- Preview with sample data that includes a long name and many subjects.
+
+Designs may be edited offline as sync records (`school_design`) with their own handler. Publishing needs a connection
+and is a server endpoint.
+
+### 3.3 One look, two renderers
+
+The app prints offline today and must keep doing so. Orders need a file the server made and froze. To stop the two
+drifting apart:
+
+- One versioned JSON format describes a design. Both sides read it, and refuse a setting they do not know rather than skip it.
+- The **server** file is the official one for every order.
+- When online, the app downloads the server PDF. When offline, it draws the same design with the existing Dart code.
+- Keep shared example designs as test fixtures in both repositories.
+
+Choose the server PDF library in the plan. It must embed fonts that support Nigerian names and characters (including
+Hausa ɓ, ɗ and ƙ, and Yoruba and Igbo marks), place images, draw QR codes and run in the current `Dockerfile`. Compare
+ReportLab and WeasyPrint, and check licences and image size.
+
+## 4. Report cards
+
+### 4.1 What may be printed
+
+- Only a **released** card can be ordered. A card in any other state may be previewed with the existing "NOT YET
+  RELEASED" notice.
+- Read results only from `apps/report_cards`. Never recompute or accept a score from the app.
+- Show only what exists: CA, exam, total and grade for each subject, average, position, attendance percent and the two
+  comments. CA and exam are the parts of the total set by the assessments' weights (`apps/report_cards/breakdown.py`).
+  Cards compiled before the parts were kept have only a total, and a design must still print them properly.
+
+### 4.2 Check before ordering
+
+For the chosen term and classes, list students with no released card, missing scores, missing comments or a missing photo
+(when the design shows one). Someone must fix each one or leave the student out on purpose; the choice is recorded.
+
+### 4.3 Frozen copy and corrections
+
+- On approval, save an `IssuedDocument`: the exact data, the `ReportCard.version`, the design version, the PDF and its
+  checksum. Nothing later changes it.
+- **Gap to close:** a released card cannot be regenerated today, and there is no action to reopen one. Add a deliberate
+  correction action for the Proprietor or Administrator, with a required reason, written to `ReportCardEvent`, that
+  leads through release again. Agree the steps before building it.
+- A corrected card is a new issue. The old one becomes `replaced`.
+
+### 4.4 QR check
+
+- `GET /verify/<token>/` is public. The token is random (at least 128 bits) and never a student, card or admission
+  number.
+- It shows only: valid, replaced or cancelled; school; session and term; the student's **initials**. Never scores, full
+  name, photo or contacts. These are children's records.
+- Rate limit it, mark it `noindex`, and give the same answer for every unknown token.
+
+## 5. Exam sheets, ID cards, school files, memos
+
+**Exam sheets.** The paper students write their answers on, carrying the school's own design. These are not question papers,
+which are secret and have their own rules in section 10.
+
+| Type | Use |
+| --- | --- |
+| Answer booklet | Cover page and ruled pages, stapled: 4, 8, 12 or 16 pages |
+| Single answer sheet | One leaf, both sides, for tests and lower classes |
+| Extra sheet | For a student who fills the booklet |
+| Objective sheet | Numbered questions with options A to D or A to E to shade |
+| Graph or drawing sheet | Mathematics, sciences and drawing |
+
+- The cover may show the school name, logo and motto, exam title, session and term, name, admission number, class, subject,
+  date, instructions, a marks table for the examiner, and invigilator and examiner signatures.
+- **Blank or named.** Blank sheets are ordered by quantity. Named sheets have each student's name, admission number and
+  class printed from the roster, sorted by class. Leave subject and date blank unless the school orders per subject.
+- Suggest a quantity from the number of students, subjects and sheets each, plus a spare percentage (a setting). The school
+  can change it.
+- Booklets have a serial number from the server, unique within the school. Print the number range on each pack, so the
+  school can record what was used, spoiled and returned. A serial number never contains a student's admission number.
+- Booklet page counts are multiples of four. The print file has the pages in reading order, and the job sheet states the
+  size, paper, binding and page count.
+- Marking objective sheets by phone camera is a later idea. Keep the corner marks and spacing fixed now, so that sheets
+  already printed can still be read if it is built.
+- Once a design is published, a school may also download a sheet and print it itself.
+
+**ID cards.** Keep the present size and the present rule that no health, family, fees or date of birth appears. Do not
+print a home address; use the school's phone for lost cards. The QR code has its own token and shows only valid, expired or
+cancelled, and the school. Issuing a replacement cancels the old card. Keep `student_id_cards` as the paid-plan check.
+Keep the A4 sheet for schools that print their own, and add a one-card-per-page file with bleed for plastic card printers.
+
+**School files.** A cover made from the brand kit, always with a proof the school approves before production.
+
+**Memos and letterheads.** Type a memo on the school's letterhead, give it a reference number from the server, then
+download, print or order it. Draft, then issued; an issued memo is not edited, it is replaced. Sending to parents or staff
+stays with `apps/announcements`.
+
+## 6. Orders
+
+New app: `apps/printing/`.
+
+1. The school chooses a product, classes or quantity, and options.
+2. The server counts and prices it. The app never sends a price.
+3. The school previews the real file and approves it.
+4. The school pays the deposit.
+5. SkulGen assigns a printer, who produces it.
+6. The school confirms delivery or reports a problem.
+
+```
+draft -> awaiting_approval -> awaiting_payment -> confirmed -> assigned -> in_production
+      -> quality_check -> dispatched -> delivered -> closed
+side: cancelled, on_hold, disputed
+```
+
+- Allowed moves live in one module and everything else is refused. Every move is an append-only event with who, when and
+  why.
+- The school may cancel before `in_production`; after that, only SkulGen may.
+- A reprint is a new order linked to the old one, with a reason: printer error, school error or delivery damage.
+- Each request carries a `request_id`, so a double tap makes one order (as in `StoreOrder`).
+- Drafts may be kept on the device. Everything from approval onward needs a connection and uses endpoints, not sync push.
+
+**Packages.** Set per student, per term, in the console. A package lists what it includes and how many.
+
+| Package | Includes |
+| --- | --- |
+| Basic | SkulGen software |
+| Standard | Software, printed report cards and customized exam sheets |
+| Full | Standard, plus exam papers and branded books and files |
+
+An order uses the school's included quantity first and charges only for the extra. Unused quantity does not carry over to the
+next term unless the team decides that it should.
+
+**Prices.** Kept per product, options and quantity band, with a start date. Support minimum quantity, setup, delivery,
+discount and rush fee. Copy the price onto the order when it is approved. Store amounts as `*_minor` (kobo) integers, like
+`apps/billing`. The printer's cost is stored separately and is never sent to a school.
+
+**Deadlines.** SkulGen sets an order deadline per term and a daily capacity per printer. Show an estimated delivery date
+before approval and flag work at risk of being late.
+
+## 7. Payment
+
+- A deposit (a setting, in percent) is due before `confirmed`, and the balance before `dispatched`. SkulGen staff may
+  override with a recorded reason.
+- Reuse the Paystack client and the webhook's signature check, with a separate `PrintPayment` record. **A print payment
+  must never mark a subscription invoice paid, or the other way round.** Route webhooks by our own reference.
+- Check amount, currency and reference on the server. The same webhook twice counts once.
+- Bank transfer: the school uploads proof, and SkulGen staff confirm it.
+- Do not mix this with `apps/bankconnect`, `apps/smartcollect` or `apps/mandates`. Those collect school fees for schools.
+
+## 8. Who may do what
+
+| Person | May |
+| --- | --- |
+| Proprietor | Everything for the school: brand kit, publish, approve, pay, confirm delivery |
+| Administrator | Edit designs, prepare orders, follow delivery. Approve or pay only if the owner grants it |
+| Finance officer | See and pay approved orders, if the owner grants it |
+| Principal | Preview. Order only if the owner grants it |
+| Teacher | Upload an exam paper when named for it (phase 2). No prices or orders |
+| SkulGen staff (`is_staff`) | Products, prices, printers, assignment, payments and disputes, in the console |
+| Partner printer | Only the jobs assigned to them |
+| Public | The QR check only |
+
+- Add `owner.printing` and `administrator.printing` to the access catalog, and matching screens in the app. Tests pin the
+  catalog to the app's navigation keys, so change both repositories together. Call `require_activity()` on every endpoint.
+- **A partner printer is not a school member and must never be `is_staff`,** because that opens the whole console. Give them
+  their own `PrintPartnerUser` link and a separate portal at `/printer/`.
+- Test isolation for every endpoint: another school, a sibling campus and another printer must all be refused.
+
+## 9. Printer portal
+
+A small, phone-friendly web page: assigned jobs, quantity, options, due date and packing notes. It never shows the school's
+price, margins or student lists. Files open through short-lived links, every download is recorded, and access ends when the
+job closes. Actions: accept, decline with a reason, start, quality checked (with a photo), dispatched.
+
+## 10. Exam papers (phase 2)
+
+One leaked paper would damage trust in the whole platform.
+
+- Encrypt the file itself, with the key kept outside the database. Do not rely on private storage alone.
+- Only the uploader, the named exam officer and the owner may open it. SkulGen staff see the order, not the paper.
+- Send it only to printers approved for exams, only inside a set time window, after a second sign-in step.
+- Mark each printer copy with its job code so a leak can be traced.
+- Record every view, download and refusal in a log nobody can edit.
+- Track sealed packs: number, subject, class, quantity, who sealed it, who received it, seal intact or not.
+- Remove access after production and delete papers after a set period.
+- Never put a subject or any content in a notification.
+
+This lowers the risk but cannot stop someone photographing a page. Printer agreements and supervised production are still
+needed.
+
+## 11. Data, files and jobs
+
+| App | Models |
+| --- | --- |
+| `designs` | `BrandKit`, `DesignTemplate`, `SchoolDesign`, `SchoolDesignVersion`, `IssuedDocument`, `SchoolMemo` |
+| `printing` | `PrintProduct`, `PrintPriceBand`, `PrintOrder`, `PrintOrderItem`, `PrintOrderEvent`, `PrintPayment`, `PrintPartner`, `PrintPartnerUser`, `PrintJob`, `PrintDelivery`, `PrintDispute`; phase 2: `ExamPaper`, `ExamPack` |
+
+- UUID keys. Every school-owned row carries `school`, and rows with money or authority use `PROTECT`.
+- Features do not import each other. `designs` needs results and student data, so have `report_cards` and `students`
+  register a data provider with it, in the way `apps/media/registry.py` works.
+- Print files are media assets of type `generated_document`, private. A single file may be at most 25 MB today, so make one
+  file per class and measure the real sizes with photos.
+- Making files is slow. Run it from a durable job queue (`manage.py run_print_jobs --loop`), shaped like `run_media_jobs`,
+  with its own `Procfile` line. No Celery.
+- Use `apps/notifications` for messages. Never put student data in one.
+- A per-school switch, `print_enabled`, off by default.
+- No Python file over 700 lines.
+
+## 12. Build order
+
+**Phase 1: report cards and exam sheets**
+
+1. Check this document against the code; agree the plan, PDF library and correction flow.
+2. `designs`: brand kit, print logo, templates, versions and permissions.
+3. Server report card PDF, with fonts, long content and QR check.
+4. App: brand kit and report card design screens with live preview.
+5. Correction of released cards.
+6. `printing`: products, prices, checks, orders and frozen files.
+7. Payments.
+8. Console order board and printer portal.
+9. App: order, approve, pay and follow.
+10. Exam sheets: answer booklets and single sheets first, then extra, objective and graph sheets.
+11. Packages and their included quantities.
+12. Pilot with 3 to 5 schools.
+
+**Phase 2: exam papers**, after the pilot is reviewed.
+
+**Phase 3:** memos and letterheads, then ID cards, then school files, then exercise books, registers, booklets, certificates
+and other items the console adds. For any uploaded book, the school confirms it owns it or has permission.
+
+A step is done when its tests pass, the existing suite still passes, `check` and `makemigrations --check` are clean, and
+the screen works on a small phone.
+
+### Tests that must exist
+
+- Another school, campus or printer cannot see or download anything.
+- A card that is not released cannot be ordered.
+- Changing a result or design after approval does not change the frozen file.
+- The app cannot set a price, score, status, approver or payment.
+- Prices are right at each band edge, and old orders keep their prices.
+- A repeated webhook or `request_id` has one effect. Print and subscription payments never cross.
+- The QR page never shows scores, a full name or an internal id.
+- Twenty subjects, a long name and long comments print without being cut.
+- Names with ɓ, ɗ, ƙ, ẹ, ọ, ṣ and ị print correctly.
+- Two booklets never share a serial number, including when two orders are made at once.
+- Named exam sheets match the roster exactly, and a student who has left gets none.
+- An order inside the package is free, and only the extra is charged.
+- A replaced ID card or report card shows as replaced or cancelled when scanned.
+
+Before launch, print one real card, scan it with a phone and check it by eye.
+
+## 13. Decisions for the team
+
+1. Deposit percentage, refunds, and who pays for each kind of reprint.
+2. Package prices, how many exam sheets each student gets in a term, the spare percentage, and whether unused sheets carry
+   over.
+3. First printers and delivery areas, and whether they can make plastic ID cards.
+4. Which designs are free and which need a paid plan.
+5. Who may approve and pay by default: the owner only, or the administrator too?
+6. How a released report card is corrected.
+7. How long to keep print files and exam papers.
