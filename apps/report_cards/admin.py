@@ -6,7 +6,16 @@ from .models import ReportCard, ReportCardEvent, ReportCardSubjectLine
 class ReportCardSubjectLineInline(admin.TabularInline):
     model = ReportCardSubjectLine
     extra = 0
-    readonly_fields = ("class_subject", "weighted_percent", "grade", "assessments_included")
+    readonly_fields = (
+        "class_subject",
+        "ca_score",
+        "ca_maximum",
+        "exam_score",
+        "exam_maximum",
+        "weighted_percent",
+        "grade",
+        "assessments_included",
+    )
     can_delete = False
 
 

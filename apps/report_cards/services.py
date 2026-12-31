@@ -18,6 +18,7 @@ from apps.schools.models import Membership, Role
 from apps.students.models import EnrollmentStatus, Student
 from apps.sync.models import SyncRecord
 
+from .breakdown import SubjectResult, subject_result
 from .models import ReportCard, ReportCardEvent, ReportCardState, ReportCardSubjectLine
 
 REPORT_CARD_ENTITY = "academic_report_card"
@@ -95,36 +96,20 @@ def _loaded_report_card(school, external_id, *, lock=False):
     return item
 
 
-def _subject_line(class_subject: ClassSubject, student: Student, term: AcademicTerm):
-    """This student's weighted average and grade for one class subject in one
-    term, computed only from RELEASED assessments - never a queued, submitted
-    or locked one, matching the same release gate Student/Parent visibility
-    already uses."""
-    scores = (
+def _subject_line(class_subject: ClassSubject, student: Student, term: AcademicTerm) -> SubjectResult:
+    """This student's weighted average for one class subject in one term, and
+    its CA and exam parts, computed only from RELEASED assessments - never a
+    queued, submitted or locked one, matching the same release gate
+    Student/Parent visibility already uses."""
+    return subject_result(
         AssessmentScore.objects.filter(
             student=student,
             assessment__class_subject=class_subject,
             assessment__term=term,
             assessment__state=AssessmentState.RELEASED,
             score__isnull=False,
-        )
-        .select_related("assessment")
+        ).select_related("assessment")
     )
-    total_weight = Decimal("0")
-    weighted_sum = Decimal("0")
-    included = 0
-    for score in scores:
-        assessment = score.assessment
-        if assessment.maximum_score <= 0:
-            continue
-        percent = score.score / Decimal(assessment.maximum_score) * 100
-        weighted_sum += percent * assessment.weight
-        total_weight += assessment.weight
-        included += 1
-    if total_weight <= 0:
-        return None, "", 0
-    weighted_percent = (weighted_sum / total_weight).quantize(Decimal("0.1"))
-    return weighted_percent, grade_for_percent(weighted_percent), included
 
 
 @transaction.atomic
@@ -150,10 +135,10 @@ def generate_report_card(*, school, student: Student, term: AcademicTerm, actor:
     lines = []
     percents = []
     for class_subject in class_subjects:
-        weighted_percent, grade, included = _subject_line(class_subject, student, term)
-        if weighted_percent is not None:
-            percents.append(weighted_percent)
-        lines.append((class_subject, weighted_percent, grade, included))
+        result = _subject_line(class_subject, student, term)
+        if result.percent is not None:
+            percents.append(result.percent)
+        lines.append((class_subject, result))
 
     overall_average = (sum(percents) / len(percents)).quantize(Decimal("0.1")) if percents else None
     overall_grade = grade_for_percent(overall_average)
@@ -192,11 +177,15 @@ def generate_report_card(*, school, student: Student, term: AcademicTerm, actor:
             ReportCardSubjectLine(
                 report_card=item,
                 class_subject=class_subject,
-                weighted_percent=weighted_percent,
-                grade=grade,
-                assessments_included=included,
+                weighted_percent=result.percent,
+                ca_score=result.ca_score,
+                ca_maximum=result.ca_maximum,
+                exam_score=result.exam_score,
+                exam_maximum=result.exam_maximum,
+                grade=grade_for_percent(result.percent),
+                assessments_included=result.included,
             )
-            for class_subject, weighted_percent, grade, included in lines
+            for class_subject, result in lines
         ]
     )
     _append_event(item, actor=actor, action="generated")
@@ -348,6 +337,10 @@ def _serialize_events(item: ReportCard) -> list[dict]:
     ]
 
 
+def _number(value) -> float | None:
+    return float(value) if value is not None else None
+
+
 def serialize_report_card(item: ReportCard) -> dict:
     lines = item.lines.select_related("class_subject__subject").order_by("class_subject__subject__name")
     return {
@@ -372,7 +365,11 @@ def serialize_report_card(item: ReportCard) -> dict:
             {
                 "classSubjectId": str(line.class_subject_id),
                 "subject": line.class_subject.subject.name,
-                "percent": float(line.weighted_percent) if line.weighted_percent is not None else None,
+                "percent": _number(line.weighted_percent),
+                "caScore": _number(line.ca_score),
+                "caMaximum": _number(line.ca_maximum),
+                "examScore": _number(line.exam_score),
+                "examMaximum": _number(line.exam_maximum),
                 "grade": line.grade,
                 "assessmentsIncluded": line.assessments_included,
             }

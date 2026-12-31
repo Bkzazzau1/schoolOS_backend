@@ -125,6 +125,14 @@ class ReportCardSubjectLine(models.Model):
     weighted_percent = models.DecimalField(
         max_digits=5, decimal_places=2, null=True, blank=True
     )
+    # The two parts of weighted_percent (apps/report_cards/breakdown.py): what
+    # continuous assessment and the exam each added, and the most each could.
+    # They add up to weighted_percent. Null when there is no released score of
+    # that kind, and on cards compiled before the parts were kept.
+    ca_score = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    ca_maximum = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    exam_score = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    exam_maximum = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     grade = models.CharField(max_length=4, blank=True)
     assessments_included = models.PositiveIntegerField(default=0)
 
