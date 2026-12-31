@@ -5,7 +5,7 @@
 
 **The school releases its results; we deliver the printed report cards.** A school orders printed materials from inside
 SkulGen, a partner printer produces them, and the school follows the order until it arrives. Schools also make their
-documents look like their own: report cards, student ID cards, school files, memos and letterheads.
+documents look like their own: report cards, exam sheets, student ID cards, school files, memos and letterheads.
 
 SkulGen is for nursery, primary and secondary schools. Printing for higher institutions is out of scope, and so are
 controlling printing machines directly, a delivery driver app, and reprinting published textbooks without permission.
@@ -36,6 +36,7 @@ controlling printing machines directly, a delivery driver app, and reprinting pu
 | Permissions | `apps/access`, 115+ activities, `require_activity()` | Printing activities |
 | Operations side | `apps/console`, gated by `is_staff` | Print orders, prices, printers |
 | Memos and letterheads | Nothing | All of it |
+| Exam sheets | Nothing | All of it (section 5) |
 
 `apps/schoolstore` sells items to **families**. Print orders are bought by the **school** from SkulGen. Keep them apart.
 
@@ -61,6 +62,7 @@ preview. This is easier on a phone and cannot produce a design that will not pri
 | Product | The school can change |
 | --- | --- |
 | Report card | Template, colours, header, watermark, which optional fields show, labels, subject order, grading key, position on or off, attendance on or off, photo on or off, signatures, footer |
+| Exam sheet | Type, pages, header, print logo, exam title, which candidate fields show, instructions, marks table, ruled, plain or graph, number of questions and options on an objective sheet, footer |
 | Student ID card | Portrait or landscape, front and back, colours, photo position, which fields show, expiry date, return address |
 | School file (folder) | Cover colour, print logo, motto, cover text, contacts, name and class lines |
 | Memo and letterhead | Header, footer, colours, reference number format, signatory |
@@ -126,7 +128,32 @@ For the chosen term and classes, list students with no released card, missing sc
   name, photo or contacts. These are children's records.
 - Rate limit it, mark it `noindex`, and give the same answer for every unknown token.
 
-## 5. ID cards, school files, memos
+## 5. Exam sheets, ID cards, school files, memos
+
+**Exam sheets.** The paper students write their answers on, carrying the school's own design. These are not question papers,
+which are secret and have their own rules in section 10.
+
+| Type | Use |
+| --- | --- |
+| Answer booklet | Cover page and ruled pages, stapled: 4, 8, 12 or 16 pages |
+| Single answer sheet | One leaf, both sides, for tests and lower classes |
+| Extra sheet | For a student who fills the booklet |
+| Objective sheet | Numbered questions with options A to D or A to E to shade |
+| Graph or drawing sheet | Mathematics, sciences and drawing |
+
+- The cover may show the school name, logo and motto, exam title, session and term, name, admission number, class, subject,
+  date, instructions, a marks table for the examiner, and invigilator and examiner signatures.
+- **Blank or named.** Blank sheets are ordered by quantity. Named sheets have each student's name, admission number and
+  class printed from the roster, sorted by class. Leave subject and date blank unless the school orders per subject.
+- Suggest a quantity from the number of students, subjects and sheets each, plus a spare percentage (a setting). The school
+  can change it.
+- Booklets have a serial number from the server, unique within the school. Print the number range on each pack, so the
+  school can record what was used, spoiled and returned. A serial number never contains a student's admission number.
+- Booklet page counts are multiples of four. The print file has the pages in reading order, and the job sheet states the
+  size, paper, binding and page count.
+- Marking objective sheets by phone camera is a later idea. Keep the corner marks and spacing fixed now, so that sheets
+  already printed can still be read if it is built.
+- Once a design is published, a school may also download a sheet and print it itself.
 
 **ID cards.** Keep the present size and the present rule that no health, family, fees or date of birth appears. Do not
 print a home address; use the school's phone for lost cards. The QR code has its own token and shows only valid, expired or
@@ -162,6 +189,17 @@ side: cancelled, on_hold, disputed
 - A reprint is a new order linked to the old one, with a reason: printer error, school error or delivery damage.
 - Each request carries a `request_id`, so a double tap makes one order (as in `StoreOrder`).
 - Drafts may be kept on the device. Everything from approval onward needs a connection and uses endpoints, not sync push.
+
+**Packages.** Set per student, per term, in the console. A package lists what it includes and how many.
+
+| Package | Includes |
+| --- | --- |
+| Basic | SkulGen software |
+| Standard | Software, printed report cards and customized exam sheets |
+| Full | Standard, plus exam papers and branded books and files |
+
+An order uses the school's included quantity first and charges only for the extra. Unused quantity does not carry over to the
+next term unless the team decides that it should.
 
 **Prices.** Kept per product, options and quantity band, with a start date. Support minimum quantity, setup, delivery,
 discount and rush fee. Copy the price onto the order when it is approved. Store amounts as `*_minor` (kobo) integers, like
@@ -241,7 +279,7 @@ needed.
 
 ## 12. Build order
 
-**Phase 1: report cards**
+**Phase 1: report cards and exam sheets**
 
 1. Check this document against the code; agree the plan, PDF library and correction flow.
 2. `designs`: brand kit, print logo, templates, versions and permissions.
@@ -252,7 +290,9 @@ needed.
 7. Payments.
 8. Console order board and printer portal.
 9. App: order, approve, pay and follow.
-10. Pilot with 3 to 5 schools.
+10. Exam sheets: answer booklets and single sheets first, then extra, objective and graph sheets.
+11. Packages and their included quantities.
+12. Pilot with 3 to 5 schools.
 
 **Phase 2: exam papers**, after the pilot is reviewed.
 
@@ -273,6 +313,9 @@ the screen works on a small phone.
 - The QR page never shows scores, a full name or an internal id.
 - Twenty subjects, a long name and long comments print without being cut.
 - Names with ɓ, ɗ, ƙ, ẹ, ọ, ṣ and ị print correctly.
+- Two booklets never share a serial number, including when two orders are made at once.
+- Named exam sheets match the roster exactly, and a student who has left gets none.
+- An order inside the package is free, and only the extra is charged.
 - A replaced ID card or report card shows as replaced or cancelled when scanned.
 
 Before launch, print one real card, scan it with a phone and check it by eye.
@@ -280,7 +323,8 @@ Before launch, print one real card, scan it with a phone and check it by eye.
 ## 13. Decisions for the team
 
 1. Deposit percentage, refunds, and who pays for each kind of reprint.
-2. Prices, and which packages include printing.
+2. Package prices, how many exam sheets each student gets in a term, the spare percentage, and whether unused sheets carry
+   over.
 3. First printers and delivery areas, and whether they can make plastic ID cards.
 4. Which designs are free and which need a paid plan.
 5. Who may approve and pay by default: the owner only, or the administrator too?
