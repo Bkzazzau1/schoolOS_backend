@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     "apps.owner",
     "apps.structure",
     "apps.designs",
+    "apps.printing",
     "apps.payroll",
     "apps.concessions",
     "apps.financeledger",
@@ -232,6 +233,9 @@ INVITATION_LINK_HOST = env("INVITATION_LINK_HOST", default="")
 # address may make an hour.
 DOCUMENT_CHECK_URL = env("DOCUMENT_CHECK_URL", default="https://api.skulgen.com/verify")
 DOCUMENT_CHECKS_PER_HOUR = env.int("DOCUMENT_CHECKS_PER_HOUR", default=120)
+# The part of a print order paid before it is printed (apps/printing/pricing.py). A placeholder until the team decides
+# (docs/features/print.md 13, item 1).
+PRINT_DEPOSIT_PERCENT = env.int("PRINT_DEPOSIT_PERCENT", default=50)
 # Where the welcome email tells a new staff member to sign in (apps.invitations.welcome):
 # the web app, and the page the Android app is downloaded from.
 SIGN_IN_WEB_URL = env("SIGN_IN_WEB_URL", default="https://app.skulgen.com").rstrip("/")

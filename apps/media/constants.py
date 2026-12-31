@@ -158,6 +158,8 @@ CATEGORIES = {
     "generated_report": MediaType.GENERATED_DOCUMENT,
     # A printed document SkulGen made and froze (apps/designs/issuing.py)
     "issued_document": MediaType.GENERATED_DOCUMENT,
+    # A print order's file: one class's frozen report cards, for the printer (apps/printing/files.py)
+    "print_file": MediaType.GENERATED_DOCUMENT,
     # Messaging (registered ahead of the feature that will use it, per the brief's "ready for... Messaging")
     "message_attachment": MediaType.IMAGE,
 }

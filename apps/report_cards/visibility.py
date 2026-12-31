@@ -24,13 +24,8 @@ def report_card_visible_payload(membership, payload):
     if membership.role not in {Role.STUDENT, Role.PARENT} and not campus.sees_academic_class(membership, item.academic_class):
         return None
 
-    if membership.role in {Role.PROPRIETOR, Role.ADMINISTRATOR}:
-        return payload
-    if (
-        membership.role == Role.PRINCIPAL
-        and item.academic_class.section.strip().casefold() == "secondary"
-    ):
-        return payload
+    if membership.role in {Role.PROPRIETOR, Role.ADMINISTRATOR, Role.PRINCIPAL}:
+        return payload if sees_class_cards(membership, item.academic_class) else None
     if membership.role == Role.TEACHER:
         from apps.class_teachers.services import current_class_teacher
 
@@ -44,6 +39,16 @@ def report_card_visible_payload(membership, payload):
     if item.state != ReportCardState.RELEASED:
         return None
     return payload if _is_their_own(membership, item) else None
+
+
+def sees_class_cards(membership, academic_class) -> bool:
+    """Whether this member of staff sees every report card of the class: the owner and the administrator for any
+    class on their campus, the principal for a secondary class on theirs. (SkulGen Print orders use this too.)"""
+    if not campus.sees_academic_class(membership, academic_class):
+        return False
+    if membership.role in {Role.PROPRIETOR, Role.ADMINISTRATOR}:
+        return True
+    return membership.role == Role.PRINCIPAL and academic_class.section.strip().casefold() == "secondary"
 
 
 def _is_their_own(membership, item) -> bool:

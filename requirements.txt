@@ -13,3 +13,5 @@ openpyxl>=3.1
 # Printed documents (apps/designs/pdf.py). WeasyPrint needs Pango on the machine: see the Dockerfile.
 weasyprint>=70,<71
 segno>=1.6
+# Joining a class's frozen report cards into one file for the printer (apps/printing/files.py).
+pypdf>=6,<7

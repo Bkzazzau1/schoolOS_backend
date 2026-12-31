@@ -23,3 +23,10 @@ class ReportCardsConfig(AppConfig):
         from .print_source import read_for_print
 
         register_report_card_reader(read_for_print)
+
+        # SkulGen Print orders read each class's roster and its cards' gaps through this.
+        from apps.printing.sources import register_report_card_roster
+
+        from .print_source import roster_for_print, sees_classes_for_print
+
+        register_report_card_roster(roster_for_print, sees_classes_for_print)

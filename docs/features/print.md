@@ -3,7 +3,8 @@
 **Status: phase 1 steps 2 to 5 built (`apps/designs`: brand kit, print logo, signatures and stamps, templates, design
 format, publishing and versions; then the server's report card PDF with WeasyPrint, issued copies and the public QR
 check; then the app's brand kit and design screens with live preview, its renderer reading the published design, and
-the official PDF when online; then correcting a released card; see `docs/contracts/design-format.md`).** The rest is planned. This is the brief
+the official PDF when online; then correcting a released card; then orders on the server, with placeholder prices
+(`apps/printing`); see `docs/contracts/design-format.md` and `docs/contracts/print-orders.md`).** The rest is planned. This is the brief
 for building it, written against the code as it stood on
 31 December 2026 (backend `975e684`, app `6f2f8cc`).
 
@@ -211,6 +212,23 @@ side: cancelled, on_hold, disputed
 - Each request carries a `request_id`, so a double tap makes one order (as in `StoreOrder`).
 - Drafts may be kept on the device. Everything from approval onward needs a connection and uses endpoints, not sync push.
 
+**As built in step 6** (`apps/printing`, contract `docs/contracts/print-orders.md`):
+
+- Orders are endpoints, drafts included. The app never sends a price, quantity, state or approver.
+- An order is made from a term and classes. The check before ordering (4.2) runs on every change, and a pupil is left
+  out only with a reason.
+- Sending an order for approval makes its files in the background (`run_print_jobs`). Each file is one class, and its
+  pages are the issued copies themselves, joined page for page. If a card stops being printable meanwhile, the order
+  goes back to draft with the reason.
+- Approving needs the total the person saw, and copies the price onto the order. A card reopened after the files were
+  made stops approval. One reopened after approval leaves the frozen file as it is, and is shown as replaced.
+- The principal orders only with the duty `printing.order`. The administrator approves only with `printing.approve`.
+  Both are given in Jobs & Delegation.
+- Ordering stays off until SkulGen turns it on for the school (`print_orders <school> on`).
+- Prices are placeholders (migration `printing.0002`), and every band is marked so.
+- Packages, deadlines, delivery estimates and reprints come with their own steps. Reprints are already in the model:
+  `reprint_of`, `reprint_reason`.
+
 **Packages.** Set per student, per term, in the console. A package lists what it includes and how many.
 
 | Package | Includes |
@@ -293,6 +311,15 @@ a layout both renderers must draw; `SchoolDesignVersion` is a model. `IssuedDocu
 token); `SchoolMemo` comes with memos (phase 3). One card's PDF is made while the person waits (well under a
 second to two seconds); whole-class files for orders go through the job queue below.
 | `printing` | `PrintProduct`, `PrintPriceBand`, `PrintOrder`, `PrintOrderItem`, `PrintOrderEvent`, `PrintPayment`, `PrintPartner`, `PrintPartnerUser`, `PrintJob`, `PrintDelivery`, `PrintDispute`; phase 2: `ExamPaper`, `ExamPack` |
+
+As built in step 6: `PrintProduct`, `PrintPriceBand`, `PrintOrder`, `PrintOrderItem` and `PrintOrderEvent`. Three more
+models came with them:
+
+- `PrintSchoolSetting`: the `print_enabled` switch and the next order number.
+- `PrintFile`: one class's file, a private media file of category `print_file`.
+- `PrintFileJob`: the background work that makes the files.
+
+`PrintJob` stays the name for a printer's job (step 8).
 
 - UUID keys. Every school-owned row carries `school`, and rows with money or authority use `PROTECT`.
 - Features do not import each other. `designs` needs results and student data, so have `report_cards` and `students`

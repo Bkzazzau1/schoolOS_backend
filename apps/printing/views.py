@@ -1,0 +1,131 @@
+"""SkulGen Print order endpoints (docs/contracts/print-orders.md). Everything from here on needs a connection:
+orders are not synced records.
+
+- GET  schools/<id>/printing/products/                 what can be ordered, its choices and the school's prices
+- GET  schools/<id>/printing/orders/                   the school's orders, newest first
+- POST schools/<id>/printing/orders/                   a new draft {requestId, product, termId, classIds, options?, rush?, note?}
+- GET  schools/<id>/printing/orders/<order>/           one order, with its pupils, price, files and history
+- POST schools/<id>/printing/orders/<order>/change/    {classIds?, options?, rush?, note?}  (a draft)
+- POST schools/<id>/printing/orders/<order>/check/     check the pupils again (a draft)
+- POST schools/<id>/printing/orders/<order>/leave-out/ {studentId, reason}
+- POST schools/<id>/printing/orders/<order>/include/   {studentId}
+- POST schools/<id>/printing/orders/<order>/submit/    send for approval: the files are made in the background
+- POST schools/<id>/printing/orders/<order>/return/    {reason?}  back to draft, to change it
+- POST schools/<id>/printing/orders/<order>/approve/   {expectedTotalMinor}  the price the person saw
+- POST schools/<id>/printing/orders/<order>/cancel/    {reason}
+- GET  schools/<id>/printing/orders/<order>/files/<file>/   one of the files, as a PDF
+
+Refusals are 422 {"code", "message"}: "rejected", or "not_ready", "no_price", "files_out_of_date", "price_changed".
+"""
+
+from django.http import HttpResponse
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.core.errors import Rejected
+from apps.media.storage import get_storage
+from apps.media.storage.base import MediaStorageError
+
+from . import access, serializers, services, sources
+from .models import PrintFile, PrintOrder, PrintProduct
+
+_MAX_FILE_BYTES = 25 * 1024 * 1024
+
+
+def _refused(error: Rejected) -> Response:
+    return Response({"code": getattr(error, "code", "rejected"), "message": error.message},
+                    status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+
+
+def _not_found() -> Response:
+    return Response({"code": "not_found", "message": "There is no such order here."}, status=status.HTTP_404_NOT_FOUND)
+
+
+def _theirs(membership, order: PrintOrder) -> bool:
+    """Someone the owner limited to one campus, or a principal, sees only orders for classes they may see."""
+    return sources.sees_classes(membership, [chosen["id"] for chosen in order.classes])
+
+
+def _order(membership, order_id) -> PrintOrder | None:
+    try:
+        order = PrintOrder.objects.select_related("product").filter(school=membership.school, id=order_id).first()
+    except ValueError:
+        return None
+    return order if order is not None and _theirs(membership, order) else None
+
+
+class ProductsView(APIView):
+    def get(self, request, school_id):
+        access.require(request, school_id)
+        return Response({"products": [serializers.product_json(p) for p in PrintProduct.objects.filter(is_active=True)]})
+
+
+class OrdersView(APIView):
+    def get(self, request, school_id):
+        membership = access.require(request, school_id)
+        orders = PrintOrder.objects.filter(school=membership.school).select_related("product")[:200]
+        return Response({"orders": [serializers.summary(order) for order in orders if _theirs(membership, order)]})
+
+    def post(self, request, school_id):
+        membership = access.require(request, school_id)
+        try:
+            order, created = services.create(membership, request.data if isinstance(request.data, dict) else {})
+        except Rejected as error:
+            return _refused(error)
+        return Response(serializers.detail(order, membership), status=201 if created else 200)
+
+
+class OrderView(APIView):
+    def get(self, request, school_id, order_id):
+        membership = access.require(request, school_id)
+        order = _order(membership, order_id)
+        if order is None:
+            return _not_found()
+        return Response(serializers.detail(order, membership))
+
+
+_ACTIONS = {
+    "change": services.change,
+    "check": lambda membership, order_id, body: services.check(membership, order_id),
+    "leave-out": services.leave_out,
+    "include": services.include,
+    "submit": lambda membership, order_id, body: services.submit(membership, order_id),
+    "return": services.return_to_draft,
+    "approve": services.approve,
+    "cancel": services.cancel,
+}
+
+
+class OrderActionView(APIView):
+    def post(self, request, school_id, order_id, action):
+        membership = access.require(request, school_id)
+        run = _ACTIONS.get(action)
+        if run is None or _order(membership, order_id) is None:
+            return _not_found()
+        body = request.data if isinstance(request.data, dict) else {}
+        try:
+            order = run(membership, order_id, body)
+        except Rejected as error:
+            return _refused(error)
+        return Response(serializers.detail(order, membership))
+
+
+class OrderFileView(APIView):
+    def get(self, request, school_id, order_id, file_id):
+        membership = access.require(request, school_id)
+        order = _order(membership, order_id)
+        found = PrintFile.objects.select_related("asset").filter(order=order, id=file_id).first() if order else None
+        if found is None:
+            return Response({"code": "not_found", "message": "There is no such file here."}, status=404)
+        try:
+            data = get_storage().read_bytes(found.asset.storage_key, max_bytes=_MAX_FILE_BYTES)
+        except MediaStorageError:
+            return Response({"code": "storage_error", "message": "The file could not be read just now. Try again shortly."},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        response = HttpResponse(data, content_type="application/pdf")
+        part = f" part {found.part} of {found.parts}" if found.parts > 1 else ""
+        name = "".join(c if c.isalnum() or c in " ._-" else " " for c in f"{order.reference} {found.class_name}{part}")
+        response["Content-Disposition"] = f'inline; filename="{" ".join(name.split())[:120] or "print-file"}.pdf"'
+        response["Cache-Control"] = "private, no-store"
+        return response

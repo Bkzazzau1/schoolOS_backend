@@ -91,13 +91,16 @@ A known gap: if someone loses access to a record, their device keeps its old cop
   note), reassign, waiting blocks, audit list; warn before granting a `sensitive` activity.
 - **Invitation status** (C5) and a **needs your attention** list (G3).
 
-## I. SkulGen Print (`features/print.md`) (report cards built in step 4; orders not built)
+## I. SkulGen Print (`features/print.md`) (report cards built in step 4; orders on the server in step 6)
 
 1. Brand kit and design screens with live preview. **Report cards: done.** Exam sheets, memos, ID cards and school
    files come later.
 2. Read the school's published design in place of the fixed layout, use the server's PDF when online, and keep printing
    on the device when offline. **`report_card_pdf.dart`: done.** `student_id_card_pdf.dart` is still to do.
 3. Order, approve, pay and follow a print order. These need a connection; only drafts are kept on the device.
+   **The server's order endpoints are built** (`contracts/print-orders.md`); the screens are print step 9. The owner's
+   Jobs & Delegation screen needs the two new duties `printing.order` and `printing.approve` (done in the app with
+   step 6).
 4. Add the `owner.printing` and `administrator.printing` screens in step with the server's access catalog. **Done.**
 
 ## Suggested order

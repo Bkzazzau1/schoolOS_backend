@@ -1,0 +1,115 @@
+"""What orders need from other features, without importing them (the way apps/designs/sources.py works).
+
+- The report cards feature registers a roster reader: for a term and some classes, every pupil on each class's roster
+  with the facts the check before ordering needs (print.md 4.2). It decides who may see which class, by its own rules.
+- The designs feature registers what it knows of printed copies: issuing a released card's frozen copy (the PDF the
+  printer gets), whether a copy is still current, and whether a section's design shows a photograph.
+
+Both register from their own `AppConfig.ready()`. Orders never compute or accept a result themselves.
+"""
+
+from dataclasses import dataclass
+from typing import Callable
+
+
+@dataclass(frozen=True)
+class Pupil:
+    student_id: str
+    name: str
+    admission_number: str
+    #: Their report card for the term ("" when they have none) and its state.
+    card_id: str
+    card_state: str
+    #: A subject with no score, or no subjects at all.
+    missing_scores: bool
+    #: The class teacher's or the head's comment is empty.
+    missing_comments: bool
+    has_photo: bool
+
+    @property
+    def released(self) -> bool:
+        return self.card_state == "released"
+
+
+@dataclass(frozen=True)
+class ClassRoster:
+    class_id: str
+    class_name: str
+    #: The class's stage ("Primary"), which picks the design its cards print with.
+    section: str
+    pupils: tuple[Pupil, ...]
+
+
+@dataclass(frozen=True)
+class Term:
+    id: str
+    name: str
+    session: str
+
+
+@dataclass(frozen=True)
+class IssuedCopy:
+    #: The frozen copy's id (an IssuedDocument) and the card's version in it.
+    id: str
+    card_version: int
+    pdf: bytes
+
+
+#: (membership, term id, class ids) -> the term and each class's roster, in the order asked. Raises Rejected for a
+#: term or class this membership may not order for (or that does not exist).
+RosterReader = Callable[[object, str, list[str]], tuple[Term, list[ClassRoster]]]
+#: (membership, class ids) -> whether this membership sees every report card of all of them. An order whose classes
+#: someone may not see is not shown to them at all.
+ClassCheck = Callable[[object, list[str]], bool]
+#: (membership, report card id) -> the card's current frozen copy, issued now if need be; None when it is not
+#: released or this membership may not see it.
+Issuer = Callable[[object, str], IssuedCopy | None]
+#: (school, copy ids) -> {copy id: "valid" | "replaced" | "cancelled"}.
+CopyStatuses = Callable[[object, list[str]], dict[str, str]]
+#: (school, section) -> whether that section's report card design shows the pupil's photograph.
+ShowsPhoto = Callable[[object, str], bool]
+
+_roster: list[RosterReader] = []
+_class_check: list[ClassCheck] = []
+_designs: dict[str, Callable] = {}
+
+
+def register_report_card_roster(reader: RosterReader, sees_classes: ClassCheck) -> None:
+    if _roster:
+        raise ValueError("A report card roster is already registered.")
+    _roster.append(reader)
+    _class_check.append(sees_classes)
+
+
+def register_designs(*, issue: Issuer, copy_statuses: CopyStatuses, shows_photo: ShowsPhoto) -> None:
+    if _designs:
+        raise ValueError("Designs are already registered.")
+    _designs.update(issue=issue, copy_statuses=copy_statuses, shows_photo=shows_photo)
+
+
+def _need(found, what):
+    if not found:
+        raise RuntimeError(f"SkulGen Print needs {what}, and nothing registered it.")
+    return found
+
+
+def report_card_roster(membership, term_id: str, class_ids: list[str]) -> tuple[Term, list[ClassRoster]]:
+    return _need(_roster, "a report card roster")[0](membership, term_id, class_ids)
+
+
+def sees_classes(membership, class_ids: list[str]) -> bool:
+    return _need(_class_check, "a report card roster")[0](membership, class_ids)
+
+
+def issue(membership, card_id: str) -> IssuedCopy | None:
+    return _need(_designs, "designs")["issue"](membership, card_id)
+
+
+def copy_statuses(school, ids: list[str]) -> dict[str, str]:
+    if not ids:
+        return {}
+    return _need(_designs, "designs")["copy_statuses"](school, ids)
+
+
+def shows_photo(school, section: str) -> bool:
+    return _need(_designs, "designs")["shows_photo"](school, section)

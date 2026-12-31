@@ -22,3 +22,10 @@ class DesignsConfig(AppConfig):
         media_registry.register(owner_kind_for_sync_entity(BRAND_KIT))
         # Signatures and stamps: only the owner and the people the owner named on each.
         media_registry.register(mark_owner_kind())
+
+        # SkulGen Print orders print the issued copies this feature makes.
+        from apps.printing.sources import register_designs
+
+        from . import orders
+
+        register_designs(issue=orders.issue, copy_statuses=orders.copy_statuses, shows_photo=orders.shows_photo)
