@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "product": "report_card",
+  "template": "classic",
+  "settings": {
+    "fontSize": 6
+  }
+}

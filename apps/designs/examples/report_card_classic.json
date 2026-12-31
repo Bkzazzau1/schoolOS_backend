@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "product": "report_card",
+  "template": "classic",
+  "settings": {
+    "mainColour": null,
+    "accentColour": null,
+    "title": "Report Card",
+    "header": {
+      "logo": true,
+      "motto": false,
+      "address": false,
+      "contacts": false
+    },
+    "watermark": "none",
+    "show": {
+      "admissionNumber": true,
+      "position": true,
+      "attendance": true,
+      "photo": true,
+      "gradingKey": true
+    },
+    "labels": {
+      "subject": "Subject",
+      "ca": "CA",
+      "exam": "Exam",
+      "total": "Total",
+      "grade": "Grade",
+      "position": "Position",
+      "attendance": "Attendance",
+      "average": "Average",
+      "teacherComment": "Class teacher's comment",
+      "headComment": "Head's comment"
+    },
+    "subjectOrder": "asCompiled",
+    "subjectsFirst": [],
+    "signatures": [],
+    "footer": ""
+  }
+}

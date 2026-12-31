@@ -110,7 +110,7 @@ Take "staff" as an example.
 | 4b | `structure`: sections, appointments, appearance | **done** |
 | 5 | Sync **pull** so devices download records | **done** (`docs/features/sync-pull.md`) |
 | 6 | `principal`, `administrator`, `finance`, `parent`, ... | |
-| 7 | `designs` + `printing`: school designs and printed materials (SkulGen Print) | planned (`docs/features/print.md`) |
+| 7 | `designs` + `printing`: school designs and printed materials (SkulGen Print) | `designs` step 2 **done** (`docs/contracts/design-format.md`); the rest planned (`docs/features/print.md`) |
 
 Features 2 to 4 depend on each other: approving a proposal (2) creates the staff
 record that an invitation (4) links to, and the delegated approvers from (2) and

@@ -1,6 +1,8 @@
 # Feature: SkulGen Print (specification)
 
-**Status: planned, nothing built.** This is the brief for building it, written against the code as it stood on
+**Status: phase 1 step 2 built (`apps/designs`: brand kit, print logo, signatures and stamps, templates, design
+format, publishing and versions; see `docs/contracts/design-format.md`).** The rest is planned. This is the brief
+for building it, written against the code as it stood on
 31 December 2026 (backend `975e684`, app `6f2f8cc`).
 
 **The school releases its results; we deliver the printed report cards.** A school orders printed materials from inside
@@ -94,6 +96,11 @@ drifting apart:
 Choose the server PDF library in the plan. It must embed fonts that support Nigerian names and characters (including
 Hausa ɓ, ɗ and ƙ, and Yoruba and Igbo marks), place images, draw QR codes and run in the current `Dockerfile`. Compare
 ReportLab and WeasyPrint, and check licences and image size.
+
+**Chosen (31 December 2026): WeasyPrint**, with Noto Sans (SIL Open Font License) for every letter of Nigerian names.
+The live server runs under systemd, not the `Dockerfile`, and already has the Pango, HarfBuzz and cairo it needs. The
+app's own PDFs moved from the built-in Helvetica to Noto Sans at the same time: Helvetica had dropped Ƙ, Ɓ, Ɗ, ẹ, ọ
+and ṣ from printed names.
 
 ## 4. Report cards
 
@@ -264,6 +271,11 @@ needed.
 | App | Models |
 | --- | --- |
 | `designs` | `BrandKit`, `DesignTemplate`, `SchoolDesign`, `SchoolDesignVersion`, `IssuedDocument`, `SchoolMemo` |
+
+As built in step 2: the brand kit and the drafts are synced records (`school_brand_kit`, `school_design`), not models,
+so they are edited offline like everything else; templates are code (`apps/designs/templates.py`), because each one is
+a layout both renderers must draw; `SchoolDesignVersion` is a model. `IssuedDocument` comes with orders (step 6) and
+`SchoolMemo` with memos (phase 3).
 | `printing` | `PrintProduct`, `PrintPriceBand`, `PrintOrder`, `PrintOrderItem`, `PrintOrderEvent`, `PrintPayment`, `PrintPartner`, `PrintPartnerUser`, `PrintJob`, `PrintDelivery`, `PrintDispute`; phase 2: `ExamPaper`, `ExamPack` |
 
 - UUID keys. Every school-owned row carries `school`, and rows with money or authority use `PROTECT`.
@@ -327,6 +339,8 @@ Before launch, print one real card, scan it with a phone and check it by eye.
    over.
 3. First printers and delivery areas, and whether they can make plastic ID cards.
 4. Which designs are free and which need a paid plan.
-5. Who may approve and pay by default: the owner only, or the administrator too?
-6. How a released report card is corrected.
+5. Who may approve and pay by default: the owner only, or the administrator too? **Decided: the owner only; the owner
+   may grant it to others.**
+6. How a released report card is corrected. **Decided: the owner or the administrator gives a reason; the card goes back
+   to draft and parents cannot see it until it is released again; any printed copy is marked replaced.**
 7. How long to keep print files and exam papers.

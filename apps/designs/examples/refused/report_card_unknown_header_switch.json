@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "product": "report_card",
+  "template": "classic",
+  "settings": {
+    "header": {
+      "logo": true,
+      "qrCode": false
+    }
+  }
+}

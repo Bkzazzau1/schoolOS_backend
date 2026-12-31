@@ -90,6 +90,7 @@ MAX_BYTES_BY_MEDIA_TYPE = {
 CATEGORY_MAX_BYTES = {
     "profile_photo": 6 * 1024 * 1024,
     "school_logo": 2 * 1024 * 1024,
+    "brand_mark": 2 * 1024 * 1024,
 }
 
 #: The mime types a media type accepts, each mapped to the file extension SkulGen stores it under (never the
@@ -138,6 +139,8 @@ CATEGORIES = {
     # People
     "profile_photo": MediaType.IMAGE,
     "school_logo": MediaType.IMAGE,
+    # A signature or a stamp in the school's brand kit (apps/designs/brand_kit.py)
+    "brand_mark": MediaType.IMAGE,
     # Admissions, staff and student records
     "admission_document": MediaType.DOCUMENT,
     "student_document": MediaType.DOCUMENT,

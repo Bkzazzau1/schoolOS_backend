@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "product": "report_card",
+  "template": "clean",
+  "settings": {
+    "mainColour": "#0B5D3B",
+    "accentColour": "#F8E9C8",
+    "title": "Terminal Report",
+    "header": {
+      "logo": true,
+      "motto": true,
+      "address": true,
+      "contacts": true
+    },
+    "watermark": "logo",
+    "show": {
+      "admissionNumber": true,
+      "position": false,
+      "attendance": true,
+      "photo": true,
+      "gradingKey": false
+    },
+    "labels": {
+      "subject": "Subject",
+      "ca": "Ƙimar CA",
+      "exam": "Jarrabawa",
+      "total": "Total",
+      "grade": "Grade",
+      "position": "Position",
+      "attendance": "Attendance",
+      "average": "Average",
+      "teacherComment": "Ọ̀rọ̀ olùkọ́ kíláàsì",
+      "headComment": "Principal's remark"
+    },
+    "subjectOrder": "alphabetical",
+    "subjectsFirst": [
+      "English Language",
+      "Mathematics",
+      "Hausa"
+    ],
+    "signatures": [
+      {
+        "markId": "principal",
+        "caption": "Principal"
+      },
+      {
+        "markId": "school-stamp",
+        "caption": "School stamp"
+      }
+    ],
+    "footer": "Next term begins on Monday.\nFees are paid at the bursary only."
+  }
+}

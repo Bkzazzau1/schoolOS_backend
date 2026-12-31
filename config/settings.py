@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     "apps.sync",
     "apps.owner",
     "apps.structure",
+    "apps.designs",
     "apps.payroll",
     "apps.concessions",
     "apps.financeledger",

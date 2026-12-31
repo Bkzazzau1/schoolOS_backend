@@ -60,6 +60,8 @@ manage action is checked against the owner's own rules (`apps/media/permissions.
 | `staff_profile_document` | `apps/staff/apps.py` | the owner, the principal, or the staff member themselves (once their account is linked) | the above, plus the administrator (view only - documents are part of the file the administrator already reviews) | the owner, the principal, or the staff member themselves |
 | `principal_recorded_incident_case` | `apps/administration/apps.py` | the principal only | the principal only - not even the owner reads this | the principal only |
 | `school_appearance` | `apps/structure/apps.py` | the proprietor only | everyone in the school | the proprietor only |
+| `school_brand_kit` | `apps/designs/apps.py` | the proprietor only (the print logo, category `school_logo`) | everyone in the school | the proprietor, or whoever uploaded that one file |
+| `school_brand_mark` | `apps/designs/apps.py` | the owner, or someone the owner named on that signature or stamp (category `brand_mark`) | the same people | the owner, or a named person for a file they uploaded |
 
 Adding a new owner (a future messaging thread, say) is usually one `OwnerKind` registration in that feature's own
 `AppConfig.ready()` against an entity type that already has a sync handler - nothing in `apps/media` changes. If
