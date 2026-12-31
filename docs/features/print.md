@@ -66,7 +66,7 @@ preview. This is easier on a phone and cannot produce a design that will not pri
 | Memo and letterhead | Header, footer, colours, reference number format, signatory |
 | Other products | Logo, colours and cover text, in the areas the product allows |
 
-- **Locked everywhere:** scores, averages, grades, position, student identity, comments, QR code, safe margins and
+- **Locked everywhere:** scores, averages, grades, position, CA and exam parts, student identity, comments, QR code, safe margins and
   minimum text size. A school may hide an optional field but can never type over a result.
 - A design is `draft`, then `published`. Publishing makes a new version. Old versions are kept, and an order keeps the
   version it was approved with.
@@ -100,9 +100,9 @@ ReportLab and WeasyPrint, and check licences and image size.
 - Only a **released** card can be ordered. A card in any other state may be previewed with the existing "NOT YET
   RELEASED" notice.
 - Read results only from `apps/report_cards`. Never recompute or accept a score from the app.
-- Show only what exists: subject percent and grade, average, position, attendance percent and the two comments. The card
-  does not hold separate CA and exam columns. If schools want them, that is a change to `apps/report_cards`, to be
-  agreed first.
+- Show only what exists: CA, exam, total and grade for each subject, average, position, attendance percent and the two
+  comments. CA and exam are the parts of the total set by the assessments' weights (`apps/report_cards/breakdown.py`).
+  Cards compiled before the parts were kept have only a total, and a design must still print them properly.
 
 ### 4.2 Check before ordering
 
@@ -285,5 +285,4 @@ Before launch, print one real card, scan it with a phone and check it by eye.
 4. Which designs are free and which need a paid plan.
 5. Who may approve and pay by default: the owner only, or the administrator too?
 6. How a released report card is corrected.
-7. Whether schools need separate CA and exam columns.
-8. How long to keep print files and exam papers.
+7. How long to keep print files and exam papers.
