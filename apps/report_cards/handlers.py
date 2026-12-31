@@ -11,14 +11,16 @@ from .services import (
     REPORT_CARD_ENTITY,
     class_teacher_comment_report_card,
     compile_class_report_cards,
+    MAX_REOPEN_REASON,
     principal_review_report_card,
     publish_report_card_sync,
     release_report_card,
+    reopen_report_card,
     replace_current_sync_payload,
     serialize_report_card,
     submit_report_card,
 )
-from .visibility import report_card_visible_payload
+from .visibility import report_card_visible_payload, report_card_withdrawn
 
 BATCH_ENTITY = "academic_report_card_batch"
 
@@ -80,6 +82,9 @@ class ReportCardHandler(EntityHandler):
     def visible(self, membership, payload):
         return report_card_visible_payload(membership, payload)
 
+    def withdrawn(self, membership, payload):
+        return report_card_withdrawn(membership, payload)
+
     def clean(self, ctx: MutationContext) -> dict[str, Any]:
         if ctx.operation != "update":
             raise Rejected("Report cards are compiled by the school, not created or deleted from a device.")
@@ -102,10 +107,10 @@ class ReportCardHandler(EntityHandler):
                 "comment": text(p, "comment", max_len=2000, required=False),
             }
         if ctx.membership.role in {Role.ADMINISTRATOR, Role.PROPRIETOR}:
-            return {
-                "id": entity_id,
-                "action": choice(p.get("action"), {"submit", "release"}, "action"),
-            }
+            action = choice(p.get("action"), {"submit", "release", "reopen"}, "action")
+            if action == "reopen":
+                return {"id": entity_id, "action": action, "reason": text(p, "reason", max_len=MAX_REOPEN_REASON, required=False)}
+            return {"id": entity_id, "action": action}
         if ctx.membership.role == Role.TEACHER:
             choice(p.get("action"), {"classTeacherComment"}, "action")
             return {
@@ -121,6 +126,8 @@ class ReportCardHandler(EntityHandler):
             item = submit_report_card(actor=ctx.membership, external_id=stored["id"])
         elif action == "release":
             item = release_report_card(actor=ctx.membership, external_id=stored["id"])
+        elif action == "reopen":
+            item = reopen_report_card(actor=ctx.membership, external_id=stored["id"], reason=stored.get("reason", ""))
         elif action in {"principalReview", "principalReturn"}:
             item = principal_review_report_card(
                 actor=ctx.membership,

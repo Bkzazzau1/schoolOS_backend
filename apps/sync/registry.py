@@ -64,6 +64,16 @@ class EntityHandler:
         """
         return payload if membership.role in self.roles else None
 
+    def withdrawn(self, membership: Membership, payload: dict[str, Any]) -> bool:
+        """Whether a record this person may not see (`visible` gave None) is one they may have seen before and must
+        not keep: a released report card the school took back for correction, say. Such a record is sent to them as
+        deleted, with nothing in it, so their device drops its copy; any other record they may not see is simply not
+        sent. Only `visible` decides what anyone may read; this never shows anything.
+
+        The default is False: sync stays silent about records a person may not see.
+        """
+        return False
+
     def clean(self, ctx: MutationContext) -> dict[str, Any]:
         """Validate a create or update and return exactly what to store.
 

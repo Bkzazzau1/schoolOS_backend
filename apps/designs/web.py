@@ -28,7 +28,8 @@ _SAYS = {
     IssuedDocument.Status.VALID: ("valid", "This is a genuine report card", "It is the school's current copy."),
     IssuedDocument.Status.REPLACED: (
         "replaced", "This report card has been replaced",
-        "The school has issued a newer copy. Ask the school for the current one.",
+        "This copy is no longer current: the school is correcting the card or has issued a newer copy. "
+        "Ask the school for the current one.",
     ),
     IssuedDocument.Status.CANCELLED: (
         "cancelled", "This report card was cancelled", "The school has withdrawn it. Ask the school about it.",

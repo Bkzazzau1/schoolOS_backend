@@ -183,7 +183,9 @@ card's data as printed (without the photograph), its version, the design and des
 random check token (`secrets.token_urlsafe(24)`, 192 bits), the pupil's initials, the session and term, and the PDF
 (a private media file, `issued_document`) with its checksum. The same card version with the same design and look gives
 back that same file every time. A new card version gives a new copy, and the older copies become `replaced`; a new
-design or look gives a new copy too, while the older one stays valid (its results are the same). Every signature or
+design or look gives a new copy too, while the older one stays valid (its results are the same). Reopening a released
+card for correction (`features/print.md` 4.3) makes every copy of it `replaced` at once, before any corrected copy
+exists. The QR check then says "no longer current: the school is correcting the card or has issued a newer copy". Every signature or
 stamp printed is recorded on that mark's own file.
 
 **QR check.** Each issued copy carries a QR code for `https://api.skulgen.com/verify/<token>/`

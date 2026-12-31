@@ -43,17 +43,26 @@ def report_card_visible_payload(membership, payload):
     # released it, and never anyone else's.
     if item.state != ReportCardState.RELEASED:
         return None
+    return payload if _is_their_own(membership, item) else None
 
+
+def _is_their_own(membership, item) -> bool:
+    """The pupil the card is about, or one of their linked parents."""
     if membership.role == Role.STUDENT:
-        is_mine = Student.objects.filter(
+        return Student.objects.filter(
             id=item.student_id, school=membership.school, account_user=membership.user
         ).exists()
-        return payload if is_mine else None
-
     if membership.role == Role.PARENT:
-        is_linked = GuardianLink.objects.filter(
-            account_user=membership.user, student_id=item.student_id
-        ).exists()
-        return payload if is_linked else None
+        return GuardianLink.objects.filter(account_user=membership.user, student_id=item.student_id).exists()
+    return False
 
-    return None
+
+def report_card_withdrawn(membership, payload) -> bool:
+    """A card the school released and then reopened for correction: the pupil's and their parents' devices drop the
+    copy they were given (sync sends it to them as deleted) until the corrected card is released."""
+    if membership.role not in {Role.STUDENT, Role.PARENT}:
+        return False
+    item = _report_card_from_payload(membership, payload)
+    if item is None or item.state == ReportCardState.RELEASED:
+        return False
+    return item.events.filter(action="reopened").exists() and _is_their_own(membership, item)

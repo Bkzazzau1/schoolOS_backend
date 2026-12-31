@@ -42,11 +42,17 @@ Each record type decides in its handler (`visible`). The default is the people w
 | Staff proposal | its proposer, the owner, and assigned approvers |
 | Kinds with no rules yet | the owner, only while developing; never in production |
 
-A record a person may not see is not sent, but the cursor moves past it.
+A record a person may not see is not sent, but the cursor moves past it. The exception is a record its handler says
+is **withdrawn** from that person (`EntityHandler.withdrawn`). They may have had it before and must not keep it, so
+it is sent as `"deleted": true` with an empty payload, and their device drops its copy. Today only one record type
+uses this: a released report card that the school reopened for correction, which goes to its pupil and their linked
+parents until the corrected card is released (`features/print.md` 4.3). `withdrawn` never shows anything: only
+`visible` decides what a person may read.
 
 ## Not covered yet
 
-- If someone **loses** access to a record (a proposer's proposal is fine, but for example a role change), their
-  device keeps its old copy until the record next changes. There is no "you can no longer see this" message yet.
+- If someone **loses** access to a record in any other way (a role change, a parent unlinked from a pupil), their
+  device keeps its old copy. A handler can now send such a record as withdrawn (see above), but only reopened report
+  cards do so yet.
 - Bank details are still not sent to finance officers; that is decided when payments are released for real.
 - No push notification to wake other devices; they pull when the app opens or on a timer.

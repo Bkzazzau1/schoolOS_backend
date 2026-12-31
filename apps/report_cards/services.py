@@ -322,6 +322,47 @@ def release_report_card(*, actor: Membership, external_id: str) -> ReportCard:
     return item
 
 
+#: The longest reason a correction may give. It is kept in the card's history, which the family sees once the card is
+#: released again.
+MAX_REOPEN_REASON = 1000
+
+
+@transaction.atomic
+def reopen_report_card(*, actor: Membership, external_id: str, reason: str) -> ReportCard:
+    """Takes a released card back for correction (docs/features/print.md 4.3). The owner or the administrator says
+    why; the card becomes a draft again, so it is compiled, submitted, reviewed where the section needs it, and released
+    like any other card. Until then the pupil and their parents no longer see it (their devices drop it, see
+    visibility.report_card_withdrawn), and every printed copy of it stops being current at once."""
+    _assert_manager_authority(actor)
+    item = _loaded_report_card(actor.school, external_id, lock=True)
+    if item.term.status == AcademicLifecycleStatus.CLOSED:
+        raise Rejected("Report cards cannot be changed in a closed academic term.")
+    if item.state != ReportCardState.RELEASED:
+        raise Rejected("Only a released report card is reopened for correction. This one can be changed already.")
+    why = (reason or "").strip()
+    if not why:
+        raise Rejected("Say why the report card needs correcting.")
+    if len(why) > MAX_REOPEN_REASON:
+        raise Rejected(f"The reason may be at most {MAX_REOPEN_REASON} characters.")
+
+    item.state = ReportCardState.DRAFT
+    item.submitted_by = None
+    item.submitted_at = None
+    item.reviewed_by = None
+    item.reviewed_at = None
+    item.released_by = None
+    item.released_at = None
+    item.version += 1
+    item.save()
+    _append_event(item, actor=actor, action="reopened", comment=why)
+
+    # SkulGen Print: the copies already issued are no longer the school's current card.
+    from apps.designs.sources import report_card_reopened
+
+    report_card_reopened(item.school, item.external_id)
+    return item
+
+
 def _serialize_events(item: ReportCard) -> list[dict]:
     events = item.events.select_related("actor_membership__user").order_by("-revision")
     return [

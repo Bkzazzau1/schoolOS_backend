@@ -1,9 +1,11 @@
+from unittest.mock import patch
+
 from django.db import IntegrityError, transaction
 from django.test import override_settings
 
 from apps.schools.models import Membership, Role
 from apps.staff.tests.helpers import StaffTestCase
-from apps.sync import records
+from apps.sync import records, registry
 from apps.sync.models import SchoolSequence, SyncRecord
 
 JOB = {"recipientType": "unregistered", "name": "Ada", "email": "ada@x.ng", "role": "sectionHead",
@@ -221,6 +223,27 @@ class WhatEachRoleSeesTests(PullTestCase):
             self.assertNotIn("some_new_thing", self.kinds(self.members["principal"]))
         with override_settings(SYNC_ALLOW_UNLISTED_ENTITY_TYPES=False):
             self.assertNotIn("some_new_thing", self.kinds(self.owner))
+
+    def test_a_record_withdrawn_from_someone_reaches_them_as_deleted_and_empty(self):
+        class Shown(registry.EntityHandler):
+            entity_type = "test_withdrawable"
+            roles = frozenset({Role.PROPRIETOR})
+
+            def visible(self, membership, payload):
+                return payload if payload.get("shown") else None
+
+            def withdrawn(self, membership, payload):
+                return payload.get("takenBack") is True
+
+        self.make("test_withdrawable", "kept", {"shown": True, "secret": "s"})
+        self.make("test_withdrawable", "back", {"shown": False, "takenBack": True, "secret": "s"})
+        self.make("test_withdrawable", "never", {"shown": False, "secret": "s"})
+        with patch.dict(registry._handlers, {"test_withdrawable": Shown()}):
+            records = [r for r in self.pull(self.owner).json()["records"] if r["entityType"] == "test_withdrawable"]
+        self.assertEqual(
+            [(r["entityId"], r["deleted"], r["payload"]) for r in records],
+            [("kept", False, {"shown": True, "secret": "s"}), ("back", True, {})],
+        )
 
     def test_a_change_pushed_from_one_device_reaches_another(self):
         before = self.pull(self.owner).json()["cursor"]

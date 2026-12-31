@@ -81,3 +81,12 @@ def report_card(membership, card_id: str) -> ReportCardData | None:
     if not _report_card_reader:
         return None
     return _report_card_reader[0](membership, card_id)
+
+
+def report_card_reopened(school, card_id: str) -> int:
+    """The report cards feature calls this, in its own transaction, when it takes a released card back for
+    correction: every copy issued of the card stops being current at once (the QR check says "replaced"), before any
+    corrected copy exists. Returns how many copies changed."""
+    from .issuing import replace_issued_report_card
+
+    return replace_issued_report_card(school, card_id)

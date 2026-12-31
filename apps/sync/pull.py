@@ -6,7 +6,9 @@ change, so a page is "the next N changes", in order, and nothing can be skipped
 (see models.next_seq).
 
 What a person receives is decided per record type by the handler's `visible`. A
-record they may not see is simply not sent, but the cursor still moves past it.
+record they may not see is simply not sent, but the cursor still moves past it,
+except one the handler says is `withdrawn` from them: that is sent as deleted, with
+no payload, so a copy they were given earlier leaves their device.
 """
 
 from dataclasses import dataclass, field
@@ -27,6 +29,9 @@ class Page:
     has_more: bool = False
 
 
+_WITHDRAWN = object()
+
+
 def _visible_payload(membership, entity_type: str, payload: dict):
     handler = registry.get(entity_type)
     if handler is None:
@@ -34,7 +39,10 @@ def _visible_payload(membership, entity_type: str, payload: dict):
         if settings.SYNC_ALLOW_UNLISTED_ENTITY_TYPES and membership.role == "proprietor":
             return payload
         return None
-    return handler.visible(membership, payload)
+    seen = handler.visible(membership, payload)
+    if seen is None and handler.withdrawn(membership, payload):
+        return _WITHDRAWN
+    return seen
 
 
 def pull(membership, since: int, limit: int = DEFAULT_LIMIT) -> Page:
@@ -48,13 +56,14 @@ def pull(membership, since: int, limit: int = DEFAULT_LIMIT) -> Page:
         payload = _visible_payload(membership, row.entity_type, row.payload)
         if payload is None:
             continue
+        withdrawn = payload is _WITHDRAWN
         page.records.append(
             {
                 "entityType": row.entity_type,
                 "entityId": row.entity_id,
                 "version": row.version,
-                "deleted": row.deleted,
-                "payload": {} if row.deleted else payload,
+                "deleted": row.deleted or withdrawn,
+                "payload": {} if row.deleted or withdrawn else payload,
             }
         )
     return page

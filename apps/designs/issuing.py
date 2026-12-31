@@ -88,6 +88,13 @@ def preview(membership, card: ReportCardData) -> bytes:
     return pdf.html_to_pdf(report_card_html.build(design, look, card))
 
 
+def replace_issued_report_card(school, card_id: str) -> int:
+    """Every current copy of this card becomes `replaced` (its card was reopened for correction)."""
+    return IssuedDocument.objects.filter(
+        school=school, kind=KIND, subject_id=card_id, status=IssuedDocument.Status.VALID
+    ).update(status=IssuedDocument.Status.REPLACED, status_changed_at=timezone.now())
+
+
 def issue(membership, card: ReportCardData) -> tuple[IssuedDocument, bytes]:
     """The issued copy of this released card for its current version and the school's current design and look,
     made the first time it is asked for. Returns the copy and its PDF."""

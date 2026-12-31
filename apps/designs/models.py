@@ -48,8 +48,8 @@ class IssuedDocument(models.Model):
     (web.verify), which tells anyone holding the paper whether it is still the school's current copy.
 
     The same report card, at the same version, with the same design and look, is issued once: printing it again
-    gives back the same file. When the card itself changes (it is corrected and released again), the copies of its
-    earlier versions become `replaced`.
+    gives back the same file. When the card is reopened for correction, every copy of it becomes `replaced` at once;
+    when a newer version of the card is issued, the copies of its earlier versions do too.
     """
 
     class Status(models.TextChoices):

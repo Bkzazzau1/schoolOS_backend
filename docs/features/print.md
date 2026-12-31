@@ -1,9 +1,9 @@
 # Feature: SkulGen Print (specification)
 
-**Status: phase 1 steps 2 to 4 built (`apps/designs`: brand kit, print logo, signatures and stamps, templates, design
+**Status: phase 1 steps 2 to 5 built (`apps/designs`: brand kit, print logo, signatures and stamps, templates, design
 format, publishing and versions; then the server's report card PDF with WeasyPrint, issued copies and the public QR
 check; then the app's brand kit and design screens with live preview, its renderer reading the published design, and
-the official PDF when online; see `docs/contracts/design-format.md`).** The rest is planned. This is the brief
+the official PDF when online; then correcting a released card; see `docs/contracts/design-format.md`).** The rest is planned. This is the brief
 for building it, written against the code as it stood on
 31 December 2026 (backend `975e684`, app `6f2f8cc`).
 
@@ -124,14 +124,22 @@ For the chosen term and classes, list students with no released card, missing sc
 
 - On approval, save an `IssuedDocument`: the exact data, the `ReportCard.version`, the design version, the PDF and its
   checksum. Nothing later changes it.
-- **Gap to close:** a released card cannot be regenerated today, and there is no action to reopen one. Add a deliberate
-  correction action for the Proprietor or Administrator, with a required reason, written to `ReportCardEvent`, that
-  leads through release again. Agree the steps before building it.
+- **Correcting a released card (built in step 5; agreed 31 December 2026).** The Proprietor or the Administrator
+  reopens the card, saying why. This is the sync action `reopen` on `academic_report_card`, with `reason` (at most
+  1000 characters), refused for a card that is not released or is in a closed term.
+  - The card becomes a draft again, its version goes up, and a `reopened` event keeps the reason. The family sees
+    that event in the card's history once the card is released again.
+  - The card then goes through compiling, submitting, Principal review where the section has it, and release, like
+    any other card.
+  - Until it is released again, the pupil and their parents no longer have it: sync sends it to their devices as
+    deleted (`EntityHandler.withdrawn`).
+  - Every printed copy becomes `replaced` at once, in the same transaction, so its QR check stops saying genuine
+    before any corrected copy exists.
 - A corrected card is a new issue. The old one becomes `replaced`.
 - **As built in step 3:** a released card's PDF is issued the first time anyone who may see the card asks for it, and
   that `IssuedDocument` is the frozen copy: the same card version, design and look always give back the same file. An
   order (step 6) will approve copies already issued rather than make new ones. Today an older copy becomes `replaced`
-  when a newer card version is issued; step 5 marks it replaced as soon as the card is reopened for correction.
+  when a newer card version is issued, and (step 5) as soon as the card is reopened for correction.
 
 ### 4.4 QR check
 
