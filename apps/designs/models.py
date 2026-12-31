@@ -3,6 +3,7 @@ import uuid
 from django.db import models
 from django.utils import timezone
 
+from apps.media.models import MediaAsset
 from apps.schools.models import Membership, School
 
 
@@ -39,3 +40,59 @@ class SchoolDesignVersion(models.Model):
 
     def __str__(self):
         return f"{self.design_id} v{self.number}"
+
+
+class IssuedDocument(models.Model):
+    """A copy of a document the server made and froze: its exact contents, the design and look it was drawn with,
+    and the PDF itself. Nothing later changes what it says. Its random token is what the document's QR code opens
+    (web.verify), which tells anyone holding the paper whether it is still the school's current copy.
+
+    The same report card, at the same version, with the same design and look, is issued once: printing it again
+    gives back the same file. When the card itself changes (it is corrected and released again), the copies of its
+    earlier versions become `replaced`.
+    """
+
+    class Status(models.TextChoices):
+        VALID = "valid", "Valid"
+        REPLACED = "replaced", "Replaced by a newer copy"
+        CANCELLED = "cancelled", "Cancelled"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
+    #: What it is: "report_card".
+    kind = models.CharField(max_length=32)
+    #: The id of what it is a copy of (the report card's id) and that record's own version when it was issued.
+    subject_id = models.CharField(max_length=128)
+    subject_version = models.PositiveIntegerField()
+    #: The published design version it was drawn with; None when the school had none (the template's own design).
+    design_version = models.ForeignKey(SchoolDesignVersion, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    design = models.JSONField()
+    #: The contents exactly as printed (never a passport photograph: that stays in the media service).
+    data = models.JSONField()
+    #: Changes when the design or the school's look (logo, brand kit, signatures) does.
+    fingerprint = models.CharField(max_length=64)
+    #: Random, at least 128 bits, and never anything about the pupil or the card.
+    token = models.CharField(max_length=64, unique=True)
+    #: What the QR check shows, and nothing more: the pupil's initials, the session and the term.
+    initials = models.CharField(max_length=24)
+    session = models.CharField(max_length=120)
+    term = models.CharField(max_length=80)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.VALID)
+    status_changed_at = models.DateTimeField(null=True, blank=True)
+    #: The frozen PDF: a private media file (category issued_document), set once it is made.
+    pdf = models.ForeignKey(MediaAsset, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    pdf_sha256 = models.CharField(max_length=64, blank=True)
+    issued_for = models.ForeignKey(Membership, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    issued_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["school", "kind", "subject_id", "-subject_version", "-issued_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["school", "kind", "subject_id", "subject_version", "fingerprint"], name="designs_issue_once"
+            ),
+        ]
+        indexes = [models.Index(fields=["school", "kind", "subject_id"], name="designs_issued_subject")]
+
+    def __str__(self):
+        return f"{self.kind} {self.subject_id} v{self.subject_version}"

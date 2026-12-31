@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ settings.title }} - {{ card.student_name }} - {{ card.term }}</title>
+<style>
+  /* Locked for every design: the page, its safe margins and the smallest text (8 pt). */
+  @page {
+    size: A4;
+    margin: 14mm 14mm 16mm 14mm;
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family: "SkulGen Noto Sans"; font-size: 8pt; color: #555; }
+  }
+  html { font-family: "SkulGen Noto Sans"; font-size: 9.5pt; color: #1A1A1A; line-height: 1.3; }
+  body { margin: 0; }
+  * { overflow-wrap: anywhere; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { vertical-align: top; }
+
+  .watermark { position: fixed; top: 75mm; left: 0; right: 0; text-align: center; opacity: .07; z-index: -1; }
+  .watermark img { width: 110mm; height: 110mm; object-fit: contain; }
+  .watermark .words { font-size: 48pt; font-weight: 700; color: {{ look.main }}; transform: rotate(-30deg); margin-top: 40mm; }
+
+  .head td { vertical-align: middle; }
+  .head .logo { width: {{ logo_mm }}mm; padding-right: 4mm; }
+  .head .logo img { max-width: {{ logo_mm }}mm; max-height: {{ logo_mm }}mm; display: block; }
+  .head .school { font-size: 16pt; font-weight: 700; line-height: 1.15; }
+  .head .motto { font-size: 9pt; margin-top: 1mm; }
+  .head .small { font-size: 8pt; white-space: pre-line; margin-top: .5mm; }
+  .head .title { text-align: right; width: 48mm; }
+  .head .title .name { font-size: 12pt; font-weight: 700; }
+  .head .title .when { font-size: 8.5pt; margin-top: 1mm; }
+
+  .t-classic .band { background: {{ look.main }}; color: #FFFFFF; padding: 4mm 5mm; border-radius: 2mm; }
+  .t-clean .band { color: {{ look.main }}; padding: 0 0 3mm 0; border-bottom: 1.2pt solid {{ look.main }}; }
+  .t-clean .head .motto, .t-clean .head .small { color: #333; }
+
+  .banner { margin-top: 3mm; padding: 2mm 3mm; background: #FDE7E7; color: #8A1C1C; font-weight: 700; font-size: 9pt; border-radius: 1.5mm; }
+
+  .pupil { margin-top: 5mm; }
+  .pupil .facts td { padding: .6mm 0; }
+  .pupil .facts .label { width: 34mm; color: #555; }
+  .pupil .facts .value { font-weight: 700; }
+  .pupil .photo { width: 32mm; text-align: right; }
+  .pupil .photo img { width: 30mm; height: 40mm; object-fit: cover; border: .6pt solid #888; }
+
+  .results { margin-top: 5mm; }
+  .results th { background: {{ look.accent }}; color: #1A1A1A; font-weight: 700; text-align: left; padding: 1.6mm 2mm; border: .5pt solid #9AA0A6; }
+  .results td { padding: 1.4mm 2mm; border: .5pt solid #9AA0A6; }
+  .results tr { page-break-inside: avoid; }
+  .results .number { text-align: center; width: 18mm; }
+  .results .grade { text-align: center; width: 15mm; }
+  .t-clean .results th { border-top: 1.2pt solid {{ look.main }}; }
+
+  .summary { margin-top: 4mm; font-weight: 700; }
+  .summary td { padding: 0; }
+  .summary .right { text-align: right; }
+
+  .comment { margin-top: 4mm; page-break-inside: avoid; }
+  .comment .heading { font-weight: 700; color: {{ look.main }}; }
+  .comment .words { white-space: pre-line; margin-top: .8mm; }
+
+  .key { margin-top: 4mm; font-size: 8pt; color: #444; }
+
+  .signatures { margin-top: 8mm; page-break-inside: avoid; table-layout: fixed; }
+  .signatures td { text-align: center; padding: 0 4mm; }
+  .signatures .picture { height: 16mm; }
+  .signatures .picture img { max-height: 16mm; max-width: 45mm; }
+  .signatures .line { border-top: .6pt solid #333; padding-top: 1mm; font-size: 8.5pt; }
+
+  .closing { margin-top: 6mm; page-break-inside: avoid; }
+  .closing .footer { white-space: pre-line; font-size: 8.5pt; color: #333; }
+  .closing .released { font-size: 8pt; color: #666; margin-top: 2mm; }
+  .closing .check { width: 26mm; text-align: center; font-size: 8pt; color: #444; }
+  .closing .check img { width: 22mm; height: 22mm; display: block; margin: 0 auto 1mm auto; }
+</style>
+</head>
+<body class="t-{{ template }}">
+{% if watermark == "logo" and look.watermark_logo %}<div class="watermark"><img src="{{ look.watermark_logo }}" alt=""></div>{% endif %}
+{% if watermark == "schoolName" %}<div class="watermark"><div class="words">{{ look.school_name }}</div></div>{% endif %}
+
+<div class="band">
+  <table class="head"><tr>
+    {% if look.logo %}<td class="logo"><img src="{{ look.logo }}" alt=""></td>{% endif %}
+    <td>
+      <div class="school">{{ look.school_name }}</div>
+      {% if motto %}<div class="motto">{{ motto }}</div>{% endif %}
+      {% if address %}<div class="small">{{ address }}</div>{% endif %}
+      {% if contacts %}<div class="small">{{ contacts }}</div>{% endif %}
+    </td>
+    <td class="title">
+      <div class="name">{{ settings.title }}</div>
+      <div class="when">{{ card.term }}{% if card.session %} · {{ card.session }}{% endif %}</div>
+    </td>
+  </tr></table>
+</div>
+
+{% if banner %}<div class="banner">{{ banner }}</div>{% endif %}
+
+<table class="pupil"><tr>
+  <td>
+    <table class="facts">
+      <tr><td class="label">Student</td><td class="value">{{ card.student_name }}</td></tr>
+      {% if admission_number %}<tr><td class="label">Admission No.</td><td class="value">{{ admission_number }}</td></tr>{% endif %}
+      <tr><td class="label">Class</td><td class="value">{{ class_line }}</td></tr>
+      <tr><td class="label">Session</td><td class="value">{{ card.session }}</td></tr>
+      <tr><td class="label">Term</td><td class="value">{{ card.term }}</td></tr>
+      {% if attendance %}<tr><td class="label">{{ labels.attendance }}</td><td class="value">{{ attendance }}</td></tr>{% endif %}
+    </table>
+  </td>
+  {% if passport %}<td class="photo"><img src="{{ passport }}" alt=""></td>{% endif %}
+</tr></table>
+
+<table class="results">
+  <thead><tr>
+    <th>{{ labels.subject }}</th>
+    {% if has_parts %}<th class="number">{{ labels.ca }}</th><th class="number">{{ labels.exam }}</th>{% endif %}
+    <th class="number">{{ labels.total }}</th>
+    <th class="grade">{{ labels.grade }}</th>
+  </tr></thead>
+  <tbody>
+  {% for row in rows %}<tr>
+    <td>{{ row.subject }}</td>
+    {% if has_parts %}<td class="number">{{ row.ca }}</td><td class="number">{{ row.exam }}</td>{% endif %}
+    <td class="number">{{ row.total }}</td>
+    <td class="grade">{{ row.grade }}</td>
+  </tr>{% empty %}<tr><td colspan="{% if has_parts %}5{% else %}3{% endif %}">No subjects on this report card yet.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+<table class="summary"><tr>
+  <td>{{ labels.average }}: {{ average }}{% if overall_grade %} ({{ overall_grade }}){% endif %}</td>
+  {% if position %}<td class="right">{{ labels.position }}: {{ position }}</td>{% endif %}
+</tr></table>
+
+{% if card.class_teacher_comment %}<div class="comment"><div class="heading">{{ labels.teacherComment }}</div><div class="words">{{ card.class_teacher_comment }}</div></div>{% endif %}
+{% if card.principal_comment %}<div class="comment"><div class="heading">{{ labels.headComment }}</div><div class="words">{{ card.principal_comment }}</div></div>{% endif %}
+
+{% if grading_key %}<div class="key">{% for grade, band in grading_key %}<strong>{{ grade }}</strong> {{ band }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+
+{% if signatures %}<table class="signatures"><tr>
+  {% for signature in signatures %}<td>
+    <div class="picture">{% if signature.picture %}<img src="{{ signature.picture }}" alt="">{% endif %}</div>
+    <div class="line">{{ signature.caption }}</div>
+  </td>{% endfor %}
+</tr></table>{% endif %}
+
+{% if footer or qr or released_on %}<table class="closing"><tr>
+  <td>
+    {% if footer %}<div class="footer">{{ footer }}</div>{% endif %}
+    {% if released_on %}<div class="released">Released {{ released_on }}</div>{% endif %}
+  </td>
+  {% if qr %}<td class="check"><img src="{{ qr }}" alt="">Scan to check this report card</td>{% endif %}
+</tr></table>{% endif %}
+</body>
+</html>

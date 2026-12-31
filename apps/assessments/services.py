@@ -34,6 +34,12 @@ _GRADE_BANDS = (
 )
 
 
+def grade_bands() -> tuple[tuple[str, Decimal], ...]:
+    """Each grade and the lowest percent that earns it, best first, ending with F from 0 - the key a report card
+    prints."""
+    return (*((letter, threshold) for threshold, letter in _GRADE_BANDS), ("F", Decimal("0")))
+
+
 def grade_for_percent(percent: Decimal | None) -> str:
     if percent is None:
         return ""

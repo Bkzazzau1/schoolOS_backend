@@ -1,0 +1,83 @@
+"""Where the documents' contents come from, without designs importing the features that own them.
+
+A school's designs say how a document looks; its contents (a pupil's results, their passport photograph) belong to
+other features. Each of those features registers a source here from its own `AppConfig.ready()`, the way features
+register owner kinds with apps/media/registry.py. Designs never computes or accepts a result itself: it prints what
+the source gives it.
+
+A report card source answers one question: "the report card with this id, as this person may see it, or None".
+It decides visibility by the feature's own rules, so a card someone may not open on screen cannot be printed either.
+"""
+
+from dataclasses import dataclass, field
+from typing import Callable
+
+
+@dataclass(frozen=True)
+class SubjectLine:
+    subject: str
+    #: The total as a percentage; None when nothing was recorded.
+    percent: float | None
+    grade: str
+    #: The parts of the total, when the card was compiled with them (apps/report_cards/breakdown.py).
+    ca_score: float | None = None
+    ca_maximum: float | None = None
+    exam_score: float | None = None
+    exam_maximum: float | None = None
+
+    @property
+    def has_parts(self) -> bool:
+        return self.ca_score is not None or self.exam_score is not None
+
+
+@dataclass(frozen=True)
+class ReportCardData:
+    id: str
+    #: draft, submitted, reviewed or released.
+    state: str
+    #: The card's own version: it goes up each time the card changes.
+    version: int
+    student_name: str
+    student_code: str
+    admission_number: str
+    class_name: str
+    #: The class's stage, e.g. "Primary" (a section's name or stage).
+    section: str
+    term: str
+    session: str
+    subjects: tuple[SubjectLine, ...]
+    overall_average: float | None
+    overall_grade: str
+    class_position: int | None
+    class_size: int | None
+    attendance_percent: int | None
+    class_teacher_comment: str
+    principal_comment: str
+    #: ISO time, when released.
+    released_at: str | None
+    #: (grade, lowest percent) from the best grade down, e.g. (("A", 70), ..., ("F", 0)).
+    grading_key: tuple[tuple[str, float], ...] = ()
+    #: The pupil's passport photograph (PNG or JPEG), when there is one and this person may see it.
+    passport: bytes | None = field(default=None, repr=False)
+
+    @property
+    def released(self) -> bool:
+        return self.state == "released"
+
+
+#: (membership, report card id) -> the card as this membership may see it, or None.
+ReportCardReader = Callable[[object, str], ReportCardData | None]
+
+_report_card_reader: list[ReportCardReader] = []
+
+
+def register_report_card_reader(reader: ReportCardReader) -> None:
+    if _report_card_reader:
+        raise ValueError("A report card reader is already registered.")
+    _report_card_reader.append(reader)
+
+
+def report_card(membership, card_id: str) -> ReportCardData | None:
+    if not _report_card_reader:
+        return None
+    return _report_card_reader[0](membership, card_id)

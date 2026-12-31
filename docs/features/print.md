@@ -1,7 +1,8 @@
 # Feature: SkulGen Print (specification)
 
-**Status: phase 1 step 2 built (`apps/designs`: brand kit, print logo, signatures and stamps, templates, design
-format, publishing and versions; see `docs/contracts/design-format.md`).** The rest is planned. This is the brief
+**Status: phase 1 steps 2 and 3 built (`apps/designs`: brand kit, print logo, signatures and stamps, templates, design
+format, publishing and versions; then the server's report card PDF with WeasyPrint, issued copies and the public QR
+check; see `docs/contracts/design-format.md`).** The rest is planned. This is the brief
 for building it, written against the code as it stood on
 31 December 2026 (backend `975e684`, app `6f2f8cc`).
 
@@ -126,6 +127,10 @@ For the chosen term and classes, list students with no released card, missing sc
   correction action for the Proprietor or Administrator, with a required reason, written to `ReportCardEvent`, that
   leads through release again. Agree the steps before building it.
 - A corrected card is a new issue. The old one becomes `replaced`.
+- **As built in step 3:** a released card's PDF is issued the first time anyone who may see the card asks for it, and
+  that `IssuedDocument` is the frozen copy: the same card version, design and look always give back the same file. An
+  order (step 6) will approve copies already issued rather than make new ones. Today an older copy becomes `replaced`
+  when a newer card version is issued; step 5 marks it replaced as soon as the card is reopened for correction.
 
 ### 4.4 QR check
 
@@ -274,8 +279,9 @@ needed.
 
 As built in step 2: the brand kit and the drafts are synced records (`school_brand_kit`, `school_design`), not models,
 so they are edited offline like everything else; templates are code (`apps/designs/templates.py`), because each one is
-a layout both renderers must draw; `SchoolDesignVersion` is a model. `IssuedDocument` comes with orders (step 6) and
-`SchoolMemo` with memos (phase 3).
+a layout both renderers must draw; `SchoolDesignVersion` is a model. `IssuedDocument` was built in step 3 (one per issued copy, with its check
+token); `SchoolMemo` comes with memos (phase 3). One card's PDF is made while the person waits (well under a
+second to two seconds); whole-class files for orders go through the job queue below.
 | `printing` | `PrintProduct`, `PrintPriceBand`, `PrintOrder`, `PrintOrderItem`, `PrintOrderEvent`, `PrintPayment`, `PrintPartner`, `PrintPartnerUser`, `PrintJob`, `PrintDelivery`, `PrintDispute`; phase 2: `ExamPaper`, `ExamPack` |
 
 - UUID keys. Every school-owned row carries `school`, and rows with money or authority use `PROTECT`.

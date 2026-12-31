@@ -156,6 +156,8 @@ CATEGORIES = {
     # SkulGen-generated
     "receipt": MediaType.GENERATED_DOCUMENT,
     "generated_report": MediaType.GENERATED_DOCUMENT,
+    # A printed document SkulGen made and froze (apps/designs/issuing.py)
+    "issued_document": MediaType.GENERATED_DOCUMENT,
     # Messaging (registered ahead of the feature that will use it, per the brief's "ready for... Messaging")
     "message_attachment": MediaType.IMAGE,
 }

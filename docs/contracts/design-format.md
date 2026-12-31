@@ -1,6 +1,6 @@
 # Contract: school designs and the design format
 
-**Status: built on the server (SkulGen Print, phase 1 step 2). The app's screens are step 4.**
+**Status: built on the server (SkulGen Print, phase 1 steps 2 and 3: designs, then the server's report card PDF and its QR check). The app's screens are step 4.**
 
 A school makes its printed documents look like its own by choosing a ready-made template and changing the settings
 this format allows. The same JSON document is read by the server (which makes the official PDF, with WeasyPrint) and
@@ -147,3 +147,45 @@ A design that does not exist, or that is on another campus for someone limited t
 
 Publishing keeps every version. A version is never changed; a print order (step 6) keeps the version it was approved
 with.
+
+## 4. Printed report cards (step 3)
+
+The server draws a report card with WeasyPrint (`apps/designs/pdf.py`) from HTML (`html/report_card.html`,
+`report_card_html.py`), in SkulGen's own copy of Noto Sans (`apps/designs/fonts/`, SIL Open Font License), so every
+Hausa and Yoruba letter prints whatever fonts the server has. A document loads nothing from the network or the disk:
+pictures are inside the HTML as `data:` addresses, and the only files it may open are the two font files.
+
+| Call | Who | What |
+| --- | --- | --- |
+| `GET report-cards/<card id>/pdf/` | whoever may see that card (the report cards feature decides; parents and pupils only once it is released) | the PDF. A released card is **issued**; a card not released yet is drawn as it is now with its "NOT YET RELEASED" notice, and nothing is kept. Works whatever the school's subscription. 404 when there is no such card for this person |
+| `POST preview/` `{"design": {...}}` | proprietor, administrator, principal | the design drawn with a sample pupil (a long name with Hausa and Yoruba letters, twenty subjects, long comments) and the school's own look, marked SAMPLE; 422 when the design is refused |
+
+Both are under `/api/v1/schools/<school id>/designs/` and answer 503 `pdf_unavailable` when the server cannot make PDFs.
+
+**Which design.** A card prints with its section's published design (a card's section is a stage name, matched to a
+section by id, name or stage, ignoring case), else the school's own published design, else the `classic` template as
+it comes. When the stage matches sections with different designs, the school's own design is used rather than a guess.
+
+**What it shows.** Only what the card holds (`apps/report_cards/print_source.py` reads it for this feature through
+`apps/designs/sources.py`; features do not import each other): CA, exam, total and grade for each subject, or the total
+alone for cards compiled before the parts were kept; average, position, attendance, the two comments, the grading key
+and the passport photograph when the reader may see it. Nothing is recomputed and nothing comes from the app.
+
+**Issued copies (`IssuedDocument`).** The first time a released card's PDF is asked for, the server keeps the copy: the
+card's data as printed (without the photograph), its version, the design and design version, the school's look, a
+random check token (`secrets.token_urlsafe(24)`, 192 bits), the pupil's initials, the session and term, and the PDF
+(a private media file, `issued_document`) with its checksum. The same card version with the same design and look gives
+back that same file every time. A new card version gives a new copy, and the older copies become `replaced`; a new
+design or look gives a new copy too, while the older one stays valid (its results are the same). Every signature or
+stamp printed is recorded on that mark's own file.
+
+**QR check.** Each issued copy carries a QR code for `https://api.skulgen.com/verify/<token>/`
+(`DOCUMENT_CHECK_URL`). The page is public and says only: genuine, replaced or cancelled; the school; the session and
+term; the pupil's initials; the date it was issued. Never a score, a full name, a photograph, a contact or an id. Every
+unknown or malformed token gets the same "not one SkulGen issued" page (404); each internet address may check
+`DOCUMENT_CHECKS_PER_HOUR` (120) codes an hour (429 after that); the page is `noindex` and never cached.
+
+**Tests.** `apps/designs/tests/test_documents.py` runs anywhere (it replaces the PDF maker). `test_pdf.py` makes real
+PDFs and needs WeasyPrint's Pango libraries: it is skipped on Windows and runs on Linux (on a Windows machine, in WSL).
+It checks that the long sample prints whole on as many pages as it needs, that no text runs past the margins, that every
+letter is drawn in SkulGen's font and no other font is embedded, and that a document loads nothing from outside.

@@ -89,7 +89,9 @@ class SubjectResultTests(SimpleTestCase):
             self.assertTrue(0 <= result.exam_score <= result.exam_maximum, case)
 
 
-class CompiledCardTests(TestCase):
+class CompiledCardFixture(TestCase):
+    """One pupil in one class with one subject, ready for scores and a compiled card (test_print_source uses it too)."""
+
     def setUp(self):
         today = timezone.localdate()
         self.school = School.objects.create(name="BrightGate Academy", slug=f"bg-{uuid.uuid4().hex[:8]}")
@@ -141,6 +143,8 @@ class CompiledCardTests(TestCase):
         )
         return serialize_report_card(card)
 
+
+class CompiledCardTests(CompiledCardFixture):
     def test_the_app_receives_both_parts_and_the_same_total(self):
         self.score(AssessmentType.TEST, 32, 40, "40")
         self.score(AssessmentType.EXAM, 45, 60, "60")

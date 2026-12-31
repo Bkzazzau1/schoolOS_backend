@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="same-origin">
+  <title>Report card check · SkulGen</title>
+  <style>
+    :root { --navy: #082D5B; --teal: #00C896; --ink: #172B4D; --muted: #5E6C84; }
+    body { font-family: system-ui, sans-serif; background: #F4F7FB; color: var(--ink); margin: 0; }
+    header { background: var(--navy); border-bottom: 3px solid var(--teal); padding: .9rem 1rem; }
+    header span { display: block; max-width: 34rem; margin: 0 auto; color: #fff; font-weight: 700; font-size: 1.15rem; }
+    main { max-width: 34rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+    .card { background: #fff; border-radius: .75rem; padding: 1.25rem; box-shadow: 0 1px 3px rgba(8,45,91,.14); }
+    .card.valid { border-top: 6px solid #0B7A4B; }
+    .card.replaced, .card.cancelled, .card.unknown, .card.busy { border-top: 6px solid #B3261E; }
+    h1 { font-size: 1.35rem; margin-top: 0; }
+    .valid h1 { color: #0B7A4B; }
+    .replaced h1, .cancelled h1, .unknown h1 { color: #B3261E; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1rem; margin: 1.2rem 0 0; }
+    dt { color: var(--muted); }
+    dd { margin: 0; font-weight: 600; }
+    .hint { color: var(--muted); font-size: .9rem; margin-top: 1.4rem; }
+  </style>
+</head>
+<body>
+<header><span>SkulGen</span></header>
+<main>
+  <div class="card {{ state }}">
+    <h1>{{ heading }}</h1>
+    <p>{{ text }}</p>
+    {% if school %}<dl>
+      <dt>School</dt><dd>{{ school }}</dd>
+      <dt>Session</dt><dd>{{ session }}</dd>
+      <dt>Term</dt><dd>{{ term }}</dd>
+      <dt>Pupil</dt><dd>{{ initials }}</dd>
+      <dt>Issued</dt><dd>{{ issued }}</dd>
+    </dl>
+    <p class="hint">Only the pupil's initials are shown here. Check that the name, the school and the term on the paper
+      match, and that nothing on it has been changed.</p>{% endif %}
+  </div>
+</main>
+</body>
+</html>

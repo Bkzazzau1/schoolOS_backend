@@ -155,6 +155,16 @@ download has not finished streaming yet) retries rather than blocking the retire
 `MANDATES_INLINE_JOBS`). New dependencies: `Pillow` (thumbnails, image dimensions), `boto3` (the S3-compatible
 adapter) - neither existed in this repository before.
 
+## Files SkulGen makes itself (`apps/media/generated.py`)
+
+`store_generated()` stores a file the server made (never the app) as an ordinary private asset that is ready at once:
+checked against its category like an upload, written to storage, audited as `generated`. The first user is SkulGen
+Print: every issued report card PDF is an asset with owner type `issued_document` and category `issued_document`
+(media type `generated_document`, at most 25 MB). No owner kind is registered for `issued_document`, so the media API above never
+lists or serves these files; the owning feature serves them under its own rule (`designs/report-cards/<id>/pdf/`
+gives a card's PDF only to whoever may see that card). Each signature or stamp printed on a document is audited on
+that mark's own file as `printed_on_document`.
+
 ## API
 
 `/api/v1/schools/<school>/media/assets/` (GET lists one owner's files with `?ownerType=&ownerId=`, POST initiates
