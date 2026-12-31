@@ -118,3 +118,55 @@ class CampusDesignTests(DesignsTestCase):
         self.assertEqual(drafts, {(DESIGN, "report_card"), (DESIGN, "report_card:primary")})
         everything = {key for key in self.pulled(self.owner) if key[0] == DESIGN}
         self.assertEqual(len(everything), 3)
+
+
+class PrintAccessTests(DesignsTestCase):
+    """The owner can take SkulGen Print away from the administrator (Access & Activities): then the designs are closed
+    to them on the server too, not only hidden in the app. The brand kit stays readable: every document needs it."""
+
+    def setUp(self):
+        super().setUp()
+        self.ok(self.save_design())
+        self.save_kit()
+        self.admin = self.members["administrator"]
+
+    def block(self, how):
+        from apps.access.models import MembershipActivity, RoleActivity
+
+        if how == "person":
+            MembershipActivity.objects.create(
+                membership=self.admin, activity="administrator.printing", effect=MembershipActivity.Effect.BLOCK,
+            )
+        else:
+            RoleActivity.objects.create(
+                school=self.school, role="administrator", activity="administrator.printing", enabled=False,
+            )
+
+    def test_it_is_open_until_the_owner_closes_it(self):
+        self.ok(self.save_design(who=self.admin))
+        self.assertEqual(self.call("get", "templates/", who=self.admin).status_code, 200)
+        self.assertEqual(self.call("get", "report_card/check/", who=self.admin).status_code, 200)
+
+    def test_closed_for_one_person_or_for_every_administrator(self):
+        for how in ("person", "role"):
+            with self.subTest(how=how):
+                self.block(how)
+                self.rejected(self.save_design(who=self.admin), "not available")
+                pulled = self.pulled(self.admin)
+                self.assertNotIn((DESIGN, "report_card"), pulled)
+                self.assertIn(("school_brand_kit", "brand-kit"), pulled)
+                for method, path in (("get", "templates/"), ("get", "report_card/check/"), ("get", "report_card/versions/"),
+                                     ("post", "preview/")):
+                    answer = self.call(method, path, who=self.admin, body={"design": design()})
+                    self.assertEqual(answer.status_code, 403, (how, path))
+                from apps.access.models import MembershipActivity, RoleActivity
+
+                MembershipActivity.objects.all().delete()
+                RoleActivity.objects.all().delete()
+
+    def test_the_owner_always_has_it(self):
+        from apps.access.models import RoleActivity
+
+        RoleActivity.objects.create(school=self.school, role="proprietor", activity="owner.printing", enabled=False)
+        self.ok(self.save_design())
+        self.assertEqual(self.call("get", "templates/").status_code, 200)

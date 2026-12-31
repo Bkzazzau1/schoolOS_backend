@@ -23,6 +23,8 @@ OWNER = workspace(
         ("ai", "Proprietor AI"),
         ("structure", "Structure & Leadership"),
         ("appearance", "School Appearance"),
+        # The brand kit, report card designs and (later) print orders (apps/designs).
+        ("printing", "SkulGen Print"),
         ("school-life", "School Life"),
         ("fingerprint", "Fingerprint Reader"),
         ("transferverify", "TransferVerify", "sensitive"),

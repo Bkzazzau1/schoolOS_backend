@@ -73,6 +73,8 @@ ADMINISTRATOR = workspace(
         # screens that do it have to be reachable from the Administrator's menu.
         ("assessment-release", "Assessment Release", "sensitive"),
         ("report-cards", "Report Cards", "sensitive"),
+        # Report card designs (apps/designs); the brand kit stays the owner's.
+        ("printing", "SkulGen Print"),
         ("alumni", "Alumni Management", "sensitive"),
         ("staff", "Staff Records"),
         ("staff-profiles", "Staff Profiles", "sensitive"),

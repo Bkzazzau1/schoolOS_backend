@@ -165,3 +165,11 @@ class CompiledCardTests(CompiledCardFixture):
         line = self.compile()["subjects"][0]
         for key in ("caScore", "caMaximum", "examScore", "examMaximum", "percent"):
             self.assertIsNone(line[key], key)
+
+    def test_the_app_receives_the_session_and_the_grading_key_a_printed_card_shows(self):
+        card = self.compile()
+        self.assertEqual(card["session"], "2026/2027")
+        self.assertEqual(card["gradingKey"], [
+            {"grade": "A", "from": 70}, {"grade": "B", "from": 60}, {"grade": "C", "from": 50},
+            {"grade": "D", "from": 45}, {"grade": "E", "from": 40}, {"grade": "F", "from": 0},
+        ])

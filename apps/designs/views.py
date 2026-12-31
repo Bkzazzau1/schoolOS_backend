@@ -22,16 +22,16 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core.errors import Rejected
-from apps.core.permissions import require_membership
 
 from . import checks, format as design_format, services, templates
+from .access import require_print
 from .constants import DESIGN_READERS, PUBLISHERS
 from .handlers import parse_design_id, sees_design
 from .models import SchoolDesignVersion
 
 
 def _membership(request, school_id, roles):
-    return require_membership(request.user, school_id, roles=roles, membership_id=request.query_params.get("membership"))
+    return require_print(request, school_id, roles)
 
 
 def _not_found():

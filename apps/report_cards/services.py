@@ -11,7 +11,7 @@ from apps.academics.models import (
     EnrollmentAcademicContext,
 )
 from apps.assessments.models import AssessmentDefinition, AssessmentScore, AssessmentState
-from apps.assessments.services import grade_for_percent
+from apps.assessments.services import grade_bands, grade_for_percent
 from apps.core.errors import Rejected
 from apps.lesson_attendance.services import student_term_attendance_percent
 from apps.schools.models import Membership, Role
@@ -351,6 +351,10 @@ def serialize_report_card(item: ReportCard) -> dict:
         "admissionNumber": item.student.admission_number,
         "termId": str(item.term_id),
         "term": item.term.name,
+        # The school year, and the grades with the lowest percent that earns each: what a printed card shows, so a
+        # card drawn on a device matches the school's own PDF (apps/designs).
+        "session": item.term.session.name,
+        "gradingKey": [{"grade": letter, "from": int(lowest)} for letter, lowest in grade_bands()],
         "className": item.academic_class.name,
         "section": item.academic_class.section,
         "state": item.state,

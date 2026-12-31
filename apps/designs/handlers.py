@@ -18,6 +18,7 @@ from apps.sync.models import SyncRecord
 from apps.sync.registry import EntityHandler, MutationContext
 
 from . import format as design_format
+from .access import uses_print
 from .brand_kit import BrandKitHandler
 from .constants import DESIGN, DESIGN_EDITORS, DESIGN_READERS, PUBLISHED_DESIGN, SECTION, SECTION_SEPARATOR
 from .format import clean_text
@@ -65,6 +66,8 @@ class DesignHandler(EntityHandler):
 
     def authorize(self, ctx: MutationContext) -> None:
         super().authorize(ctx)
+        if not uses_print(ctx.membership):
+            raise Rejected("SkulGen Print is not available to you.")
         _product, section = parse_design_id(ctx.entity_id)
         if not may_change_design(ctx.membership, section):
             raise Rejected(
@@ -74,7 +77,7 @@ class DesignHandler(EntityHandler):
             )
 
     def visible(self, membership, payload):
-        if membership.role not in DESIGN_READERS:
+        if membership.role not in DESIGN_READERS or not uses_print(membership):
             return None
         return payload if sees_design(membership, payload.get("section")) else None
 

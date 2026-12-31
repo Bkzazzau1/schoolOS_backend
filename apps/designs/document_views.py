@@ -24,6 +24,7 @@ from apps.core.permissions import require_membership
 from apps.media.storage.base import MediaStorageError
 
 from . import format as design_format, issuing, look as school_look, pdf, report_card_html, sample, sources
+from .access import require_print
 from .constants import DESIGN_READERS
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9 ._-]+")
@@ -68,9 +69,7 @@ class ReportCardPdfView(APIView):
 
 class DesignPreviewView(APIView):
     def post(self, request, school_id):
-        membership = require_membership(
-            request.user, school_id, roles=DESIGN_READERS, membership_id=request.query_params.get("membership")
-        )
+        membership = require_print(request, school_id, DESIGN_READERS)
         try:
             design = design_format.normalize(request.data.get("design"))
         except Rejected as rejected:

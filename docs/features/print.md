@@ -1,8 +1,9 @@
 # Feature: SkulGen Print (specification)
 
-**Status: phase 1 steps 2 and 3 built (`apps/designs`: brand kit, print logo, signatures and stamps, templates, design
+**Status: phase 1 steps 2 to 4 built (`apps/designs`: brand kit, print logo, signatures and stamps, templates, design
 format, publishing and versions; then the server's report card PDF with WeasyPrint, issued copies and the public QR
-check; see `docs/contracts/design-format.md`).** The rest is planned. This is the brief
+check; then the app's brand kit and design screens with live preview, its renderer reading the published design, and
+the official PDF when online; see `docs/contracts/design-format.md`).** The rest is planned. This is the brief
 for building it, written against the code as it stood on
 31 December 2026 (backend `975e684`, app `6f2f8cc`).
 
@@ -245,6 +246,7 @@ before approval and flag work at risk of being late.
 
 - Add `owner.printing` and `administrator.printing` to the access catalog, and matching screens in the app. Tests pin the
   catalog to the app's navigation keys, so change both repositories together. Call `require_activity()` on every endpoint.
+  **Built in step 4** (`apps/designs/access.py`, checked by every designs endpoint and by the draft handler).
 - **A partner printer is not a school member and must never be `is_staff`,** because that opens the whole console. Give them
   their own `PrintPartnerUser` link and a separate portal at `/printer/`.
 - Test isolation for every endpoint: another school, a sibling campus and another printer must all be refused.

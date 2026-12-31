@@ -10,7 +10,7 @@ APP_SCREENS = {
     "owner": [
         "overview", "finance", "enrollment", "staff", "staffing", "jobs", "staff-profiles", "payroll", "reports",
         "campuses", "ai", "structure", "appearance", "school-life", "collections", "mandates", "alumni",
-        "transferverify", "subscriptions", "settings", "fingerprint",
+        "transferverify", "subscriptions", "settings", "fingerprint", "printing",
         "finance-approvals",  # a screen inside Owner Finance
     ],
     "principal": [
@@ -22,7 +22,7 @@ APP_SCREENS = {
         "dashboard", "admissions", "website", "registration", "students", "staff", "staff-profiles",
         "staff-attendance", "records", "lifecycle", "attendance", "operations", "notices",
         "academics", "curriculum", "timetable", "assessment-release", "report-cards", "alumni",
-        "community", "my-duties", "fingerprint",
+        "community", "my-duties", "fingerprint", "printing",
     ],
     "finance": [
         "dashboard", "fee-structure", "scholarships", "collections", "reminders", "store", "mandates",
@@ -72,7 +72,7 @@ class CatalogShapeTests(SimpleTestCase):
             if workspace == "owner":
                 expected.add("owner.access")  # new: the screen for managing this feature
             self.assertEqual(keys(workspace), expected, workspace)
-        self.assertEqual(len(catalog.ACTIVITIES), 161)
+        self.assertEqual(len(catalog.ACTIVITIES), 163)
 
     def test_every_workspace_has_a_landing_screen_that_cannot_be_removed(self):
         for workspace in ["owner", "principal", "administrator", "finance", "teacher", "driver", "parent", "general"]:

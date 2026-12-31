@@ -1,6 +1,6 @@
 # Contract: school designs and the design format
 
-**Status: built on the server (SkulGen Print, phase 1 steps 2 and 3: designs, then the server's report card PDF and its QR check). The app's screens are step 4.**
+**Status: built (SkulGen Print, phase 1 steps 2 to 4: designs, then the server's report card PDF and its QR check, then the app's screens and its own renderer; see section 5).**
 
 A school makes its printed documents look like its own by choosing a ready-made template and changing the settings
 this format allows. The same JSON document is read by the server (which makes the official PDF, with WeasyPrint) and
@@ -131,6 +131,13 @@ All under `/api/v1/schools/<school id>/designs/`, with `?membership=<id>` when t
 
 A design that does not exist, or that is on another campus for someone limited to one, is 404.
 
+**Access & Activities.** The owner's and the administrator's SkulGen Print screens are the access activities
+`owner.printing` and `administrator.printing` (`apps/designs/access.py`). When the owner takes the administrator's away
+(for that person, or for every administrator), the server refuses them every call above, the preview, and any change
+to a draft (422), and stops sending them drafts; the app's menu item is only a convenience. The principal only looks at
+designs, has no Print screen, and is checked by role alone. The brand kit is read by the whole school whatever the
+activities, because every printed document needs it, and a report card's own PDF follows the card's visibility.
+
 ### Problems that stop publishing
 
 | Code | When |
@@ -189,3 +196,38 @@ unknown or malformed token gets the same "not one SkulGen issued" page (404); ea
 PDFs and needs WeasyPrint's Pango libraries: it is skipped on Windows and runs on Linux (on a Windows machine, in WSL).
 It checks that the long sample prints whole on as many pages as it needs, that no text runs past the margins, that every
 letter is drawn in SkulGen's font and no other font is embedded, and that a document loads nothing from outside.
+
+## 5. The app (step 4)
+
+The app's code is `lib/features/print/` (schoolOS-app).
+
+**Screens.** "SkulGen Print" in the owner's and the administrator's menus (`owner.printing`, `administrator.printing`).
+It has two tabs:
+
+- **Report card design**: the whole school, then each section that wants its own. The editor covers the template,
+  colours, title, header, watermark, what shows, the words on the card, the subject order, up to three signatures from
+  the brand kit, and the footer. Beside it (or in a second tab on a phone) is a live preview: the sample pupil drawn on
+  the device a moment after each change. Changes are saved as a draft, offline too. Checking and publishing need the
+  school server, and the app first makes sure the draft has reached it. Only the owner publishes. "Preview as PDF"
+  opens the server's own preview when there is a server, and the device's drawing otherwise. Staff who look after one
+  campus may look at the school's design but change only a section's.
+- **Brand kit**: only the owner changes it; everyone else only looks. It holds the print logo (PNG or JPEG, up to 2 MB)
+  and each signature or stamp, whose picture its named people may add too. Pictures go through the ordinary media
+  upload queue.
+
+**Printing a report card.** When the device is online and the card is synced, the print button downloads the official
+PDF (`GET report-cards/<card id>/pdf/`, the issued copy with its QR check). Otherwise the device draws the card with
+the same design the server would pick (the same rule as above), the school's look and the brand kit. It does that in
+`report_card_design_pdf.dart`, which follows `html/report_card.html`: margins, band or rule, watermark, banner, pupil
+facts and photograph, results, summary, comments, grading key, signatures and footer. It uses the same Noto Sans.
+There is no QR code on a device copy, because only the server issues documents.
+
+**What the card carries for it.** The synced report card (`academic_report_card`) also has `"session"` (the school
+year's name) and `"gradingKey"` (`[{"grade": "A", "from": 70}, ...]`, best grade first, ending at 0), so a card drawn
+on the device shows what the server's does. Copies written before these fields existed get them with
+`manage.py refresh_report_card_sync`. It is safe to run again, and it leaves removed cards alone. A card without them
+still prints, without the session and with the standard key.
+
+**Parity tests.** The app keeps copies of `apps/designs/examples/` in `test/fixtures/designs/`. It also keeps the
+server's `normalize` answers for a set of designs (`normalize_cases.json`) and checks that its own `normalizeDesign`
+gives the same result or refuses the same designs.
