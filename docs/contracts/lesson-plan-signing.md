@@ -96,6 +96,12 @@ Notifications:
 - `GET lesson-plans/pdf/?week=YYYY-MM-DD`: the teacher's plans for the week (Monday to Sunday) holding that day.
 - `GET lesson-plans/pdf/?termId=<id>`: every week of that term. With neither, every week of the current term.
 - `GET lesson-plans/<plan>/pdf/`: one plan, for its teacher or whoever signs it.
+- `GET lesson-plans/signing/pdf/?week=YYYY-MM-DD[&classId=<id>]`: for whoever signs plans, every plan they sign
+  for that week, from every teacher, sent for signing or already decided (never a draft). Plans are ordered class by
+  class (the class's level, then its name), then by day and time, and the first page also names each plan's teacher.
+  With `classId`, one class only.
+- `GET lesson-plans/signing/weeks/`: the weeks a signer can print, newest first, from 26 weeks back to 4 weeks ahead:
+  `{"weeks": [{"week": "<Monday>", "plans": 12, "signed": 8, "classes": [{"id", "name", "section", "plans"}]}]}`.
 
 The teacher's plans are the ones they wrote and the ones for lessons they teach now, in every state. Each plan is one
 A4 page under the school's header: class, subject, date, period and time, term, room, topic (with its week) and
@@ -105,5 +111,5 @@ signed yet" stamp saying why: waiting for signature, returned (with the comment)
 starts with a page listing them and how many are signed.
 
 PDFs are made on request and never kept (`Cache-Control: private, no-store`). Refusals: 422 `nothing_to_print` (no
-plans that week or term, no such term, or more than 400 plans), 403 for anyone who does not write lesson plans, 503
-`pdf_unavailable` when the server cannot make PDFs.
+plans that week or term, no such term or class, or more than 400 plans), 403 for anyone who does not write lesson
+plans (or, for the `signing/` ones, does not sign them), 503 `pdf_unavailable` when the server cannot make PDFs.

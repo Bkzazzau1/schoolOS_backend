@@ -2,6 +2,8 @@
 plans stays in sync (entity `teacher_lesson_plan`); this is for signing them and for their PDF.
 
 - GET  schools/<id>/lesson-plans/signing/?view=waiting|signed|returned   plans for this signer, no plan text
+- GET  schools/<id>/lesson-plans/signing/weeks/         the weeks holding plans this person signs, with the classes
+- GET  schools/<id>/lesson-plans/signing/pdf/?week=YYYY-MM-DD[&classId=<id>]   every plan they sign that week
 - GET  schools/<id>/lesson-plans/signature/             this person's own signature
 - POST schools/<id>/lesson-plans/signature/             {picture}: a PNG or JPEG, base64, at most 2 MB
 - GET  schools/<id>/lesson-plans/pdf/?week=YYYY-MM-DD   this teacher's plans for the week of that day
@@ -75,6 +77,27 @@ class SigningView(APIView):
             "plans": [signing.summary(membership, plan) for plan in plans],
             "hasSignature": signatures.current(membership) is not None,
         })
+
+
+class SignerWeeksView(APIView):
+    def get(self, request, school_id):
+        return Response({"weeks": plan_pdf.signer_weeks(_signer(request, school_id))})
+
+
+class SignerPdfView(APIView):
+    def get(self, request, school_id):
+        membership = _signer(request, school_id)
+        week = parse_date(request.query_params.get("week") or "")
+        if week is None:
+            return Response({"code": "rejected", "message": "week is a date: YYYY-MM-DD."}, status=422)
+        try:
+            plans, title = plan_pdf.signer_plans(membership, week=week, class_id=request.query_params.get("classId"))
+            data = plan_pdf.make(membership.school, plans, title=title, teachers=True)
+        except plan_pdf.NothingToPrint as error:
+            return Response({"code": "nothing_to_print", "message": error.message}, status=422)
+        except plan_pdf.RendererUnavailable:
+            return _unavailable()
+        return _pdf(data, title)
 
 
 class SignatureView(APIView):

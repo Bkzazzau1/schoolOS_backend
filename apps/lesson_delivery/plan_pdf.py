@@ -1,7 +1,8 @@
 """Lesson plans as a PDF, to print or keep (docs/contracts/lesson-plan-signing.md, "Printing").
 
-A teacher prints their plans for one week (Monday to Sunday) or for every week of a term; whoever signs a plan
-prints that one plan. Every plan chosen goes in, one to a page, under the school's header. A signed plan carries
+A teacher prints their plans for one week (Monday to Sunday) or for every week of a term. Whoever signs plans prints
+one plan, or every plan they sign for one week, from every teacher, class by class (one class, if they choose).
+Every plan chosen goes in, one to a page, under the school's header. A signed plan carries
 the signature it was signed with, the signer's name and title and the date; any other plan is stamped
 "Not signed yet" and says why. When there is more than one plan, the first page lists them.
 Made while the person waits and never kept.
@@ -12,11 +13,12 @@ from datetime import date, timedelta
 from html import escape
 
 from django.db.models import Q
+from django.utils import timezone
 
 from apps.academics.models import AcademicLifecycleStatus, AcademicTerm, TeachingAssignment
 from apps.designs import shared
 
-from . import signatures
+from . import access, signatures
 from .constants import MAX_PLANS_PER_PDF
 from .models import LessonPlanReview, LessonPlanReviewDecision, LessonPlanState
 
@@ -87,6 +89,83 @@ def teacher_plans(membership, *, week: date | None = None, term_id: str | None =
         raise NothingToPrint("You have no lesson plans for that week." if week else "You have no lesson plans this term.")
     if len(plans) > MAX_PLANS_PER_PDF:
         raise NothingToPrint(f"That is more than {MAX_PLANS_PER_PDF} plans. Print one week at a time.")
+    return plans, title
+
+
+#: The weeks a signer is offered to print: this many back from this week, and this many ahead.
+SIGNER_WEEKS_BACK = 26
+SIGNER_WEEKS_AHEAD = 4
+#: The most plans looked at to find them, so one request never reads a whole school's history.
+_SIGNER_ROWS = 6000
+
+
+def _signed_by_them(membership, rows) -> list:
+    """The plans among these that this person signs, sent for signing or already decided (never a draft)."""
+    rows = rows.exclude(state=LessonPlanState.DRAFT)
+    return [plan for plan in rows[:_SIGNER_ROWS] if access.may_sign(membership, plan)]
+
+
+def _class_order(plan) -> tuple:
+    academic_class = plan.class_subject.academic_class
+    return (academic_class.level_order, academic_class.name.casefold(), plan.lesson_date,
+            plan.timetable_entry.starts_at, plan.external_id)
+
+
+def signer_weeks(membership) -> list[dict]:
+    """The weeks holding plans this person signs, newest first: how many plans, how many signed, and the classes."""
+    from .signing import _rows
+
+    this_week = week_of(timezone.localdate())
+    rows = _rows(membership.school).filter(
+        lesson_date__gte=this_week - timedelta(weeks=SIGNER_WEEKS_BACK),
+        lesson_date__lt=this_week + timedelta(weeks=SIGNER_WEEKS_AHEAD + 1),
+    ).order_by("-lesson_date")
+    weeks: dict = {}
+    for plan in _signed_by_them(membership, rows):
+        week = weeks.setdefault(week_of(plan.lesson_date), {"plans": 0, "signed": 0, "classes": {}})
+        week["plans"] += 1
+        week["signed"] += plan.state == LessonPlanState.APPROVED
+        academic_class = plan.class_subject.academic_class
+        entry = week["classes"].setdefault(academic_class.id, {
+            "id": str(academic_class.id), "name": academic_class.name, "section": academic_class.section,
+            "order": (academic_class.level_order, academic_class.name.casefold()), "plans": 0,
+        })
+        entry["plans"] += 1
+    return [
+        {
+            "week": monday.isoformat(),
+            "plans": week["plans"],
+            "signed": week["signed"],
+            "classes": [
+                {key: value for key, value in item.items() if key != "order"}
+                for item in sorted(week["classes"].values(), key=lambda item: item["order"])
+            ],
+        }
+        for monday, week in sorted(weeks.items(), reverse=True)
+    ]
+
+
+def signer_plans(membership, *, week: date, class_id: str | None = None) -> tuple[list, str]:
+    """Every plan this person signs for the week of that day, from every teacher, class by class, and what the
+    PDF is called; only one class's when a class is named."""
+    from .signing import _rows
+
+    start = week_of(week)
+    rows = _rows(membership.school).filter(lesson_date__gte=start, lesson_date__lte=start + timedelta(days=6))
+    if class_id:
+        try:
+            rows = rows.filter(class_subject__academic_class_id=uuid.UUID(str(class_id)))
+        except ValueError:
+            raise NothingToPrint("There is no such class here.") from None
+    plans = sorted(_signed_by_them(membership, rows), key=_class_order)
+    if not plans:
+        raise NothingToPrint("There are no plans for you to sign that week." if not class_id
+                             else "There are no plans of that class for you to sign that week.")
+    if len(plans) > MAX_PLANS_PER_PDF:
+        raise NothingToPrint(f"That is more than {MAX_PLANS_PER_PDF} plans. Print one class at a time.")
+    title = f"Lesson plans for the week of {start.day} {start:%B %Y}"
+    if class_id:
+        title += f", {plans[0].class_subject.academic_class.name}"
     return plans, title
 
 
@@ -176,7 +255,9 @@ def _plan_page(plan, review, header_html: str, pictures: dict, *, first: bool) -
             f'<table class="facts">{rows}</table>{parts}{_signature(plan, review, pictures)}</article>')
 
 
-def _contents(plans, decisions, title: str, header_html: str) -> str:
+def _contents(plans, decisions, title: str, header_html: str, *, teachers: bool) -> str:
+    from .services import _membership_name
+
     signed = sum(1 for plan in plans if plan.state == LessonPlanState.APPROVED)
     rows = []
     for plan in plans:
@@ -184,14 +265,16 @@ def _contents(plans, decisions, title: str, header_html: str) -> str:
         state = ("Signed by " + escape(review.signer_name)) if plan.state == LessonPlanState.APPROVED and review else (
             "Not signed yet"
         )
+        teacher = f"<td>{escape(_membership_name(plan.author_membership))}</td>" if teachers else ""
         rows.append(
             f"<tr><td>{plan.lesson_date:%a %d %b}</td><td>{escape(plan.class_subject.academic_class.name)}</td>"
-            f"<td>{escape(plan.class_subject.subject.name)}</td><td>{escape(plan.curriculum_topic.title)}</td>"
+            f"<td>{escape(plan.class_subject.subject.name)}</td>{teacher}<td>{escape(plan.curriculum_topic.title)}</td>"
             f"<td class=\"{'ok' if plan.state == LessonPlanState.APPROVED else 'not'}\">{state}</td></tr>"
         )
+    heads = "<th>Date</th><th>Class</th><th>Subject</th>" + ("<th>Teacher</th>" if teachers else "")
     return (f'<article class="contents">{header_html}<div class="title">{escape(title)}</div>'
             f'<div class="count">{len(plans)} plans · {signed} signed · {len(plans) - signed} not signed yet</div>'
-            f'<table class="list"><tr><th>Date</th><th>Class</th><th>Subject</th><th>Topic</th><th>Signature</th></tr>'
+            f'<table class="list"><tr>{heads}<th>Topic</th><th>Signature</th></tr>'
             f'{"".join(rows)}</table></article>')
 
 
@@ -234,13 +317,14 @@ td.ok { color: #1B5E20; } td.not { color: #B3261E; font-weight: bold; }
 """
 
 
-def build(school, plans, *, title: str) -> str:
+def build(school, plans, *, title: str, teachers: bool = False) -> str:
+    """The pages as HTML. ``teachers`` adds each plan's teacher to the first page, for plans from many teachers."""
     header_html = _header(shared.school_header(school, logo_mm=17))
     decisions = _decisions(plans)
     pictures: dict = {}
     body = []
     if len(plans) > 1:
-        body.append(_contents(plans, decisions, title, header_html))
+        body.append(_contents(plans, decisions, title, header_html, teachers=teachers))
     for plan in plans:
         body.append(_plan_page(plan, decisions.get(plan.id), header_html, pictures, first=not body))
     # Written into the stylesheet, so nothing that could end a CSS string or the <style> element.
@@ -250,9 +334,9 @@ def build(school, plans, *, title: str) -> str:
             f"<body>{''.join(body)}</body></html>")
 
 
-def make(school, plans, *, title: str) -> bytes:
+def make(school, plans, *, title: str, teachers: bool = False) -> bytes:
     """The PDF. Raises RendererUnavailable when this server cannot make one."""
-    return shared.html_to_pdf(build(school, plans, title=title))
+    return shared.html_to_pdf(build(school, plans, title=title, teachers=teachers))
 
 
 def file_name(words: str) -> str:
