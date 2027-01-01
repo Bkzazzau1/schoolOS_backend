@@ -25,6 +25,8 @@ OWNER = workspace(
         ("appearance", "School Appearance"),
         # The brand kit, report card designs and (later) print orders (apps/designs).
         ("printing", "SkulGen Print"),
+        # Question papers waiting for the owner's approval, and the approved ones (apps/papers).
+        ("question-papers", "Question Papers"),
         ("school-life", "School Life"),
         ("fingerprint", "Fingerprint Reader"),
         ("transferverify", "TransferVerify", "sensitive"),

@@ -131,6 +131,8 @@ TEACHER = workspace(
         ("assessments", "Assessments"),
         ("class-teacher", "Class Teacher"),
         ("cbt", "CBT Practice"),
+        # Setting test and examination papers (apps/papers).
+        ("question-papers", "Question Papers"),
         ("learning-progress", "Learning Progress"),
         ("students", "Students"),
         ("excursions", "Excursions"),

@@ -47,19 +47,28 @@ def available() -> bool:
     return True
 
 
+#: The four faces of Noto Sans SkulGen prints with (italic is used by question papers, apps/papers).
+_FACES = (
+    (400, "normal", "NotoSans-Regular.ttf"),
+    (700, "normal", "NotoSans-Bold.ttf"),
+    (400, "italic", "NotoSans-Italic.ttf"),
+    (700, "italic", "NotoSans-BoldItalic.ttf"),
+)
+
+
 def font_faces() -> str:
     """The @font-face rules every document's stylesheet starts with."""
     rules = []
-    for weight, name in ((400, "NotoSans-Regular.ttf"), (700, "NotoSans-Bold.ttf")):
+    for weight, style, name in _FACES:
         rules.append(
-            '@font-face { font-family: "SkulGen Noto Sans"; font-weight: %d; font-style: normal; src: url("%s"); }'
-            % (weight, (FONTS_DIR / name).as_uri())
+            '@font-face { font-family: "SkulGen Noto Sans"; font-weight: %d; font-style: %s; src: url("%s"); }'
+            % (weight, style, (FONTS_DIR / name).as_uri())
         )
     return "\n".join(rules)
 
 
 def _fetcher_class(weasyprint):
-    allowed_files = {(FONTS_DIR / name).as_uri() for name in ("NotoSans-Regular.ttf", "NotoSans-Bold.ttf")}
+    allowed_files = {(FONTS_DIR / name).as_uri() for _weight, _style, name in _FACES}
 
     class OnlyOurOwn(weasyprint.urls.URLFetcher):
         def fetch(self, url, headers=None):

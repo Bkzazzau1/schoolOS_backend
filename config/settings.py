@@ -68,6 +68,7 @@ INSTALLED_APPS = [
     "apps.structure",
     "apps.designs",
     "apps.printing",
+    "apps.papers",
     "apps.payroll",
     "apps.concessions",
     "apps.financeledger",

@@ -4,7 +4,9 @@
 format, publishing and versions; then the server's report card PDF with WeasyPrint, issued copies and the public QR
 check; then the app's brand kit and design screens with live preview, its renderer reading the published design, and
 the official PDF when online; then correcting a released card; then orders on the server, with placeholder prices
-(`apps/printing`); then paying for them; then the console order board and the printer portal; then the app's order screens; see `docs/contracts/design-format.md` and `docs/contracts/print-orders.md`).** The rest is planned. This is the brief
+(`apps/printing`); then paying for them; then the console order board and the printer portal; then the app's order screens; then question papers on the server
+(`apps/papers`); see `docs/contracts/design-format.md`, `docs/contracts/print-orders.md` and
+`docs/contracts/question-papers.md`).** The rest is planned. This is the brief
 for building it, written against the code as it stood on
 31 December 2026 (backend `975e684`, app `6f2f8cc`).
 
@@ -358,7 +360,7 @@ rather than uploading a finished file, so the school's papers look alike and the
   graph box.
 - **Maths:** a row of buttons inserts a fraction, power, subscript, square or other root, ×, ÷, ±, ≤, ≥, ≠, π, θ, degrees,
   angle, triangle, vector, sum and the like, with a live preview, so a teacher never types code. It is stored as TeX
-  between `$` signs. The app draws it with a Dart TeX renderer; the server draws it as vector shapes inside the PDF,
+  between `\(` and `\)` (so a dollar sign in a money question stays a dollar sign). The app draws it with a Dart TeX renderer; the server draws it as vector shapes inside the PDF,
   so fractions and roots print as in a textbook. Chemistry (H₂O, arrows) uses the same.
 - **What comes out:**
   - the question paper, with the school's header from the brand kit, candidate lines, the instructions box, "Page 1
@@ -455,6 +457,19 @@ price, pupils to fix or leave out, files to open, payment (SkulGen's Paystack ch
 transfer with its proof), delivery, a problem to report, and history. Every button is one the server's `may` allows,
 and the server checks again. A principal with `printing.order` reaches the orders from My Duties; whoever holds
 `printing.pay` (the finance officer) from the Finance Office dashboard, and sees no pupils, files or history.
+
+**As built: question papers on the server** (`apps/papers`, 1 January 2027; `docs/contracts/question-papers.md`).
+- Setting a paper: sections, the six question types, marks in halves added up by the server, tables and pictures.
+- Maths: written as TeX from an allowed list and drawn in the PDF as vector shapes (ziamath).
+- Review: by the owner, the principal (Secondary), a section head (their stage) or whoever holds `papers.approve`.
+  Nobody reviews their own paper, and approval is of the version seen.
+- Secrecy: papers and bank questions are sealed with the vault key. They are not synced, and not in the console or
+  admin. Every PDF made is recorded, and notices name no subject.
+- Question bank: hidden from other teachers until the exam has been sat.
+- PDFs: the paper and the marking scheme, with "Turn over" and "End of paper". Drafts are marked "DRAFT: NOT APPROVED".
+- The print font gained Noto Sans Italic and Bold Italic.
+- The new screens `teacher.question-papers` and `owner.question-papers` are in the access catalog. The app's screens
+  are next.
 
 **Question papers** (10.1), agreed on 1 January 2027, come after step 9 and before step 10: setting papers with maths
 and pictures, the marking scheme, approval, the question bank and the PDF the school prints itself. Then step 10, so

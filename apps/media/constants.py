@@ -93,6 +93,7 @@ CATEGORY_MAX_BYTES = {
     "brand_mark": 2 * 1024 * 1024,
     "print_payment_proof": 10 * 1024 * 1024,
     "print_quality_photo": 8 * 1024 * 1024,
+    "question_picture": 8 * 1024 * 1024,
 }
 
 #: The mime types a media type accepts, each mapped to the file extension SkulGen stores it under (never the
@@ -166,6 +167,8 @@ CATEGORIES = {
     "print_payment_proof": MediaType.DOCUMENT,
     # The photo a partner printer takes at the quality check (apps/printing/production.py)
     "print_quality_photo": MediaType.IMAGE,
+    # A diagram, map or photo in a question paper (apps/papers)
+    "question_picture": MediaType.IMAGE,
     # Messaging (registered ahead of the feature that will use it, per the brief's "ready for... Messaging")
     "message_attachment": MediaType.IMAGE,
 }

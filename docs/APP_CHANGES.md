@@ -113,6 +113,24 @@ A known gap: if someone loses access to a record, their device keeps its old cop
    `print_order_dispatched` opens the order (`data.orderId`).
 4. Add the `owner.printing` and `administrator.printing` screens in step with the server's access catalog. **Done.**
 
+## J. Question papers (`contracts/question-papers.md`, `features/print.md` 10.1) (server built 1 January 2027)
+
+1. A Question Papers screen for teachers (`teacher.question-papers`):
+   - their papers, and a new one for a class subject they teach
+   - the editor: sections, the six question types, marks, tables, pictures, answer space and syllabus topics
+   - a live preview that draws the maths
+   - send for review, see what is missing (`problems`) and the reviewer's reason
+   - download the paper and the marking scheme
+2. Maths buttons that insert TeX from the allowed list (fraction, power, root, ×, ÷, ±, ≤, ≥, π, θ, degrees, angle,
+   vector, chemistry...). A Dart TeX renderer draws the preview; the teacher never types code.
+3. A Question Papers screen for the owner (`owner.question-papers`), and a "Question papers to review" entry in My
+   Duties for the principal, section heads and whoever holds `papers.approve` (a new duty for Jobs & Delegation,
+   "Approve question papers"). On it they approve, send back with a reason, reopen, and download.
+4. The question bank: reuse a question, copying its pictures to the new paper. Send a multiple-choice question to a
+   CBT test, and start a paper from a CBT test.
+5. Notifications `question_paper_review`, `question_paper_approved` and `question_paper_returned` open the paper
+   (`data.paperId`).
+
 ## Suggested order
 
 A1 to A3 first (nothing works without sending and downloading), then A4 to A7, then C (people can only sign in through an
