@@ -83,7 +83,7 @@ def school_look(school, design: dict) -> Look:
     if logo_bytes and settings["header"]["logo"]:
         logo = pictures.data_uri(logo_bytes, max_side=pictures.pixels_for(template.header_logo_mm))
     if logo_bytes and settings["watermark"] == "logo":
-        watermark = pictures.data_uri(logo_bytes, max_side=pictures.pixels_for(templates.WATERMARK_LOGO_MM, 150))
+        watermark = pictures.data_uri(logo_bytes, max_side=pictures.pixels_for(templates.watermark_mm(design["product"]), 150))
 
     marks = {mark["id"]: mark for mark in kit.get("marks", [])}
     signatures, used = [], []

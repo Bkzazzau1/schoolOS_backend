@@ -15,6 +15,15 @@
   and optional subject and copies (1 to 3 each); extra is the answer sheet's extra sheet. The owner, the
   administrator and the principal (the principal for secondary classes, as for report cards). Named answer booklets
   carry new booklet numbers, given in the X-Booklet-Numbers header as "first-last".
+- POST schools/<id>/designs/id-cards/check/   {"registrationIds": [...]} or {"studentIds": [...]}
+  What printing these pupils' ID cards would do now: how many cards are the pupils' current ones already, how many
+  change (their older cards stop being valid) and how many are new, and how many have no photograph.
+- POST schools/<id>/designs/id-cards/pdf/     the same, with "layout": "sheet" or "single", and "replace": true to
+  replace lost cards
+  The pupils' ID cards (id_cards.py), each with its own QR code, at most id_cards.MAX_CARDS at once. The headers
+  X-Cards, X-Cards-Issued, X-Cards-Replaced and X-Cards-Without-Photo say what happened. Needs the paid-plan feature
+  "student_id_cards" once SkulGen's locks are on.
+  Both: the owner and the administrator (with SkulGen Print).
 
 All answer 503 when this server cannot make PDFs.
 """
@@ -30,9 +39,11 @@ from apps.core.errors import Rejected
 from apps.core.permissions import require_membership
 from apps.media.storage.base import MediaStorageError
 
-from . import format as design_format, issuing, look as school_look, pdf, report_card_html, sample, sheets, sources
+from . import (
+    format as design_format, id_cards, issuing, look as school_look, pdf, report_card_html, sample, sheets, sources,
+)
 from .access import require_print
-from .constants import DESIGN_READERS
+from .constants import DESIGN_EDITORS, DESIGN_READERS
 from .handlers import sees_design
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9 ._-]+")
@@ -84,6 +95,8 @@ class DesignPreviewView(APIView):
             return Response({"code": "rejected", "message": rejected.message}, status=422)
         if not pdf.available():
             return _cannot_make()
+        if design["product"] == id_cards.KIND:
+            return _pdf(id_cards.preview(membership.school, design), "Design preview")
         if design["product"] != "report_card":
             return _pdf(sheets.preview(membership.school, design), "Design preview")
         look = school_look.school_look(membership.school, design)
@@ -112,4 +125,56 @@ class SheetPdfView(APIView):
         response["X-Sheet-Pages"] = str(made.pages)
         if made.first_serial:
             response["X-Booklet-Numbers"] = f"{made.first_serial}-{made.last_serial}"
+        return response
+
+
+def _id_list(value, label: str) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(item, str) and 0 < len(item) <= 128 for item in value):
+        raise Rejected(f"{label} must be a list of ids.")
+    return value
+
+
+def _id_card_pupils(membership, body) -> list:
+    if not isinstance(body, dict):
+        raise Rejected("Send the pupils to print ID cards for.")
+    return id_cards.pupils_for(
+        membership, registration_ids=_id_list(body.get("registrationIds"), "registrationIds"),
+        student_ids=_id_list(body.get("studentIds"), "studentIds"),
+    )
+
+
+class IdCardCheckView(APIView):
+    def post(self, request, school_id):
+        membership = require_print(request, school_id, DESIGN_EDITORS)
+        try:
+            return Response(id_cards.check(membership, _id_card_pupils(membership, request.data)))
+        except Rejected as rejected:
+            return Response({"code": "rejected", "message": rejected.message}, status=422)
+
+
+class IdCardPdfView(APIView):
+    def post(self, request, school_id):
+        from apps.billing.premium_access import STUDENT_ID_CARDS, enforce_premium
+
+        membership = require_print(request, school_id, DESIGN_EDITORS)
+        enforce_premium(membership.school, code=STUDENT_ID_CARDS)
+        body = request.data if isinstance(request.data, dict) else {}
+        replace = body.get("replace", False)
+        if not isinstance(replace, bool):
+            return Response({"code": "rejected", "message": "replace must be true or false."}, status=422)
+        try:
+            pupils = _id_card_pupils(membership, request.data)
+            made = id_cards.make(membership, pupils, layout=body.get("layout") or "sheet", replace=replace)
+        except Rejected as rejected:
+            return Response({"code": "rejected", "message": rejected.message}, status=422)
+        except pdf.RendererUnavailable:
+            return _cannot_make()
+        name = f"ID card - {pupils[0].name}" if len(pupils) == 1 else "Student ID cards"
+        response = _pdf(made.data, name)
+        response["X-Cards"] = str(made.cards)
+        response["X-Cards-Issued"] = str(made.issued)
+        response["X-Cards-Replaced"] = str(made.replaced)
+        response["X-Cards-Without-Photo"] = str(made.without_photo)
         return response

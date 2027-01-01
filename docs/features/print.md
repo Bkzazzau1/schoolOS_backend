@@ -6,7 +6,8 @@ check; then the app's brand kit and design screens with live preview, its render
 the official PDF when online; then correcting a released card; then orders on the server, with placeholder prices
 (`apps/printing`); then paying for them; then the console order board and the printer portal; then the app's order screens; then question papers on the server
 and in the app (`apps/papers`, `lib/features/papers`); then step 10's exam sheets on the server (designs, blank and
-named PDFs, booklet numbers, a paper's objective sheet, and ordering them from SkulGen Print); see `docs/contracts/design-format.md`, `docs/contracts/print-orders.md` and
+named PDFs, booklet numbers, a paper's objective sheet, and ordering them from SkulGen Print); then student ID card
+designs on the server (issued cards with their own QR code, the A4 sheet and the card-printer file); see `docs/contracts/design-format.md`, `docs/contracts/print-orders.md` and
 `docs/contracts/question-papers.md`).** The rest is planned. This is the brief
 for building it, written against the code as it stood on
 31 December 2026 (backend `975e684`, app `6f2f8cc`).
@@ -197,6 +198,14 @@ The printer's job sheet states size, paper, binding and pages. Prices are placeh
 print a home address; use the school's phone for lost cards. The QR code has its own token and shows only valid, expired or
 cancelled, and the school. Issuing a replacement cancels the old card. Keep `student_id_cards` as the paid-plan check.
 Keep the A4 sheet for schools that print their own, and add a one-card-per-page file with bleed for plastic card printers.
+
+*As built (1 January 2027), with the owner's choices of that day:* the QR check also shows the pupil's full name
+(never the photograph, class or numbers), and each design has an expiry date the school picks (`expiresOn`, needed to
+publish). A pupil keeps the same card, and QR code, while nothing on it changes; a change gives a new card and the
+older one shows "replaced"; replacing a lost card makes the older one "cancelled"; a card past its date shows
+"expired". Each section may have its own design; across or upright; a back with the school's own address and
+contacts. Plastic cards can be ordered from SkulGen Print (placeholder prices): they are "not valid yet" until the
+order is delivered. See design-format.md "Student ID card settings".
 
 **School files.** A cover made from the brand kit, always with a proof the school approves before production.
 

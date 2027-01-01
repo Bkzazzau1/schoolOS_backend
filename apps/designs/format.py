@@ -21,8 +21,9 @@ from apps.core.errors import Rejected
 from . import templates
 
 FORMAT = 1
-#: The report card, then the exam sheets (sheet_format.SHEET_PRODUCTS, repeated here so this module stands alone).
-PRODUCTS = ("report_card", "answer_booklet", "answer_sheet", "objective_sheet", "graph_sheet")
+#: The report card, the exam sheets (sheet_format.SHEET_PRODUCTS) and the student ID card, repeated here so this
+#: module stands alone.
+PRODUCTS = ("report_card", "answer_booklet", "answer_sheet", "objective_sheet", "graph_sheet", "id_card")
 
 _COLOUR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 MARK_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
@@ -51,6 +52,10 @@ def normalize(document: Any, *, product: str | None = None) -> dict:
     defaults = copy.deepcopy(dict(template.defaults))
     if template.product == "report_card":
         checked = _report_card(settings, defaults)
+    elif template.product == "id_card":
+        from . import id_card_format
+
+        checked = id_card_format.settings(settings, defaults)
     else:
         from . import sheet_format
 

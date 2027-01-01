@@ -132,3 +132,42 @@ def sheet_roster(membership, term_id: str, class_id: str) -> SheetRoster:
 
         raise Rejected("Named sheets cannot be made on this server.")
     return _sheet_roster[0](membership, term_id, class_id)
+
+
+# -- student ID cards: the pupils ----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class IdCardPupil:
+    """What a pupil's ID card shows, and nothing more: never their health, family, fees, date of birth or address."""
+    #: The pupil's own id on the server (what an issued card is a copy of).
+    student_id: str
+    name: str
+    class_name: str
+    #: The class's stage ("Primary"), which picks the design the card prints with.
+    section: str
+    admission_number: str
+    student_code: str
+    #: The pupil's passport photograph (PNG or JPEG), when there is one and this person may see it.
+    passport: bytes | None = field(default=None, repr=False)
+
+
+#: (membership, registration ids, student ids) -> the pupils, in the order asked for. Only pupils at the school now,
+#: whom this membership may see. Raises Rejected naming any it cannot give.
+IdCardReader = Callable[..., list[IdCardPupil]]
+
+_id_card_reader: list[IdCardReader] = []
+
+
+def register_id_card_reader(reader: IdCardReader) -> None:
+    if _id_card_reader:
+        raise ValueError("An ID card reader is already registered.")
+    _id_card_reader.append(reader)
+
+
+def id_card_pupils(membership, *, registration_ids=(), student_ids=()) -> list[IdCardPupil]:
+    if not _id_card_reader:
+        from apps.core.errors import Rejected
+
+        raise Rejected("ID cards cannot be made on this server.")
+    return _id_card_reader[0](membership, registration_ids=tuple(registration_ids), student_ids=tuple(student_ids))

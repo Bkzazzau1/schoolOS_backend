@@ -9,11 +9,13 @@ import binascii
 import io
 from dataclasses import dataclass
 
+from django.utils import timezone
+
 from PIL import Image, UnidentifiedImageError
 
 from apps.sync.models import SyncRecord
 
-from . import brand_kit, colours, templates
+from . import brand_kit, colours, id_card_format, templates
 from .constants import APPEARANCE, APPEARANCE_ID, PRINTABLE_IMAGE_TYPES
 from .handlers import section_record
 
@@ -47,15 +49,25 @@ def problems(school, design: dict, *, section: str | None) -> list[Problem]:
     found += _logo_problems(school, settings, template, appearance)
 
     header = settings["header"]
+    # An ID card's address and contacts print on its back, for whoever finds a lost card.
+    back = settings.get("back", {}) if design["product"] == id_card_format.PRODUCT else {}
+    where = " on the back" if back else ""
     if header["motto"] and not kit.get("motto"):
         found.append(Problem("motto_missing", "Add the school's motto to the brand kit, or turn the motto off."))
-    if header["address"] and not kit.get("address"):
-        found.append(Problem("address_missing", "Add the school's address to the brand kit, or turn the address off."))
-    if header["contacts"] and not any(kit.get(key) for key in ("phone", "email", "website")):
+    if (header.get("address") or (back.get("show") and back.get("address"))) and not kit.get("address"):
+        found.append(Problem(
+            "address_missing", f"Add the school's address to the brand kit, or turn the address off{where}.",
+        ))
+    if (header.get("contacts") or (back.get("show") and back.get("contacts"))) \
+            and not any(kit.get(key) for key in ("phone", "email", "website")):
         found.append(Problem(
             "contacts_missing",
-            "Add a phone number, email or website to the brand kit, or turn the contacts off.",
+            f"Add a phone number, email or website to the brand kit, or turn the contacts off{where}.",
         ))
+    if design["product"] == id_card_format.PRODUCT:
+        problem = id_card_format.expiry_problem(settings["expiresOn"], timezone.localdate())
+        if problem:
+            found.append(Problem("expiry_missing" if settings["expiresOn"] is None else "expiry_wrong", problem))
 
     marks = {mark["id"]: mark for mark in kit.get("marks", [])}
     for signature in settings.get("signatures", []):
@@ -109,7 +121,7 @@ def _logo_problems(school, settings: dict, template, appearance: dict) -> list[P
     if settings["header"]["logo"]:
         wanted.append(("header", template.header_logo_mm, MIN_LOGO_DPI))
     if settings["watermark"] == "logo":
-        wanted.append(("watermark", templates.WATERMARK_LOGO_MM, MIN_WATERMARK_DPI))
+        wanted.append(("watermark", templates.watermark_mm(template.product), MIN_WATERMARK_DPI))
     if not wanted:
         return []
 

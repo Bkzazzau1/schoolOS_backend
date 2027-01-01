@@ -96,7 +96,7 @@ A known gap: if someone loses access to a record, their device keeps its old cop
 1. Brand kit and design screens with live preview. **Report cards: done.** Exam sheets, memos, ID cards and school
    files come later.
 2. Read the school's published design in place of the fixed layout, use the server's PDF when online, and keep printing
-   on the device when offline. **`report_card_pdf.dart`: done.** `student_id_card_pdf.dart` is still to do.
+   on the device when offline. **`report_card_pdf.dart`: done.** ID cards: see item 6.
 3. Order, approve, pay and follow a print order. These need a connection; only drafts are kept on the device.
    **Done in step 9**, on the server's endpoints (`contracts/print-orders.md`): an Orders tab on the owner's and
    administrator's SkulGen Print screen; a "SkulGen Print orders" entry in My Duties for a principal with
@@ -120,6 +120,13 @@ A known gap: if someone loses access to a record, their device keeps its old cop
    sets each), and the section's design for blank ones. Never show a choice with `setBy: "design"` (a booklet's
    pages). The order shows `sheet` (its booklet numbers once the files are made) and each file's `runs` and numbers;
    the pack labels file is one of the files.
+6. Student ID cards (print.md 5, `contracts/design-format.md` "Student ID card settings"). The server side is built
+   (1 January 2027). The app needs: the ID card design screen (product `id_card`: orientation, photo and its side,
+   fields, the expiry date, the back, one signature); printing cards from the server when online
+   (`POST designs/id-cards/check/` first, to say how many pupils' cards change, then `POST designs/id-cards/pdf/`
+   with the pupils' registration ids, at most 100 a call, `layout` sheet or single), and "Replace a lost card" on a
+   pupil's profile (`replace: true`); offline, the present device layout without a QR code. Ordering plastic cards
+   comes with the print orders (`contracts/print-orders.md`).
 
 ## J. Question papers (`contracts/question-papers.md`, `features/print.md` 10.1) (**done**: server and app, 1 January 2027)
 

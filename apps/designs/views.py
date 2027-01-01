@@ -24,7 +24,7 @@ from rest_framework.views import APIView
 
 from apps.core.errors import Rejected
 
-from . import checks, format as design_format, services, sheet_format, templates
+from . import checks, format as design_format, id_card_format, id_card_html, id_cards, services, sheet_format, templates
 from .access import require_print
 from .constants import DESIGN_READERS, PUBLISHERS
 from .handlers import parse_design_id, sees_design
@@ -90,6 +90,16 @@ class TemplatesView(APIView):
                     "minQuestions": sheet_format.MIN_QUESTIONS,
                     "maxQuestions": sheet_format.MAX_QUESTIONS,
                     "maxMarksRows": dict(sheet_format.MAX_MARKS_ROWS),
+                },
+                "idCards": {
+                    "orientations": list(id_card_format.ORIENTATIONS),
+                    "photoPositions": list(id_card_format.PHOTO_POSITIONS),
+                    "watermarks": list(id_card_format.WATERMARKS),
+                    "maxSignatures": id_card_format.MAX_SIGNATURES,
+                    "maxYears": id_card_format.MAX_YEARS,
+                    "watermarkLogoMm": templates.ID_CARD_WATERMARK_MM,
+                    "maxCards": id_cards.MAX_CARDS,
+                    "layouts": list(id_card_html.LAYOUTS),
                 },
             },
         })

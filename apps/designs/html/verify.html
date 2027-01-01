@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="same-origin">
-  <title>Report card check · SkulGen</title>
+  <title>{% if card %}ID card check{% else %}Report card check{% endif %} · SkulGen</title>
   <style>
     :root { --navy: #082D5B; --teal: #00C896; --ink: #172B4D; --muted: #5E6C84; }
     body { font-family: system-ui, sans-serif; background: #F4F7FB; color: var(--ink); margin: 0; }
@@ -14,10 +14,12 @@
     main { max-width: 34rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
     .card { background: #fff; border-radius: .75rem; padding: 1.25rem; box-shadow: 0 1px 3px rgba(8,45,91,.14); }
     .card.valid { border-top: 6px solid #0B7A4B; }
-    .card.replaced, .card.cancelled, .card.unknown, .card.busy { border-top: 6px solid #B3261E; }
+    .card.replaced, .card.cancelled, .card.unknown, .card.busy, .card.expired { border-top: 6px solid #B3261E; }
+    .card.pending { border-top: 6px solid #B26A00; }
     h1 { font-size: 1.35rem; margin-top: 0; }
     .valid h1 { color: #0B7A4B; }
-    .replaced h1, .cancelled h1, .unknown h1 { color: #B3261E; }
+    .replaced h1, .cancelled h1, .unknown h1, .expired h1 { color: #B3261E; }
+    .pending h1 { color: #8A5200; }
     dl { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1rem; margin: 1.2rem 0 0; }
     dt { color: var(--muted); }
     dd { margin: 0; font-weight: 600; }
@@ -30,7 +32,15 @@
   <div class="card {{ state }}">
     <h1>{{ heading }}</h1>
     <p>{{ text }}</p>
-    {% if school %}<dl>
+    {% if card %}<dl>
+      <dt>School</dt><dd>{{ school }}</dd>
+      <dt>Pupil</dt><dd>{{ pupil }}</dd>
+      <dt>Valid until</dt><dd>{{ expires }}</dd>
+      <dt>Issued</dt><dd>{{ issued }}</dd>
+    </dl>
+    <p class="hint">Check that the name and the photograph on the card match the pupil carrying it, and that the school
+      and the date on the card are the ones shown here.</p>
+    {% elif school %}<dl>
       <dt>School</dt><dd>{{ school }}</dd>
       <dt>Session</dt><dd>{{ session }}</dd>
       <dt>Term</dt><dd>{{ term }}</dd>

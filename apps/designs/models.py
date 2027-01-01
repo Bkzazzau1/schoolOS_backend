@@ -50,18 +50,24 @@ class IssuedDocument(models.Model):
     The same report card, at the same version, with the same design and look, is issued once: printing it again
     gives back the same file. When the card is reopened for correction, every copy of it becomes `replaced` at once;
     when a newer version of the card is issued, the copies of its earlier versions do too.
+
+    A student ID card (kind "id_card", id_cards.py) is a copy of what a pupil's card shows: its subject is the pupil,
+    and each new card of theirs has the next number as its version. No PDF is kept: cards are drawn many to a page.
+    A plastic card ordered from SkulGen Print is `pending` until the order is delivered, and only then valid.
     """
 
     class Status(models.TextChoices):
         VALID = "valid", "Valid"
         REPLACED = "replaced", "Replaced by a newer copy"
         CANCELLED = "cancelled", "Cancelled"
+        PENDING = "pending", "Not valid until it is delivered"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
-    #: What it is: "report_card".
+    #: What it is: "report_card" or "id_card".
     kind = models.CharField(max_length=32)
-    #: The id of what it is a copy of (the report card's id) and that record's own version when it was issued.
+    #: The id of what it is a copy of (the report card's id, the pupil's id) and that record's own version when it
+    #: was issued (a report card's version, the number of a pupil's card).
     subject_id = models.CharField(max_length=128)
     subject_version = models.PositiveIntegerField()
     #: The published design version it was drawn with; None when the school had none (the template's own design).

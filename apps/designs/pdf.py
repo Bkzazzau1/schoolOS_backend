@@ -95,6 +95,14 @@ def html_to_pdf(html: str) -> bytes:
     return document.write_pdf(**options)
 
 
+def htmls_to_pdf(htmls: list[str]) -> bytes:
+    """One PDF of several documents, each laid out with its own page size and styles (ID cards of two designs)."""
+    if len(htmls) == 1:
+        return html_to_pdf(htmls[0])
+    documents = [render(html) for html in htmls]
+    return documents[0].copy([page for document in documents for page in document.pages]).write_pdf()
+
+
 def render(html: str):
     """The laid-out document (WeasyPrint's own), for tests that look at where each piece of text landed."""
     document, options = _prepared(html)

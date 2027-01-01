@@ -24,8 +24,13 @@ class Template:
     defaults: MappingProxyType = field(repr=False)
 
 
-#: How large a watermark logo prints (its longer side), whichever template.
+#: How large a watermark logo prints (its longer side), whichever template; smaller on an ID card.
 WATERMARK_LOGO_MM = 110.0
+ID_CARD_WATERMARK_MM = 32.0
+
+
+def watermark_mm(product: str) -> float:
+    return ID_CARD_WATERMARK_MM if product == "id_card" else WATERMARK_LOGO_MM
 
 
 def _report_card_defaults(**changes) -> MappingProxyType:
@@ -142,8 +147,53 @@ _SHEET_TEMPLATES = tuple(
     )
 )
 
+#: Student ID cards (print.md 5). The expiry date has no starting value: the school chooses it before publishing.
+ID_CARD_BACK_TEXT = "This card belongs to the school. If you find it, please return it to the school or call the number below."
+
+
+def id_card_defaults() -> MappingProxyType:
+    """The starting value of every setting of a student ID card (see id_card_format.py for what each may be)."""
+    return MappingProxyType({
+        "mainColour": None,
+        "accentColour": None,
+        "title": "Student ID Card",
+        "orientation": "landscape",
+        "header": {"logo": True, "motto": False},
+        "watermark": "none",
+        "photo": True,
+        "photoPosition": "left",
+        "fields": {"class": True, "admissionNumber": True, "studentCode": False},
+        "expiresOn": None,
+        "back": {"show": True, "address": True, "contacts": True},
+        "backText": ID_CARD_BACK_TEXT,
+        "signatures": [],
+    })
+
+
+_ID_CARD_TEMPLATES = (
+    Template(
+        key="classic",
+        product="id_card",
+        title="Classic",
+        description="The school's main colour across the top, with the logo beside the school's name.",
+        header_logo_mm=10.0,
+        defaults=id_card_defaults(),
+    ),
+    Template(
+        key="clean",
+        product="id_card",
+        title="Clean",
+        description="A white card, with the school's colour in the name and a thin band along the foot.",
+        header_logo_mm=10.0,
+        defaults=id_card_defaults(),
+    ),
+)
+
 #: Every template, by (product, key): the same key may name a template of each product.
-TEMPLATES = {(template.product, template.key): template for template in (*_REPORT_CARD_TEMPLATES, *_SHEET_TEMPLATES)}
+TEMPLATES = {
+    (template.product, template.key): template
+    for template in (*_REPORT_CARD_TEMPLATES, *_SHEET_TEMPLATES, *_ID_CARD_TEMPLATES)
+}
 
 
 def for_product(product: str) -> list[Template]:

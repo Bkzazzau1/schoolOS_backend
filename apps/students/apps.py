@@ -30,3 +30,10 @@ class StudentsConfig(AppConfig):
 
         # Register cross-domain hooks only after Django has loaded every app.
         from . import signals  # noqa: F401
+
+        # SkulGen Print reads what a pupil's ID card shows through this (apps/designs/sources.py).
+        from apps.designs.sources import register_id_card_reader
+
+        from .print_source import id_card_pupils
+
+        register_id_card_reader(id_card_pupils)

@@ -88,8 +88,8 @@ template `classic` with its starting settings.
 ```
 
 - `format` is the number 1. A reader that meets a format it does not know refuses the design.
-- `product` is `report_card`, or an exam sheet: `answer_booklet`, `answer_sheet`, `objective_sheet` or `graph_sheet`
-  (see "Exam sheet settings"). Each product has its own settings.
+- `product` is `report_card`, an exam sheet: `answer_booklet`, `answer_sheet`, `objective_sheet` or `graph_sheet`
+  (see "Exam sheet settings"), or `id_card` (see "Student ID card settings"). Each product has its own settings.
 - `template` is `classic` (the main colour across the top, the logo beside the school's name) or `clean` (a white
   page, the school's colour in the headings and lines).
 - A setting left out takes its template's starting value. An unknown setting, anywhere, is refused.
@@ -155,6 +155,40 @@ every answer row and the size of the boxes: question n is always in the same spo
 page, the answer area 90 mm from the top), so sheets printed now could be read by a phone's camera later. Only the
 server draws sheets (WeasyPrint); the app shows the server's preview and downloads.
 
+### Student ID card settings
+
+A pupil's identity card (print.md section 5), the bank-card size 85.6 x 53.98 mm (ISO/IEC 7810 ID-1). Both templates,
+`classic` (the main colour across the top) and `clean` (a white card, a thin band along the foot), exist. A design id
+is `id_card` or `id_card:<section id>`.
+
+| Setting | Value | Starting value |
+| --- | --- | --- |
+| `mainColour`, `accentColour` | as for the report card | `null` |
+| `title` | text, 1 to 30 characters, above the pupil's name | `"Student ID Card"` |
+| `orientation` | `"landscape"` (across) or `"portrait"` (upright) | `"landscape"` |
+| `header` | `{"logo", "motto"}`, each true or false | logo on, motto off |
+| `watermark` | `"none"` or `"logo"` (faint, 32 mm) | `"none"` |
+| `photo` | true or false: the passport photograph (a box to paste one into when the pupil has none) | true |
+| `photoPosition` | `"left"` or `"right"`, across cards; an upright card has it in the middle | `"left"` |
+| `fields` | `{"class", "admissionNumber", "studentCode"}`, each true or false | class and admission number on |
+| `expiresOn` | a date, `"2027-07-31"`, or `null` until one is chosen | `null` |
+| `back` | `{"show", "address", "contacts"}`: a back side, with the school's address and contacts from the brand kit for whoever finds a lost card | all on |
+| `backText` | text on the back, at most 240 characters in at most 4 lines | "This card belongs to the school. If you find it, please return it to the school or call the number below." |
+| `signatures` | at most 1 `{"markId", "caption"}` | `[]` |
+
+**Not settings:** the pupil's full name, the expiry date (always printed, "Valid until 31 July 2027"), the QR code (on
+the back, or on the front of a card without a back), the size, and the rule that nothing about a pupil's health,
+family, fees or date of birth, and never a home address, is on a card. Publishing needs `expiresOn` still to come and
+at most 10 years ahead (`expiry_missing`, `expiry_wrong`); cards are not issued once it has passed.
+
+**Issued cards.** Only the server draws cards with a QR code (`apps/designs/id_cards.py`). Each card is an issued
+document of kind `id_card` with its own random token: the same pupil with the same details, photograph, design and
+look keeps the same card when printed again; anything changed gives a new card and the pupil's older cards become
+`replaced`; replacing a lost card cancels the older ones. A plastic card ordered from SkulGen Print is `pending` until
+the order is delivered. The check page (`/verify/<token>/`) shows, as the school's owner chose, the school, the pupil's
+full name, the expiry date and whether the card is valid, expired, replaced, cancelled or not valid yet; never the
+photograph, the class or any number. The app keeps its own card layout (no QR code) for printing offline.
+
 ## 3. Endpoints
 
 All under `/api/v1/schools/<school id>/designs/`, with `?membership=<id>` when the person holds more than one role.
@@ -169,11 +203,15 @@ All under `/api/v1/schools/<school id>/designs/`, with `?membership=<id>` when t
 | `GET sheets/<product>/pdf/?kind=blank` | proprietor, administrator, principal | one blank sheet to photocopy, in the school's design (`&section=<section id>` for a section's own design; optional `&subject=`). A blank booklet's number box is empty |
 | `GET sheets/<product>/pdf/?kind=named&termId=&classId=` | the same, for classes whose report cards they see (the principal: secondary classes) | a copy for every pupil on the class's roster that term, in class-list order, with name, admission number, class and term printed; optional `&subject=` and `&copies=1..3` (each pupil's copies together). A pupil who has left gets none. Named booklets carry new booklet numbers (`X-Booklet-Numbers: 000101-000145`). At most 1200 pages; 422 with what to do when bigger |
 | `GET sheets/answer_sheet/pdf/?kind=extra` | the same | a blank extra sheet with boxes for name, admission number and booklet number |
+| `POST id-cards/check/` `{"registrationIds": [...]}` or `{"studentIds": [...]}` | proprietor, administrator | what printing these pupils' cards would do now: `{"cards", "same", "changed", "new", "withoutPhoto", "expiresOn": [dates]}`; 422 with what to do |
+| `POST id-cards/pdf/` the same, with `"layout": "sheet"` or `"single"` and `"replace": true` for lost cards | the same; the paid-plan feature `student_id_cards` once SkulGen's locks are on | the pupils' cards, each with its own QR code, in the design of each pupil's section. `sheet`: A4 pages of 10 across cards (9 upright) to cut out, each page of fronts followed by its backs as mirror images for printing both sides (flip on the long edge). `single`: one side a page with 3 mm bleed, for card printers. At most 100 cards a call. Headers `X-Cards`, `X-Cards-Issued`, `X-Cards-Replaced`, `X-Cards-Without-Photo`. 422 for a pupil not at the school on the server, not on the person's campus, or a design without a good expiry date |
 
 A design that does not exist, or that is on another campus for someone limited to one, is 404.
 
 `templates/` also gives `limits.sheets`: `bookletPages`, `rulings`, `options`, `grids`, `minQuestions`,
-`maxQuestions`, `maxMarksRows`. `POST preview/` draws a sheet design too, with a sample pupil (a long Hausa and Yoruba
+`maxQuestions`, `maxMarksRows`, and `limits.idCards`: `orientations`, `photoPositions`, `watermarks`, `maxSignatures`,
+`maxYears`, `watermarkLogoMm`, `maxCards`, `layouts`. An ID card design is previewed with a sample pupil, front and
+back side by side. `POST preview/` draws a sheet design too, with a sample pupil (a long Hausa and Yoruba
 name) and booklet number 000123.
 
 **Booklet numbers.** Six digits or more (`000123`), counted for the whole school by the server only, so no two
@@ -197,7 +235,8 @@ activities, because every printed document needs it, and a report card's own PDF
 | `logo_missing` | the logo or a logo watermark is on and the school has no logo |
 | `logo_too_small` | the logo is below 200 dpi where it prints (its longer side over `headerLogoMm`), or below 100 dpi as a watermark (110 mm); the small screen logo is used when there is no print logo |
 | `logo_wrong_type` | the print logo is not a PNG or JPEG |
-| `motto_missing`, `address_missing`, `contacts_missing` | shown in the header but empty in the brand kit |
+| `motto_missing`, `address_missing`, `contacts_missing` | shown in the header (an ID card's address and contacts: on its back) but empty in the brand kit |
+| `expiry_missing`, `expiry_wrong` | an ID card design without an expiry date, or one passed or more than 10 years ahead |
 | `signature_missing` | a signature names a mark no longer in the brand kit |
 | `signature_no_picture`, `signature_wrong_type` | the mark has no ready picture, or it is not a PNG or JPEG |
 
