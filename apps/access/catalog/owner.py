@@ -27,6 +27,8 @@ OWNER = workspace(
         ("printing", "SkulGen Print"),
         # Question papers waiting for the owner's approval, and the approved ones (apps/papers).
         ("question-papers", "Question Papers"),
+        # Lesson plans waiting for the owner's signature, and the signed and returned ones (apps/lesson_delivery).
+        ("lesson-plans", "Lesson Plans"),
         ("school-life", "School Life"),
         ("fingerprint", "Fingerprint Reader"),
         ("transferverify", "TransferVerify", "sensitive"),

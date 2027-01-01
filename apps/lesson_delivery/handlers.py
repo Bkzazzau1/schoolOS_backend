@@ -7,6 +7,7 @@ from apps.schools.models import Role
 from apps.sync.registry import EntityHandler, MutationContext
 from apps.timetable.models import TimetableEntry
 
+from . import access
 from .models import LessonPlan, LessonPlanReview, LessonPlanReviewDecision
 from .services import (
     LESSON_DELIVERY_ENTITY,
@@ -84,11 +85,31 @@ class LessonPlanHandler(EntityHandler):
 
 
 class LessonPlanReviewHandler(EntityHandler):
+    """A signer's decision sent through sync. Whoever signs plans (access.py) may send one; signing.py decides
+    whether they may sign that plan."""
+
     entity_type = LESSON_PLAN_REVIEW_ENTITY
     roles = frozenset({Role.PRINCIPAL})
 
+    def authorize(self, ctx: MutationContext) -> None:
+        if ctx.operation == "delete":
+            raise Rejected("This kind of record cannot be deleted.")
+        if not access.may_sign_any(ctx.membership):
+            raise Rejected("Your role may not change this kind of record.")
+
     def visible(self, membership, payload):
-        if membership.role in {Role.PROPRIETOR, Role.ADMINISTRATOR, Role.PRINCIPAL}:
+        if membership.role in {Role.PROPRIETOR, Role.ADMINISTRATOR}:
+            return payload
+        if str(payload.get("reviewerMembershipId") or "") == str(membership.id):
+            return payload
+        plan = payload.get("planSnapshot") or {}
+        writers = {str(plan.get("authorMembershipId") or ""), str(plan.get("submittedByMembershipId") or "")}
+        if access.may_sign_any(membership) and access.may_see_as_signer(
+            membership,
+            section=str(plan.get("section") or ""),
+            class_id=str(plan.get("classId") or ""),
+            writers=writers,
+        ):
             return payload
         return None
 

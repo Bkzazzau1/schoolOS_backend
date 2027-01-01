@@ -21,6 +21,11 @@ def _active_assignments(membership):
     ]
 
 
+def active_assignments(membership) -> list[dict]:
+    """The payloads of this membership's own active job assignments."""
+    return _active_assignments(membership)
+
+
 def has_duty(membership, duty: str) -> bool:
     return any(duty in (payload.get("duties") or []) for payload in _active_assignments(membership))
 

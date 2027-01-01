@@ -1,5 +1,4 @@
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
@@ -16,7 +15,6 @@ from .models import (
     LessonDeliveryRecord,
     LessonDeliveryState,
     LessonPlan,
-    LessonPlanReview,
     LessonPlanReviewDecision,
     LessonPlanState,
 )
@@ -107,6 +105,14 @@ def _effective_teacher(entry, lesson_date):
     return teacher, override
 
 
+def effective_teacher_id(plan):
+    """The membership id of whoever teaches this plan's lesson now, or None."""
+    teacher, override = effective_teacher_for_occurrence(plan.timetable_entry, plan.lesson_date)
+    if override is not None and override.is_cancelled:
+        return None
+    return teacher.id if teacher is not None else None
+
+
 def _state_for_client(value):
     if value == LessonPlanState.NEEDS_CHANGES:
         return "needsChanges"
@@ -185,8 +191,15 @@ def serialize_plan(plan):
         "reviewedAt": plan.reviewed_at.isoformat() if plan.reviewed_at else None,
         "reviewedByMembershipId": str(plan.reviewed_by_id) if plan.reviewed_by_id else None,
         "reviewComment": plan.review_comment,
+        **_signer_facts(plan),
         "updatedAt": plan.updated_at.isoformat(),
     }
+
+
+def _signer_facts(plan):
+    from .signing import signer_facts
+
+    return signer_facts(plan)
 
 
 def serialize_review(review):
@@ -202,6 +215,9 @@ def serialize_review(review):
         "reviewerMembershipId": str(review.reviewer_membership_id),
         "reviewedAt": review.reviewed_at.isoformat(),
         "comment": review.comment,
+        "signed": approved,
+        "signerName": review.signer_name,
+        "signerTitle": review.signer_title,
     }
 
 
@@ -501,54 +517,26 @@ def upsert_plan(*, membership: Membership, payload: dict, publish_sync=True):
         )
     if publish_sync:
         publish_plan(item, actor=membership)
+    if action == "submit":
+        from .signing import tell_signers
+
+        tell_signers(item)
     return item
 
 
-@transaction.atomic
 def review_plan(*, membership: Membership, payload: dict, publish_review_sync=True):
-    if membership.role != Role.PRINCIPAL or not membership.is_active:
-        raise Rejected("Only an active Principal can review Secondary lesson plans.")
-    plan = _plan_for_school(membership.school, payload["planId"])
-    if plan.class_subject.academic_class.section.strip().casefold() != "secondary":
-        raise Rejected("Principal lesson-plan review is limited to Secondary.")
-    if plan.state != LessonPlanState.SUBMITTED:
-        raise Rejected("Only the current submitted lesson-plan version can be reviewed.")
-    if payload["planVersion"] != plan.version:
-        raise Rejected("The lesson plan changed. Reload before reviewing it.")
-    if payload["decision"] == LessonPlanReviewDecision.NEEDS_CHANGES and not payload["comment"].strip():
-        raise Rejected("Explain the changes needed before returning the lesson plan.")
+    """A decision sent through sync (the principal's Approvals screen): the same rules as signing.py."""
+    from .signing import decide
 
-    reviewed_snapshot = serialize_plan(plan)
-    review = LessonPlanReview.objects.create(
-        school=membership.school,
-        external_id=payload["id"],
-        plan=plan,
-        reviewer_membership=membership,
-        plan_version=plan.version,
-        plan_snapshot=reviewed_snapshot,
+    review, _new = decide(
+        membership=membership,
+        plan_id=payload["planId"],
+        review_id=payload["id"],
         decision=payload["decision"],
-        comment=payload["comment"].strip(),
+        version=payload["planVersion"],
+        comment=payload.get("comment") or "",
+        publish_review_sync=publish_review_sync,
     )
-    plan.state = (
-        LessonPlanState.APPROVED
-        if review.decision == LessonPlanReviewDecision.APPROVED
-        else LessonPlanState.NEEDS_CHANGES
-    )
-    plan.reviewed_at = review.reviewed_at
-    plan.reviewed_by = membership
-    plan.review_comment = review.comment
-    plan.save(
-        update_fields=[
-            "state",
-            "reviewed_at",
-            "reviewed_by",
-            "review_comment",
-            "updated_at",
-        ]
-    )
-    if publish_review_sync:
-        publish_review(review, actor=membership)
-    publish_plan(plan, actor=membership)
     return review
 
 

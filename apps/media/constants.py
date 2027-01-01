@@ -95,6 +95,7 @@ CATEGORY_MAX_BYTES = {
     "print_quality_photo": 8 * 1024 * 1024,
     "print_problem_photo": 8 * 1024 * 1024,
     "question_picture": 8 * 1024 * 1024,
+    "personal_signature": 2 * 1024 * 1024,
 }
 
 #: The mime types a media type accepts, each mapped to the file extension SkulGen stores it under (never the
@@ -171,6 +172,8 @@ CATEGORIES = {
     "print_problem_photo": MediaType.IMAGE,
     # A diagram, map or photo in a question paper (apps/papers)
     "question_picture": MediaType.IMAGE,
+    # A signer's own signature, printed on the lesson plans they sign (apps/lesson_delivery/signatures.py)
+    "personal_signature": MediaType.IMAGE,
     # Messaging (registered ahead of the feature that will use it, per the brief's "ready for... Messaging")
     "message_attachment": MediaType.IMAGE,
 }

@@ -175,6 +175,20 @@ shows the server's own words.
 5. Notifications `question_paper_review`, `question_paper_approved` and `question_paper_returned` open the paper
    (`data.paperId`).
 
+## K. Signing and printing lesson plans (`contracts/lesson-plan-signing.md`) (**done**: server and app, 1 January 2027)
+
+1. A "My signature" screen for whoever signs lesson plans: draw the signature with a finger, or choose a photo of it
+   signed on white paper; see the saved one. `GET/POST lesson-plans/signature/`.
+2. A Lesson Plans signing screen: the plans waiting, signed and returned; open one to read it, sign it (with the
+   saved signature, or draw one first) or return it with a comment; print it. Reached from the owner's menu
+   (`owner.lesson-plans`, a new owner screen in the access catalog), from the principal's Approvals, and from My
+   Duties for section heads and whoever holds the new duty `lessonplans.sign` ("Sign lesson plans" in Jobs &
+   Delegation).
+3. The teacher's Lesson Plans screen: plans grouped by week; "Download or print" for one week or every week of the
+   term (`GET lesson-plans/pdf/`); who signed each plan, or who returned it and why.
+4. Notifications `lesson_plan_to_sign`, `lesson_plan_signed` and `lesson_plan_returned` open the signing screen or
+   the teacher's plans.
+
 ## Suggested order
 
 A1 to A3 first (nothing works without sending and downloading), then A4 to A7, then C (people can only sign in through an

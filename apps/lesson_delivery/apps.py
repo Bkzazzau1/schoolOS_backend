@@ -16,3 +16,9 @@ class LessonDeliveryConfig(AppConfig):
             registry.register(handler)
 
         from . import signals  # noqa: F401
+
+        from apps.media import registry as media_registry
+
+        from .signatures import owner_kind
+
+        media_registry.register(owner_kind())

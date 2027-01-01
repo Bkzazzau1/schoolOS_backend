@@ -64,7 +64,7 @@ class JobAssignmentTests(OwnerTestCase):
     def test_every_duty_and_role_the_app_offers_is_accepted(self):
         from apps.owner.jobs.constants import DUTIES, JOB_ROLES
 
-        self.assertEqual(len(DUTIES), 39)
+        self.assertEqual(len(DUTIES), 40)
         every_duty = sorted(DUTIES)
         for i, role in enumerate(sorted(JOB_ROLES - {"sectionHead"})):
             self.assertAccepted(self.push(f"J{i}", job(role=role, sectionId="", duties=every_duty)))

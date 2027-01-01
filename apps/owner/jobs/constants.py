@@ -27,6 +27,8 @@ DUTIES = frozenset(
         "printing.order", "printing.approve", "printing.pay",
         # Question papers (apps/papers/access.py): approve them or send them back.
         "papers.approve",
+        # Lesson plans (apps/lesson_delivery/access.py): sign them or send them back.
+        "lessonplans.sign",
     }
 )
 

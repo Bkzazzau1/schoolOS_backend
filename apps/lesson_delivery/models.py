@@ -116,7 +116,11 @@ class LessonPlan(models.Model):
 
 
 class LessonPlanReview(models.Model):
-    """Append-only Principal decision against one exact submitted version."""
+    """Append-only signer decision against one exact submitted version.
+
+    An approval is a signature: the signer's own signature picture at that moment, with their name and title,
+    frozen here so a later change of signature, name or job never changes a plan already signed.
+    """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     school = models.ForeignKey(
@@ -139,6 +143,15 @@ class LessonPlanReview(models.Model):
     )
     comment = models.TextField(blank=True)
     reviewed_at = models.DateTimeField(auto_now_add=True)
+    signature = models.ForeignKey(
+        "schoolos_media.MediaAsset",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    signer_name = models.CharField(max_length=160, blank=True)
+    signer_title = models.CharField(max_length=120, blank=True)
 
     class Meta:
         ordering = ["-reviewed_at"]
