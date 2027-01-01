@@ -130,9 +130,13 @@ def _parse_due(raw, term, *, required=False):
         if required:
             raise Rejected("A due date and time are required before publication.")
         return None
-    value = parse_datetime(str(raw))
+    try:
+        value = parse_datetime(str(raw))
+    except ValueError:
+        # Well formed but impossible, such as 30 February or 25:00: Django raises instead of answering None.
+        value = None
     if value is None:
-        raise Rejected("dueAt must be an ISO date-time.")
+        raise Rejected("dueAt must be a real date and time, such as 2027-02-26T16:00.")
     if timezone.is_naive(value):
         value = timezone.make_aware(value, timezone.get_current_timezone())
     if value.date() < term.starts_on or value.date() > term.ends_on:

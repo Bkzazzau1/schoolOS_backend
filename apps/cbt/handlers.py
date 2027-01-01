@@ -5,7 +5,7 @@ from apps.core.validation import choice, integer, text
 from apps.schools.models import Role
 from apps.sync.registry import EntityHandler, MutationContext
 
-from .models import CbtResultMode
+from .models import CbtResultMode, CbtTest
 from .services import (
     CBT_ATTEMPT_ENTITY,
     CBT_TEST_ENTITY,
@@ -36,6 +36,12 @@ class CbtTestHandler(EntityHandler):
             raise Rejected("id must match the CBT test entity id.")
         action = choice(p.get("action"), {"saveDraft", "publish", "close"}, "action")
 
+        if action == "close" and not (p.get("classSubjectId") and p.get("termId")):
+            # The app once closed a test with only {id, action}; the test already knows its class and term.
+            existing = CbtTest.objects.filter(school=ctx.membership.school, external_id=entity_id).first()
+            if existing is None:
+                raise Rejected("This CBT test does not exist yet.")
+            p = {**p, "classSubjectId": str(existing.class_subject_id), "termId": str(existing.term_id)}
         cleaned = {
             "id": entity_id,
             "action": action,

@@ -154,6 +154,20 @@ class CbtExamContinuityTests(APITestCase):
         attempt_id = f"cbt-attempt-{test_id}-{self.student_record.id}"
         return test_id, attempt_id
 
+    def test_a_published_test_closes_with_only_its_id(self):
+        # Build 42 and earlier close a test with {id, action} alone; the server knows its class and term.
+        test_id = str(uuid.uuid4())
+        self.save_real_draft(test_id)
+        self.ok(self.push(self.teacher, entity_type="academic_cbt_test", entity_id=test_id,
+                          payload=self._publish_payload(test_id), operation="update"))
+        closed = self.ok(self.push(self.teacher, entity_type="academic_cbt_test", entity_id=test_id,
+                                   payload={"id": test_id, "action": "close"}, operation="update"))
+        self.assertEqual(closed["disposition"], "accepted")
+        ghost = self.push(self.teacher, entity_type="academic_cbt_test", entity_id="cbt-ghost",
+                          payload={"id": "cbt-ghost", "action": "close"}, operation="create")
+        self.assertEqual(ghost.status_code, 422)
+        self.assertIn("does not exist yet", ghost.json()["message"])
+
     # -- publishing itself is the premium gate ------------------------------------------------
 
     def test_publishing_a_new_exam_is_blocked_while_unpaid_with_enforcement_on(self):

@@ -1,9 +1,12 @@
+import logging
 from dataclasses import dataclass
 
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, InterfaceError, OperationalError, transaction
 from django.utils import timezone
-from rest_framework.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+from django.http import Http404
+from rest_framework.exceptions import APIException, PermissionDenied
 
 from apps.billing.premium_access import require_premium_entitlement
 from apps.core.errors import Rejected
@@ -12,6 +15,8 @@ from apps.core.permissions import active_membership
 from . import registry
 from .access_tiers import bypasses_subscription_gate, premium_code_for
 from .models import MutationLog, SyncRecord
+
+logger = logging.getLogger(__name__)
 
 ACCEPTED = "accepted"
 CONFLICT = "conflict"
@@ -114,22 +119,41 @@ def _decide(membership, data: dict) -> Outcome:
     )
 
     try:
-        if handler is not None:
-            handler.authorize(ctx)
-        if settings.PREMIUM_ENFORCEMENT_ENABLED:
-            premium_code = premium_code_for(entity_type, ctx.payload)
-            if premium_code is not None:
-                try:
-                    require_premium_entitlement(membership.school, code=premium_code)
-                except PermissionDenied as refused:
-                    # Judged against the school's invoice state right now, which can change
-                    # (the school pays) - never memorized, so a later retry is re-judged fresh.
-                    return Outcome(REJECTED, message=str(refused), cacheable=False)
-        if operation == "create":
-            return _create(membership, record, ctx, handler)
-        return _change(membership, record, ctx, handler, base_version)
+        with transaction.atomic():
+            return _judge(membership, record, ctx, handler, entity_type, operation, base_version)
     except Rejected as rejected:
         return Outcome(REJECTED, message=rejected.message)
+    except (OperationalError, InterfaceError):
+        raise  # the database itself is unavailable: a 5xx, and the app tries again later
+    except (APIException, DjangoPermissionDenied, Http404):
+        raise  # an answer the API already gives on purpose (403, 404, ...)
+    except Exception:
+        # A fault in the school server's own code. Refuse this one change (not remembered, so a retry after
+        # the fix is judged afresh) rather than answer 500: the app treats a 500 as "offline" and would hold
+        # every later change from that phone behind this one for ever.
+        logger.exception("sync push failed: %s %s %s", entity_type, operation, entity_id)
+        return Outcome(
+            REJECTED,
+            message="The school server could not save this change. SkulGen has been told; try again later.",
+            cacheable=False,
+        )
+
+
+def _judge(membership, record, ctx, handler, entity_type, operation, base_version) -> Outcome:
+    if handler is not None:
+        handler.authorize(ctx)
+    if settings.PREMIUM_ENFORCEMENT_ENABLED:
+        premium_code = premium_code_for(entity_type, ctx.payload)
+        if premium_code is not None:
+            try:
+                require_premium_entitlement(membership.school, code=premium_code)
+            except PermissionDenied as refused:
+                # Judged against the school's invoice state right now, which can change
+                # (the school pays) - never memorized, so a later retry is re-judged fresh.
+                return Outcome(REJECTED, message=str(refused), cacheable=False)
+    if operation == "create":
+        return _create(membership, record, ctx, handler)
+    return _change(membership, record, ctx, handler, base_version)
 
 
 def _stored_payload(handler, ctx):

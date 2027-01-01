@@ -163,6 +163,13 @@ class ReactionTests(CommunityTestCase):
         self.rejected(self.react(self.teacher, post_id="GHOST"), "does not exist")
         self.rejected(self.send(self.members["student"], REACTION, f"POST-1:{self.members['student'].id}", {"postId": "POST-1", "kind": "like"}), "role may not")
 
+    def test_liking_again_after_taking_it_back(self):
+        self.ok(self.react(self.teacher))
+        self.ok(self.send(self.teacher, REACTION, f"POST-1:{self.teacher.id}", operation="delete"))
+        # The same id comes back to life, as the person's own reaction again.
+        self.ok(self.react(self.teacher))
+        self.assertEqual(self.stored_of(REACTION, f"POST-1:{self.teacher.id}")["authorMembershipId"], str(self.teacher.id))
+
     def test_only_known_kinds_and_only_posts_you_can_see(self):
         self.rejected(self.send(self.teacher, REACTION, f"POST-1:{self.teacher.id}", {"postId": "POST-1", "kind": "boo"}), "kind")
         self.make_post(self.teacher, id="STAFF", audience="staffOnly")

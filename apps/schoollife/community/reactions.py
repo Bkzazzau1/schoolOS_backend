@@ -20,6 +20,8 @@ class ReactionHandler(EntityHandler):
     entity_type = REACTION
     roles = WRITERS
     allow_delete = True
+    # Liking a post again after taking the like back reuses the same id.
+    revives_deleted = True
 
     def authorize(self, ctx: MutationContext) -> None:
         super().authorize(ctx)
