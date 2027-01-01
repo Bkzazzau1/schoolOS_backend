@@ -1,7 +1,7 @@
 # Contract: question papers
 
-**Status: built on the server (`apps/papers/`, 1 January 2027).** The app's screens come next. The plan is in
-`docs/features/print.md` section 10.1.
+**Status: built on the server (`apps/papers/`) and in the app (`lib/features/papers/`), 1 January 2027.** The plan is
+in `docs/features/print.md` section 10.1.
 
 A teacher sets a test, examination or assignment paper in SkulGen instead of uploading a finished file. It can have
 maths, tables and pictures. A reviewer approves it. Then the school downloads the paper and its marking scheme as PDFs

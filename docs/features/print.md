@@ -5,7 +5,7 @@ format, publishing and versions; then the server's report card PDF with WeasyPri
 check; then the app's brand kit and design screens with live preview, its renderer reading the published design, and
 the official PDF when online; then correcting a released card; then orders on the server, with placeholder prices
 (`apps/printing`); then paying for them; then the console order board and the printer portal; then the app's order screens; then question papers on the server
-(`apps/papers`); see `docs/contracts/design-format.md`, `docs/contracts/print-orders.md` and
+and in the app (`apps/papers`, `lib/features/papers`); see `docs/contracts/design-format.md`, `docs/contracts/print-orders.md` and
 `docs/contracts/question-papers.md`).** The rest is planned. This is the brief
 for building it, written against the code as it stood on
 31 December 2026 (backend `975e684`, app `6f2f8cc`).
@@ -468,8 +468,11 @@ and the server checks again. A principal with `printing.order` reaches the order
 - Question bank: hidden from other teachers until the exam has been sat.
 - PDFs: the paper and the marking scheme, with "Turn over" and "End of paper". Drafts are marked "DRAFT: NOT APPROVED".
 - The print font gained Noto Sans Italic and Bold Italic.
-- The new screens `teacher.question-papers` and `owner.question-papers` are in the access catalog. The app's screens
-  are next.
+- The new screens `teacher.question-papers` and `owner.question-papers` are in the access catalog.
+- In the app (same day): the teacher's Question Papers screen, with the editor, the maths keys and a preview that
+  draws the maths; the owner's screen; "Question papers to review" in My Duties for the principal, section heads and
+  holders of `papers.approve`; the question bank; copying questions from and to CBT Practice; and notifications that
+  open the paper. Drawing maths in the server's PDFs needs ziamath installed on the live server.
 
 **Question papers** (10.1), agreed on 1 January 2027, come after step 9 and before step 10: setting papers with maths
 and pictures, the marking scheme, approval, the question bank and the PDF the school prints itself. Then step 10, so

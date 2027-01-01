@@ -113,7 +113,15 @@ A known gap: if someone loses access to a record, their device keeps its old cop
    `print_order_dispatched` opens the order (`data.orderId`).
 4. Add the `owner.printing` and `administrator.printing` screens in step with the server's access catalog. **Done.**
 
-## J. Question papers (`contracts/question-papers.md`, `features/print.md` 10.1) (server built 1 January 2027)
+## J. Question papers (`contracts/question-papers.md`, `features/print.md` 10.1) (**done**: server and app, 1 January 2027)
+
+As built in the app: the teacher's and owner's Question Papers screens, the My Duties entry and the notification taps
+are all there. The question editor shows each text's preview as it prints, with the maths drawn (`flutter_math_fork`;
+a test draws every allowed command). Sending to CBT adds complete multiple-choice and true-or-false questions, with no
+table or picture, to the teacher's one CBT draft, and only when that draft is empty or for the same class subject. A
+true-or-false question goes as the options "True" and "False". CBT Practice now draws maths in questions and options,
+for teachers and pupils. A paper's PDF that the server cannot make (503 `maths_unavailable` or `pdf_unavailable`)
+shows the server's own words.
 
 1. A Question Papers screen for teachers (`teacher.question-papers`):
    - their papers, and a new one for a class subject they teach
