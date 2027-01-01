@@ -37,6 +37,7 @@ All are under `/api/v1/schools/<school id>/printing/`.
 | Call | Body | Does |
 | --- | --- | --- |
 | `GET products/` | | What can be ordered: `code`, `name`, `kind` (`report_card` or `exam_sheet`), `unit`, `minimumQuantity`, `options`, `prices` (with the default choices) and `pricesByOptions` (every combination, keyed like `paper=premium`). A choice with `setBy: "design"` is filled in by the server, never picked |
+| `GET packages/` | | The school's SkulGen Print packages, the latest term first (see Packages) |
 | `GET sheets/suggestion/?termId=&classIds=a,b&sheetsEach=` | | How many exam sheets to order for these classes (see Exam sheets). Only for whoever prepares orders |
 | `GET orders/` | | The school's orders, newest first (summaries) |
 | `POST orders/` | `requestId`, `product`, `termId`, `classIds`, `options?`, `rush?`, `note?` (exam sheets: see Exam sheets) | A new draft. The same `requestId` again returns the same order (200, not 201) |
@@ -98,7 +99,8 @@ Paying adds these:
   "quantity": 41, "rush": false, "options": {"paper": "standard"}, "note": "",
   "price": {"currency": "NGN", "quantity": 41, "unitPriceMinor": 60000, "setupMinor": 0, "deliveryMinor": 500000,
             "rushMinor": 0, "discountMinor": 0, "totalMinor": 2960000, "depositPercent": 50,
-            "depositMinor": 1480000, "placeholder": true, "final": false},
+            "depositMinor": 1480000, "placeholder": true, "final": false,
+            "includedQuantity": 0, "chargedQuantity": 41, "package": null},
   "check": {"problems": 0, "leftOut": 1, "pupils": [
     {"studentId": "…", "name": "Amina Bello", "admissionNumber": "ADM-0001", "classId": "…",
      "className": "Primary 5A", "problems": [], "leftOut": false, "leftOutReason": "", "leftOutBy": "",
@@ -125,6 +127,36 @@ Someone who only pays (see Who may) gets the same order without `check`, `files`
 - After approval, `price` is the price copied onto the order, with `final: true`.
 - `placeholder: true` means SkulGen has not set real prices. The app must say the price is not final. Nobody can pay a
   placeholder price (`payment.blocked` is `placeholder_price`).
+- `includedQuantity` is how many of the order the school's package covers, free; `chargedQuantity` is the rest, at
+  `unitPriceMinor` each. `package` names it (`{name, term, session, placeholder}`), or is `null` when the school has no
+  package for the term or it does not include this product. A package with placeholder quantities makes the price a
+  placeholder.
+
+## Packages
+
+SkulGen staff give a school a package for one of its terms in the console (Print, Packages), once the school has paid
+SkulGen for it. The app only shows it, and never sells it or shows its price.
+
+`GET packages/` gives `{"packages": [...]}`, the latest term first, each:
+
+```json
+{"id": "…", "code": "standard", "name": "Standard", "description": "…", "placeholder": true,
+ "term": {"id": "…", "name": "First Term", "session": "2026/2027"}, "startsOn": "2026-09-08", "endsOn": "2026-12-18",
+ "pupils": 240,
+ "items": [{"product": "report_card", "name": "Printed report cards", "unit": "card", "perPupil": 1,
+            "included": 240, "used": 120, "left": 120}]}
+```
+
+- `included` is `perPupil` × `pupils`. `used` counts the approved orders of the term that are not cancelled; `left` is
+  the rest, never below nothing.
+- An order with a term uses that term's package, even once the term has ended. One with no term (blank exam sheets)
+  uses the package whose term holds the day it is priced.
+- An order uses what is left first. Only the extra is charged, and setup only when something is. Delivery is always
+  charged. Rush is a percentage of the whole order's printing, the part the package covers too.
+- Approving takes the share and locks the package, so two approvals cannot both use the last of it. Taking the
+  approval back, or cancelling, gives it back. If what is left changed since the price was shown, approving is refused
+  with `price_changed`.
+- What is left at the end of the term is lost: nothing carries over.
 
 **Pupils and problems.** `problems` lists each pupil's problems as `{code, message}`. The codes are:
 
@@ -322,14 +354,19 @@ now (one of the codes above, or `""`).
 
 - **Prices.** Each price band is for one product, one set of choices and a quantity range, from a start date. The list
   in force is the bands with the latest start date. The total is calculated like this:
-  - subtotal: unit price × quantity, plus setup
-  - rush (when asked for): a percentage of the subtotal
+  - the band: the one for the whole quantity, the part the package covers too
+  - subtotal: unit price × what is charged (the quantity less what the package covers), plus setup when anything is
+  - rush (when asked for): a percentage of unit price × the whole quantity, plus setup
   - total: subtotal + rush + delivery − discount
   - deposit: `PRINT_DEPOSIT_PERCENT` of the total (default 50, a placeholder), rounded up to the kobo
 - **Printer's cost.** It is stored beside each price and on the order, and never sent to a school.
 - **Who changes prices.** Bands and products are edited by SkulGen staff in the Django admin (the console in step 8).
   The placeholder list is added by migration `printing.0002` (exam sheets `0006`, plastic ID cards `0007`: ₦800,
   ₦700 and ₦600 a one-sided card from 1, 500 and 2000; ₦1,100, ₦1,000 and ₦900 a two-sided one; ₦5,000 delivery).
+- **Packages** (step 11) are SkulGen's catalogue (`PrintPackage`, changed in the Django admin) and each school's
+  package for a term (`PrintSchoolPackage`, given in the console). Migration `printing.0008` adds Basic (no printing),
+  Standard and Full, with placeholder quantities: a report card, 10 answer booklets, 10 objective answer sheets and 2
+  graph sheets a pupil each term. Full is Standard until SkulGen Print makes exam papers and branded books.
 - **The files** are made by `manage.py run_print_jobs --loop` (its own `Procfile` line, `worker_print`). This needs
   `pypdf` and WeasyPrint.
 - **The switch.** SkulGen staff turn ordering on or off for a school on the console's Print board (or

@@ -16,7 +16,8 @@
   {% if order.approved_at %}
   <table>
     <tbody>
-      <tr><th>Unit price</th><td>{{ order.unit_price_minor|money:order.currency }} × {{ order.quantity }}</td></tr>
+      {% if order.package %}<tr><th>In the package</th><td>{{ order.included_quantity }} of {{ order.quantity }} free: {{ order.package.package.name }}, {{ order.package.term_name }} {{ order.package.session_name }} <span class="muted">(paid to SkulGen outside the app)</span></td></tr>{% endif %}
+      <tr><th>Unit price</th><td>{{ order.unit_price_minor|money:order.currency }} × {{ charged }}</td></tr>
       <tr><th>Setup</th><td>{{ order.setup_minor|money:order.currency }}</td></tr>
       <tr><th>Rush</th><td>{{ order.rush_minor|money:order.currency }}</td></tr>
       <tr><th>Delivery</th><td>{{ order.delivery_minor|money:order.currency }}</td></tr>

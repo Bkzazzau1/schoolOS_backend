@@ -1,7 +1,7 @@
 """Orders as the school sees them. Never the printer's cost (`unit_cost_minor`, `cost_minor`), and, to someone who
 only pays, never the pupils or the files."""
 
-from . import access, payments, pricing, production, services, sheet_orders, states
+from . import access, packages, payments, pricing, production, services, sheet_orders, states
 from .constants import DisputeKind, DisputeOutcome, FilesStatus, PaymentMethod, PaymentStatus, State
 from .models import PrintFile, PrintOrder, PrintPayment, PrintProduct
 
@@ -53,6 +53,8 @@ def _price(order: PrintOrder) -> dict | None:
             "discountMinor": order.discount_minor, "totalMinor": order.total_minor,
             "depositPercent": order.deposit_percent, "depositMinor": order.deposit_minor,
             "placeholder": order.prices_placeholder, "final": True,
+            "includedQuantity": order.included_quantity, "chargedQuantity": order.quantity - order.included_quantity,
+            "package": packages.brief(order.package),
         }
     if order.state in {State.DRAFT, State.AWAITING_APPROVAL}:
         return pricing.school_view(services.current_price(order))

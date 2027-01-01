@@ -1,0 +1,14 @@
+<p><strong>{{ given.package.name }}</strong> for {{ given.pupils }} pupil{{ given.pupils|pluralize }}{% if given.package.placeholder %} <span class="pill tone-warn">Placeholder quantities</span>{% endif %}
+  <span class="muted">· given {{ given.assigned_at|date:"d M Y" }}{% if given.assigned_by %} by {{ given.assigned_by.email }}{% endif %}{% if given.note %} · "{{ given.note }}"{% endif %}</span></p>
+{% if summary.items %}
+<table>
+  <thead><tr><th>Product</th><th>Each pupil</th><th>Included</th><th>Used</th><th>Left</th></tr></thead>
+  <tbody>
+  {% for item in summary.items %}
+    <tr><td>{{ item.name }}</td><td>{{ item.perPupil }}</td><td>{{ item.included }}</td><td>{{ item.used }}</td><td>{{ item.left }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">This package includes no printing.</p>
+{% endif %}

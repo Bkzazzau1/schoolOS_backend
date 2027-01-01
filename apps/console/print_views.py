@@ -223,6 +223,8 @@ def print_order(request, order_id):
         row["days"] = round(row["in_hand"] / cap, 1) if cap else None
     return render(request, "console/print_order.html", {
         "order": order, "tone": _TONE.get(order.state, "tone-muted"), "label": State(order.state).label,
+        # What was charged: the rest was covered by the school's package (print.md 6, step 11).
+        "charged": order.quantity - order.included_quantity,
         # An exam sheet order's job sheet: what the printer is told (print.md 5).
         "job_lines": sheet_orders.job_lines(order, sheet_orders.pages_each(order)) if order.sheet_kind else [],
         "flags": _flags(order, production.current_job(order)),

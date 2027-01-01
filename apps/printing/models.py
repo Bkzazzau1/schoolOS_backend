@@ -169,6 +169,11 @@ class PrintOrder(models.Model):
     #: The printer's cost of the whole order. Never sent to a school.
     cost_minor = models.BigIntegerField(null=True, blank=True)
     prices_placeholder = models.BooleanField(default=False)
+    #: The school's package for the term that covered part of the order when it was approved, and how many of the
+    #: order it covered (packages.py): those were not charged. Cleared when the approval is taken back.
+    package = models.ForeignKey("printing.PrintSchoolPackage", null=True, blank=True, on_delete=models.PROTECT,
+                                related_name="orders")
+    included_quantity = models.PositiveIntegerField(default=0)
     approved_by = models.ForeignKey(Membership, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     approved_at = models.DateTimeField(null=True, blank=True)
 
@@ -371,3 +376,6 @@ class PrintPayment(models.Model):
 
 # Partner printers, their jobs, downloads and disputes live in their own module (step 8).
 from .partner_models import PrintDispute, PrintFileDownload, PrintJob, PrintPartner, PrintPartnerUser  # noqa: E402,F401
+
+# Packages and what a school's term includes live in their own module (step 11).
+from .package_models import PrintPackage, PrintPackageItem, PrintSchoolPackage  # noqa: E402,F401

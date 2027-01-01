@@ -1,6 +1,9 @@
 from django.contrib import admin
 
-from .models import PrintOrder, PrintPayment, PrintPriceBand, PrintProduct, PrintSchoolSetting
+from .models import (
+    PrintOrder, PrintPackage, PrintPackageItem, PrintPayment, PrintPriceBand, PrintProduct, PrintSchoolPackage,
+    PrintSchoolSetting,
+)
 
 
 class PriceBandInline(admin.TabularInline):
@@ -14,6 +17,40 @@ class PriceBandInline(admin.TabularInline):
 class PrintProductAdmin(admin.ModelAdmin):
     list_display = ("name", "code", "kind", "minimum_quantity", "is_active")
     inlines = [PriceBandInline]
+
+
+class PackageItemInline(admin.TabularInline):
+    model = PrintPackageItem
+    extra = 0
+    fields = ("product", "per_pupil")
+
+
+@admin.register(PrintPackage)
+class PrintPackageAdmin(admin.ModelAdmin):
+    """SkulGen's packages and how many of each product they include for each pupil, each term. Turn `placeholder`
+    off only once SkulGen has set its real quantities (print.md 13)."""
+
+    list_display = ("name", "code", "placeholder", "is_active", "position")
+    inlines = [PackageItemInline]
+
+
+@admin.register(PrintSchoolPackage)
+class PrintSchoolPackageAdmin(admin.ModelAdmin):
+    """A school's package for a term is given and changed in the console (Print, Packages), which checks the term
+    is the school's: read here, never changed."""
+
+    list_display = ("school", "term_name", "session_name", "package", "pupils", "assigned_at")
+    list_filter = ("package",)
+    search_fields = ("school__name", "term_name")
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(PrintSchoolSetting)

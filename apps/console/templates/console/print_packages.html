@@ -1,0 +1,63 @@
+{% extends "console/base.html" %}
+{% block title %}Print packages · SkulGen console{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{% url 'console:print_board' %}">Print</a> ›</p>
+<h1>Print packages</h1>
+<p class="subtitle">What a school's term includes for each pupil. Give a school its package once it has paid SkulGen for
+  it: an order for that term uses what is left first, and only the extra is charged. Delivery is always charged, and
+  whatever is not used by the end of the term is lost.
+  <a href="{% url 'admin:printing_printpackage_changelist' %}">Change the packages</a></p>
+
+<div class="card">
+  <h2>The packages</h2>
+  <table>
+    <thead><tr><th>Package</th><th>Includes for each pupil, each term</th></tr></thead>
+    <tbody>
+    {% for row in catalogue %}
+      <tr>
+        <td><strong>{{ row.package.name }}</strong>{% if row.package.placeholder %} <span class="pill tone-warn">Placeholder quantities</span>{% endif %}
+          {% if row.package.description %}<br><span class="muted">{{ row.package.description }}</span>{% endif %}</td>
+        <td>{% for item in row.items %}{{ item.per_pupil }} {{ item.product.name|lower }}{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="muted">No printing</span>{% endfor %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="2" class="muted">No packages yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if catalogue %}<p class="section-note">An order whose package has placeholder quantities has a placeholder price, so
+    nobody pays it until SkulGen sets them.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Give a school a package</h2>
+  <form method="get" class="action-row">
+    <select name="school" required>
+      <option value="">Choose a school</option>
+      {% for school in schools %}<option value="{{ school.id }}">{{ school.name }}</option>{% endfor %}
+    </select>
+    <button type="submit">See its terms</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Packages given</h2>
+  {% if given %}
+  <table>
+    <thead><tr><th>School</th><th>Term</th><th>Package</th><th>Pupils</th><th>Given</th></tr></thead>
+    <tbody>
+    {% for found in given %}
+      <tr>
+        <td><a class="row-link" href="{% url 'console:print_school_packages' found.school.id %}">{{ found.school.name }}</a></td>
+        <td>{{ found.term_name }} {{ found.session_name }}<br><span class="muted">{{ found.starts_on|date:"d M Y" }} to {{ found.ends_on|date:"d M Y" }}</span></td>
+        <td>{{ found.package.name }}</td>
+        <td>{{ found.pupils }}</td>
+        <td class="muted">{{ found.assigned_at|date:"d M Y" }}{% if found.assigned_by %}<br>{{ found.assigned_by.email }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted">No school has a package yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

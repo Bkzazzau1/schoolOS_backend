@@ -1,0 +1,46 @@
+{% extends "console/base.html" %}
+{% block title %}{{ school.name }} · Print packages · SkulGen console{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{% url 'console:print_board' %}">Print</a> › <a href="{% url 'console:print_packages' %}">Packages</a> ›</p>
+<h1>{{ school.name }}</h1>
+<p class="subtitle">Its SkulGen Print package for each term. It has {{ pupils }} billable pupil{{ pupils|pluralize }} now.
+  Give a package only once the school has paid SkulGen for it. <a href="{% url 'console:school_detail' school.id %}">The school</a></p>
+
+{% for row in rows %}
+<div class="card">
+  <h2>{{ row.term.name }} {{ row.term.session.name }} <span class="muted">{{ row.term.starts_on|date:"d M Y" }} to {{ row.term.ends_on|date:"d M Y" }}</span></h2>
+  {% if row.given %}
+    {% include "console/_print_package_usage.html" with given=row.given summary=row.summary %}
+  {% else %}
+    <p class="muted">No package for this term: its orders are charged in full.</p>
+  {% endif %}
+  <form method="post" class="action-row">{% csrf_token %}
+    <input type="hidden" name="term_id" value="{{ row.term.id }}">
+    <select name="package" required>
+      {% for option in catalogue %}<option value="{{ option.package.code }}"{% if row.given and row.given.package_id == option.package.id %} selected{% endif %}>{{ option.package.name }}</option>{% endfor %}
+    </select>
+    <input type="number" name="pupils" min="1" max="100000" value="{% if row.given %}{{ row.given.pupils }}{% else %}{{ pupils }}{% endif %}" required aria-label="Pupils">
+    <input type="text" name="note" maxlength="300" placeholder="Paid how (the school does not see it)" size="28" value="{{ row.given.note|default:'' }}">
+    <button type="submit" name="action" value="assign">{% if row.given %}Change{% else %}Give this package{% endif %}</button>
+  </form>
+  {% if row.given %}
+  <form method="post" class="action-row" onsubmit="return confirm('Take this package away? Only one no order has used can be.');">{% csrf_token %}
+    <input type="hidden" name="package_id" value="{{ row.given.id }}">
+    <button type="submit" name="action" value="remove" class="button secondary">Take it away</button>
+  </form>
+  {% endif %}
+</div>
+{% empty %}
+<div class="card"><p class="muted">The school has no terms in SkulGen yet. Its owner sets up the session and terms first.</p></div>
+{% endfor %}
+
+{% if older %}
+<div class="card">
+  <h2>Older terms</h2>
+  {% for row in older %}
+    <h3>{{ row.given.term_name }} {{ row.given.session_name }}</h3>
+    {% include "console/_print_package_usage.html" with given=row.given summary=row.summary %}
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

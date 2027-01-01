@@ -131,6 +131,12 @@ A known gap: if someone loses access to a record, their device keeps its old cop
    replaced online: a card drawn on the device would not cancel the lost one). A refusal (no published design with an
    expiry date, say) offers to print on the device instead. The web app reads the `X-Cards` headers (the server now
    lists them in `Access-Control-Expose-Headers`).
+7. Packages (print.md 6, step 11). **Done**: server and app, 1 January 2027. `GET printing/packages/` gives the
+   school's packages (`contracts/print-orders.md` "Packages"), and an order's `price` gains `includedQuantity`,
+   `chargedQuantity` and `package`. The app shows the latest term's package on the Orders tab (what is included and
+   left, and a note while its quantities are placeholders) and, in an order's price, how many its package covers free
+   before the charged ones. A server without packages shows the orders alone. The app never sells a package or shows
+   its price: SkulGen staff give it in the console.
 
 ## J. Question papers (`contracts/question-papers.md`, `features/print.md` 10.1) (**done**: server and app, 1 January 2027)
 

@@ -340,8 +340,10 @@ def withdraw_approval(membership, order_id, body: dict) -> PrintOrder:
         if order.paid_minor > 0 or awaiting_check(order) is not None:
             raise Refused("paid", "Money has been paid towards this order, so its approval stays. Ask SkulGen.")
         _cancel_open(order, "Cancelled: the approval was taken back.")
+        # What the school's package covered is free for other orders again, until it is approved once more.
         order.approved_by, order.approved_at = None, None
-        order.save(update_fields=["approved_by", "approved_at", "updated_at"])
+        order.package, order.included_quantity = None, 0
+        order.save(update_fields=["approved_by", "approved_at", "package", "included_quantity", "updated_at"])
         states.move(order, State.AWAITING_APPROVAL, by=states.SCHOOL, action="approval_withdrawn", actor=membership,
                     reason=text(body, "reason", max_len=MAX_REASON, required=False))
     return order

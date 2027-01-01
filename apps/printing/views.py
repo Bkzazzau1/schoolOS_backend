@@ -2,6 +2,8 @@
 orders are not synced records.
 
 - GET  schools/<id>/printing/products/                 what can be ordered, its choices and the school's prices
+- GET  schools/<id>/printing/packages/                 the school's packages, the latest term first: what each
+                                                       includes, what its orders used and what is left
 - GET  schools/<id>/printing/sheets/suggestion/?termId=&classIds=a,b&sheetsEach=   how many exam sheets to order
 - GET  schools/<id>/printing/orders/                   the school's orders, newest first
 - POST schools/<id>/printing/orders/                   a new draft {requestId, product, termId, classIds, options?, rush?, note?}
@@ -37,7 +39,7 @@ from apps.core.errors import Rejected
 from apps.media.storage import get_storage
 from apps.media.storage.base import MediaStorageError
 
-from . import access, delivery, payments, serializers, services, sheet_orders
+from . import access, delivery, packages, payments, serializers, services, sheet_orders
 from .models import PrintFile, PrintOrder, PrintProduct
 
 _MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -67,6 +69,15 @@ class ProductsView(APIView):
         return Response({"products": [serializers.product_json(p) for p in PrintProduct.objects.filter(is_active=True)]})
 
 
+class PackagesView(APIView):
+    """The school's SkulGen Print packages (print.md 6, step 11). SkulGen staff give them; the app only shows them,
+    and never a package's price."""
+
+    def get(self, request, school_id):
+        membership = access.require(request, school_id)
+        return Response({"packages": [packages.summary(found) for found in packages.of_school(membership.school)]})
+
+
 class SheetSuggestionView(APIView):
     """How many exam sheets to order for some classes: pupils x subjects x sheets each, and a spare. Only for whoever
     prepares orders, and only for classes they may order for."""
@@ -93,7 +104,7 @@ class SheetSuggestionView(APIView):
 class OrdersView(APIView):
     def get(self, request, school_id):
         membership = access.require(request, school_id)
-        orders = PrintOrder.objects.filter(school=membership.school).select_related("product")[:200]
+        orders = PrintOrder.objects.filter(school=membership.school).select_related("product", "package__package")[:200]
         return Response({"orders": [serializers.summary(o) for o in orders if access.sees_order(membership, o)]})
 
     def post(self, request, school_id):

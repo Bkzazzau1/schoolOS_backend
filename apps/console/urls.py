@@ -2,8 +2,8 @@ from django.urls import path
 from django.views.generic import RedirectView
 
 from . import (
-    growth_views, lead_views, marketing_views, print_views, promo_views, release_views, school_views, terminal_views,
-    union_views, views,
+    growth_views, lead_views, marketing_views, print_package_views, print_views, promo_views, release_views,
+    school_views, terminal_views, union_views, views,
 )
 
 app_name = "console"
@@ -44,6 +44,8 @@ urlpatterns = [
     path("print/jobs/<uuid:job_id>/photo/", print_views.print_photo, name="print_photo"),
     path("print/files/<uuid:file_id>/", print_views.print_file, name="print_file"),
     path("print/printers/", print_views.printers, name="printers"),
+    path("print/packages/", print_package_views.print_packages, name="print_packages"),
+    path("print/packages/<uuid:school_id>/", print_package_views.print_school_packages, name="print_school_packages"),
     path("releases/", release_views.releases, name="releases"),
     # SkulGen's own staff: which proprietors' unions exist and who administers each.
     path("unions/", union_views.unions, name="unions"),

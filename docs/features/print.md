@@ -8,7 +8,7 @@ the official PDF when online; then correcting a released card; then orders on th
 and in the app (`apps/papers`, `lib/features/papers`); then step 10's exam sheets on the server (designs, blank and
 named PDFs, booklet numbers, a paper's objective sheet, and ordering them from SkulGen Print); then student ID card
 designs on the server and in the app (issued cards with their own QR code, the A4 sheet and the card-printer file),
-and ordering plastic ID cards from SkulGen Print; see `docs/contracts/design-format.md`, `docs/contracts/print-orders.md` and
+and ordering plastic ID cards from SkulGen Print; then step 11's packages; see `docs/contracts/design-format.md`, `docs/contracts/print-orders.md` and
 `docs/contracts/question-papers.md`).** The rest is planned. This is the brief
 for building it, written against the code as it stood on
 31 December 2026 (backend `975e684`, app `6f2f8cc`).
@@ -268,6 +268,21 @@ side: cancelled, on_hold, disputed
 An order uses the school's included quantity first and charges only for the extra. Unused quantity does not carry over to the
 next term unless the team decides that it should.
 
+**As built in step 11** (1 January 2027; `apps/printing/packages.py`, `docs/contracts/print-orders.md` Packages).
+Decided: an included quantity is per pupil, per term; SkulGen staff give a school its package in the console once the
+school has paid SkulGen for it outside the app, and the app only shows what is included, used and left (the Android
+app never sells it); what is left at the end of the term is lost, and delivery is always charged.
+- The catalogue (Basic, Standard, Full) is in the Django admin. Its quantities are placeholders (migration
+  `printing.0008`): a report card, 10 answer booklets, 10 objective answer sheets and 2 graph sheets a pupil a term
+  in Standard and Full. An order a placeholder package covers has a placeholder price, so nobody pays it.
+- The console's Print, Packages page gives a school a package for one of its own terms, with the pupils it paid for
+  (its billable pupils are suggested), changes it, or takes away one no order has used.
+- The price: the band is for the whole quantity, the package covers what is left of it first, and only the rest is
+  charged (setup only when something is). Rush is a share of the whole order. Approving keeps how many were covered
+  (`included_quantity`) and locks the package; taking the approval back or cancelling gives the share back.
+- The app shows the package for the latest term on the Orders tab, and each order's price says how many its package
+  covers.
+
 **Prices.** Kept per product, options and quantity band, with a start date. Support minimum quantity, setup, delivery,
 discount and rush fee. Copy the price onto the order when it is approved. Store amounts as `*_minor` (kobo) integers, like
 `apps/billing`. The printer's cost is stored separately and is never sent to a school.
@@ -498,7 +513,7 @@ and the server checks again. A principal with `printing.order` reaches the order
 - In the app (same day): the teacher's Question Papers screen, with the editor, the maths keys and a preview that
   draws the maths; the owner's screen; "Question papers to review" in My Duties for the principal, section heads and
   holders of `papers.approve`; the question bank; copying questions from and to CBT Practice; and notifications that
-  open the paper. Drawing maths in the server's PDFs needs ziamath installed on the live server.
+  open the paper. ziamath was installed on the live server on 1 January 2027, so its PDFs draw the maths.
 
 **Question papers** (10.1), agreed on 1 January 2027, come after step 9 and before step 10: setting papers with maths
 and pictures, the marking scheme, approval, the question bank and the PDF the school prints itself. Then step 10, so

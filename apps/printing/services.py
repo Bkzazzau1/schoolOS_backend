@@ -7,7 +7,8 @@ and move the order through states.py the same way.
 3. Sending it for approval makes the files the printer will print (`submit`, then jobs.py): each class's frozen
    report card copies in one file. The school opens the real files before approving.
 4. The owner (or whoever the owner gave `printing.approve`) approves it (`approve`): the price is copied onto the
-   order and the files are final. Results or designs changed later do not change them.
+   order and the files are final. Results or designs changed later do not change them. The school's package for the
+   term covers what it can first, and only the extra is charged (packages.py).
 5. Then it is paid for (payments.py). Once anything is paid, only SkulGen cancels it, so the money can be returned.
 """
 
@@ -18,7 +19,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 from apps.core.errors import Rejected
 from apps.core.validation import integer, text
 
-from . import access, checks, jobs, pricing, sheet_orders, sources, states
+from . import access, checks, jobs, packages, pricing, sheet_orders, sources, states
 from .constants import (
     MAX_CLASSES, MAX_NOTE, MAX_REASON, MAX_REQUEST_ID, PROBLEMS, FilesStatus, PaymentMethod, PaymentStatus,
     ProductKind, State,
@@ -188,9 +189,12 @@ def include(membership, order_id, body: dict) -> PrintOrder:
     return order
 
 
-def current_price(order: PrintOrder) -> pricing.Price | None:
+def current_price(order: PrintOrder, *, lock: bool = False) -> pricing.Price | None:
+    """What the order costs now, the school's package for its term used first. `lock` holds the package until the
+    transaction ends, so two approvals cannot both use the last of it."""
+    package, included = packages.covers(order, lock=lock)
     return pricing.price(order.product, order.options_key, order.quantity, rush=order.rush,
-                         discount_minor=order.discount_minor)
+                         discount_minor=order.discount_minor, included=included, package=package)
 
 
 @transaction.atomic
@@ -257,7 +261,7 @@ def approve(membership, order_id, body: dict) -> PrintOrder:
         what = "ID card(s) were cancelled" if order.product.kind == ProductKind.ID_CARD else "report card(s) changed"
         raise Refused("files_out_of_date", f"{len(changed)} {what} after the files were made "
                                            f"({names}). Return the order to draft and send it again.")
-    found = current_price(order)
+    found = current_price(order, lock=True)
     if found is None:
         raise Refused("no_price", f"There is no price for {order.quantity} yet. Ask SkulGen.")
     if found.total_minor != expected:
@@ -267,10 +271,12 @@ def approve(membership, order_id, body: dict) -> PrintOrder:
     order.rush_minor, order.total_minor = found.rush_minor, found.total_minor
     order.deposit_percent, order.deposit_minor, order.cost_minor = found.deposit_percent, found.deposit_minor, found.cost_minor
     order.prices_placeholder = found.placeholder
+    order.package, order.included_quantity = found.package, found.included_quantity
     order.approved_by, order.approved_at = membership, timezone.now()
     order.save()
     states.move(order, State.AWAITING_PAYMENT, by=states.SCHOOL, action="approved", actor=membership,
-                detail={"totalMinor": found.total_minor, "placeholder": found.placeholder})
+                detail={"totalMinor": found.total_minor, "placeholder": found.placeholder,
+                        "includedQuantity": found.included_quantity})
     # Nothing due before printing (a free order), or a payment that arrived before the approval was taken back
     # and given again: confirmed at once.
     states.confirm_if_paid(order)
