@@ -119,7 +119,7 @@ def roster_for_print(membership, term_id: str, class_ids: list[str]) -> tuple[Te
             class_id=str(academic_class.id), class_name=academic_class.name, section=academic_class.section or "",
             pupils=tuple(pupils), subjects=tuple(dict.fromkeys(subjects)),
         ))
-    return Term(id=str(term.id), name=term.name, session=term.session.name), rosters
+    return Term(id=str(term.id), name=term.name, session=term.session.name, ends_on=term.ends_on), rosters
 
 
 def roster_for_sheets(membership, term_id: str, class_id: str) -> SheetRoster:

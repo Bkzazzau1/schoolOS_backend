@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from .models import (
     PrintOrder, PrintPackage, PrintPackageItem, PrintPayment, PrintPriceBand, PrintProduct, PrintSchoolPackage,
-    PrintSchoolSetting,
+    PrintSchoolSetting, PrintServiceSetting,
 )
 
 
@@ -48,6 +48,19 @@ class PrintSchoolPackageAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PrintServiceSetting)
+class PrintServiceSettingAdmin(admin.ModelAdmin):
+    """The order deadline and delivery days. Changed on the console's Print board."""
+
+    list_display = ("__str__", "changed_at")
+
+    def has_add_permission(self, request):
+        return not PrintServiceSetting.objects.exists()
 
     def has_delete_permission(self, request, obj=None):
         return False

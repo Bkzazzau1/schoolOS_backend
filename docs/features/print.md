@@ -290,6 +290,12 @@ discount and rush fee. Copy the price onto the order when it is approved. Store 
 **Deadlines.** SkulGen sets an order deadline per term and a daily capacity per printer. Show an estimated delivery date
 before approval and flag work at risk of being late.
 
+**As built** (1 January 2027; `apps/printing/timing.py`). Decided: the deadline is one number SkulGen sets, the days
+before a school's term ends, and an order approved later is warned and flagged, never refused. The order's `timing`
+gives the estimated arrival (printing in front of it at the printers' combined daily capacity, then the days on the
+road), the term's end and the deadline; the console's Print board sets both numbers and flags an order approved
+after its deadline until it is delivered. A photo can be sent with a reported problem (only SkulGen staff open it).
+
 ## 7. Payment
 
 - A deposit (a setting, in percent) is due before `confirmed`, and the balance before `dispatched`. SkulGen staff may

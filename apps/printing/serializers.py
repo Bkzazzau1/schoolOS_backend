@@ -1,7 +1,7 @@
 """Orders as the school sees them. Never the printer's cost (`unit_cost_minor`, `cost_minor`), and, to someone who
 only pays, never the pupils or the files."""
 
-from . import access, packages, payments, pricing, production, services, sheet_orders, states
+from . import access, packages, payments, pricing, production, services, sheet_orders, states, timing
 from .constants import DisputeKind, DisputeOutcome, FilesStatus, PaymentMethod, PaymentStatus, State
 from .models import PrintFile, PrintOrder, PrintPayment, PrintProduct
 
@@ -158,7 +158,7 @@ def _problem(order: PrintOrder) -> dict | None:
         "status": dispute.status, "outcome": dispute.outcome,
         "outcomeLabel": DisputeOutcome(dispute.outcome).label if dispute.outcome else "",
         "resolution": dispute.resolution, "raisedBy": _name(dispute.raised_by), "raisedAt": _when(dispute.raised_at),
-        "resolvedAt": _when(dispute.resolved_at),
+        "resolvedAt": _when(dispute.resolved_at), "hasPhoto": dispute.photo_id is not None,
     }
 
 
@@ -168,7 +168,7 @@ def detail(order: PrintOrder, membership) -> dict:
     open_check = blocked == "awaiting_check" or payments.awaiting_check(order) is not None
     body.update({
         "options": order.options, "note": order.note, "price": _price(order), "payment": _payment(order, blocked),
-        "delivery": _delivery(order), "problem": _problem(order),
+        "delivery": _delivery(order), "problem": _problem(order), "timing": timing.view(order),
         "createdBy": _name(order.created_by), "approvedBy": _name(order.approved_by),
         "may": _may(order, membership, blocked, open_check),
     })

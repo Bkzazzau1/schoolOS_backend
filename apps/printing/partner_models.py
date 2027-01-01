@@ -126,6 +126,8 @@ class PrintDispute(models.Model):
     order = models.ForeignKey("printing.PrintOrder", on_delete=models.PROTECT, related_name="disputes")
     kind = models.CharField(max_length=12, choices=DisputeKind.choices)
     description = models.TextField()
+    #: A photo of what was wrong, if the school sent one. Only SkulGen staff open it (never the printer).
+    photo = models.ForeignKey("schoolos_media.MediaAsset", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     raised_by = models.ForeignKey("schools.Membership", on_delete=models.PROTECT, related_name="+")
     raised_at = models.DateTimeField(default=timezone.now)
     status = models.CharField(max_length=10, choices=DisputeStatus.choices, default=DisputeStatus.OPEN)

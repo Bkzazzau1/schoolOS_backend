@@ -17,3 +17,4 @@ class PrintingConfig(AppConfig):
         # Paystack tells SkulGen of a print payment on the subscription webhook: our own prefix sends it here only.
         payment_routes.register(PAYSTACK_PREFIX, payments.settle_paystack)
         registry.register(media_owner.owner_kind)
+        registry.register(media_owner.problem_owner_kind)

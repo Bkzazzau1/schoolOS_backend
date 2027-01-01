@@ -66,6 +66,19 @@
 </div>
 
 <div class="card">
+  <h2>Order deadline and delivery</h2>
+  <p class="section-note">An order approved later than this many days before the school's term ends is told it may arrive
+    after the term ends, and is flagged here until it is delivered. Nothing is refused. Delivery days count from a
+    printer sending an order out, for the day the school is told to expect it.</p>
+  <form method="post" class="action-row">{% csrf_token %}
+    <label>Deadline <input type="number" name="deadline_days" min="0" max="120" value="{{ timing.deadline_days }}" required> days before term ends</label>
+    <label>Delivery <input type="number" name="delivery_days" min="0" max="60" value="{{ timing.delivery_days }}" required> days</label>
+    <button type="submit" name="action" value="timing">Save</button>
+  </form>
+  {% if timing.changed_at %}<p class="muted">Changed {{ timing.changed_at|date:"d M Y" }}{% if timing.changed_by %} by {{ timing.changed_by.email }}{% endif %}.</p>{% endif %}
+</div>
+
+<div class="card">
   <h2>Schools that may order</h2>
   <p class="section-note">SkulGen Print orders are off for a school until it is turned on here.</p>
   {% if enabled %}

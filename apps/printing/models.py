@@ -89,6 +89,22 @@ class PrintPriceBand(models.Model):
         return f"{self.product.code} [{self.options_key or 'any'}] {self.min_quantity}-{top} from {self.starts_on}"
 
 
+class PrintServiceSetting(models.Model):
+    """SkulGen Print's own settings, one row (pk 1), changed by SkulGen staff on the console's Print board."""
+
+    #: An order for a term should be approved this many days before the school's term ends (timing.py).
+    deadline_days = models.PositiveSmallIntegerField(default=14)
+    #: Days from a printer sending an order out to its arriving, for the estimate.
+    delivery_days = models.PositiveSmallIntegerField(default=3)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    changed_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Order {self.deadline_days} days before term ends; delivery {self.delivery_days} days"
+
+
 class PrintSchoolSetting(models.Model):
     """Whether a school may order printing at all. Off until SkulGen turns it on (print.md 11: `print_enabled`)."""
 
@@ -124,6 +140,8 @@ class PrintOrder(models.Model):
     term_id = models.CharField(max_length=128, blank=True)
     term_name = models.CharField(max_length=80, blank=True)
     session_name = models.CharField(max_length=120, blank=True)
+    #: The day the school's term ends, copied when the order is checked: its deadline is counted back from it.
+    term_ends_on = models.DateField(null=True, blank=True)
     #: [{"id", "name"}] in the order the school chose them; for exam sheets one set a subject, also "subjects".
     classes = models.JSONField(default=list, blank=True)
     #: How many are printed: the pupils in the order and not left out. For exam sheets, the sheets (or booklets):

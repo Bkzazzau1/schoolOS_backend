@@ -136,8 +136,8 @@ def refresh(order: PrintOrder, membership) -> None:
         sections = _read_rosters(order, membership)
     _fill_pages(order, sections)
     order.quantity = quantity(order)
-    order.save(update_fields=["term_name", "session_name", "classes", "quantity", "options", "options_key",
-                              "sheet_subject", "updated_at"])
+    order.save(update_fields=["term_name", "session_name", "term_ends_on", "classes", "quantity", "options",
+                              "options_key", "sheet_subject", "updated_at"])
 
 
 def _read_rosters(order: PrintOrder, membership) -> set[str]:
@@ -163,7 +163,7 @@ def _read_rosters(order: PrintOrder, membership) -> set[str]:
             item.card_id, item.problems, item.position = "", [], position
             item.save()
     PrintOrderItem.objects.filter(order=order).exclude(student_id__in=seen).delete()
-    order.term_name, order.session_name = term.name, term.session
+    order.term_name, order.session_name, order.term_ends_on = term.name, term.session, term.ends_on
     order.classes = [
         {"id": r.class_id, "name": r.class_name, "section": r.section,
          "subjects": list(r.subjects) if order.sheet_per_subject else []}

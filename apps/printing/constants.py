@@ -199,6 +199,9 @@ FILE_LINK_SECONDS = 10 * 60
 QUALITY_PHOTO_OWNER = "print_job"
 QUALITY_PHOTO_CATEGORY = "print_quality_photo"
 PHOTO_TYPES = {"image/jpeg": ".jpg", "image/png": ".png"}
+#: A photo of what was wrong, sent with a problem the school reports: a private media file owned by the order.
+PROBLEM_PHOTO_OWNER = "print_order_problem"
+PROBLEM_PHOTO_CATEGORY = "print_problem_photo"
 PHOTO_MAX_BYTES = 8 * 1024 * 1024
 
 #: A job due within this many days and not yet dispatched is flagged at risk on the console board.

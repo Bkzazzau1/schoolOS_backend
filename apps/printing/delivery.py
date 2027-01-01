@@ -2,7 +2,8 @@
 
 The school:
 - confirms it arrived (`confirm_delivery`), or reports a problem with what came (`report_problem`): some missing,
-  damaged, wrong, or nothing arrived. Whoever prepares or approves the school's orders may do either.
+  damaged, wrong, or nothing arrived, with a photo if it likes. Whoever prepares or approves the school's orders may
+  do either.
 
 SkulGen staff (the console):
 - answer a problem, saying what they did, which closes the order (`resolve_problem`). A reprint is a new order,
@@ -13,21 +14,25 @@ SkulGen staff (the console):
   closed (`staff_cancel`). Money already paid is recorded for SkulGen to return.
 """
 
+import uuid
+
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
 from apps.core.errors import Rejected
 from apps.core.validation import text
+from apps.media.constants import Status as MediaStatus
+from apps.media.models import MediaAsset
 
 from . import access, states
 from .constants import (
-    MAX_DISPUTE, MAX_REASON, OPEN_JOB_STATUSES, DisputeKind, DisputeOutcome, DisputeStatus, PaymentMethod,
-    PaymentStatus, PrinterJobStatus, State,
+    MAX_DISPUTE, MAX_REASON, OPEN_JOB_STATUSES, PHOTO_TYPES, PROBLEM_PHOTO_CATEGORY, PROBLEM_PHOTO_OWNER, DisputeKind,
+    DisputeOutcome, DisputeStatus, PaymentMethod, PaymentStatus, PrinterJobStatus, State,
 )
 from .models import PrintDispute, PrintOrder
 from .production import locked_order
-from .services import locked
+from .services import Refused, locked
 
 
 def _follows(membership) -> None:
@@ -50,8 +55,32 @@ def confirm_delivery(membership, order_id, body: dict) -> PrintOrder:
 
 
 @transaction.atomic
+def _photo(order: PrintOrder, body: dict) -> MediaAsset | None:
+    """The photo sent with the problem: uploaded for this order first (`ownerType` print_order_problem)."""
+    raw = text(body, "photoAssetId", max_len=64, required=False)
+    if not raw:
+        return None
+    try:
+        asset_id = uuid.UUID(raw)
+    except ValueError:
+        raise Rejected("There is no such photo for this order. Upload it first.")
+    asset = MediaAsset.objects.filter(
+        id=asset_id, school=order.school, owner_type=PROBLEM_PHOTO_OWNER, owner_id=str(order.id),
+        category=PROBLEM_PHOTO_CATEGORY, deleted_at__isnull=True,
+    ).first()
+    if asset is None:
+        raise Rejected("There is no such photo for this order. Upload it first.")
+    if asset.status not in (MediaStatus.VERIFIED, MediaStatus.AVAILABLE):
+        raise Refused("photo_not_ready", "The photo is still being checked. Try again in a moment.")
+    if asset.mime_type not in PHOTO_TYPES:
+        raise Rejected("Send the photo as a JPEG or PNG.")
+    if PrintDispute.objects.filter(photo=asset).exists():
+        raise Rejected("That photo was already sent with another problem.")
+    return asset
+
+
 def report_problem(membership, order_id, body: dict) -> PrintOrder:
-    """{kind: missing | damaged | wrong | late | other, description}."""
+    """{kind: missing | damaged | wrong | late | other, description, photoAssetId?}."""
     order = locked(membership.school, order_id)
     _follows(membership)
     if order.state not in (State.DISPATCHED, State.DELIVERED):
@@ -62,9 +91,10 @@ def report_problem(membership, order_id, body: dict) -> PrintOrder:
     description = text(body, "description", max_len=MAX_DISPUTE, required=False)
     if not description:
         raise Rejected("Say what went wrong, so SkulGen can put it right.")
-    PrintDispute.objects.create(order=order, kind=kind, description=description, raised_by=membership)
+    photo = _photo(order, body)
+    PrintDispute.objects.create(order=order, kind=kind, description=description, photo=photo, raised_by=membership)
     states.move(order, State.DISPUTED, by=states.SCHOOL, action="problem_reported", actor=membership,
-                reason=description[:MAX_REASON], detail={"kind": kind})
+                reason=description[:MAX_REASON], detail={"kind": kind, "photo": photo is not None})
     return order
 
 

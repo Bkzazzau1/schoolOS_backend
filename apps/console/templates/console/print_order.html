@@ -194,6 +194,7 @@
     <p><span class="pill {% if dispute.status == 'open' %}tone-critical{% else %}tone-muted{% endif %}">{{ dispute.get_kind_display }}</span>
       by {{ dispute.raised_by.user.email }} on {{ dispute.raised_at|date:"d M Y H:i" }}</p>
     <p>{{ dispute.description|linebreaksbr }}</p>
+    {% if dispute.photo_id %}<p><a class="open-button" href="{% url 'console:print_problem_photo' dispute.id %}" target="_blank" rel="noopener">The school's photo</a></p>{% endif %}
     {% if dispute.status == 'resolved' %}<p class="muted">{{ dispute.get_outcome_display }}: {{ dispute.resolution|linebreaksbr }} ({{ dispute.resolved_by.email }}, {{ dispute.resolved_at|date:"d M Y" }})</p>{% endif %}
   {% endfor %}
   {% if open_problem %}

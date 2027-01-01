@@ -19,7 +19,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 from apps.core.errors import Rejected
 from apps.core.validation import integer, text
 
-from . import access, checks, jobs, packages, pricing, sheet_orders, sources, states
+from . import access, checks, jobs, packages, pricing, sheet_orders, sources, states, timing
 from .constants import (
     MAX_CLASSES, MAX_NOTE, MAX_REASON, MAX_REQUEST_ID, PROBLEMS, FilesStatus, PaymentMethod, PaymentStatus,
     ProductKind, State,
@@ -276,7 +276,7 @@ def approve(membership, order_id, body: dict) -> PrintOrder:
     order.save()
     states.move(order, State.AWAITING_PAYMENT, by=states.SCHOOL, action="approved", actor=membership,
                 detail={"totalMinor": found.total_minor, "placeholder": found.placeholder,
-                        "includedQuantity": found.included_quantity})
+                        "includedQuantity": found.included_quantity, "afterDeadline": timing.after_deadline(order)})
     # Nothing due before printing (a free order), or a payment that arrived before the approval was taken back
     # and given again: confirmed at once.
     states.confirm_if_paid(order)

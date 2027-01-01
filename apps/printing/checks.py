@@ -57,10 +57,10 @@ def refresh(order: PrintOrder, membership) -> None:
             item.position = position
             item.save()
     PrintOrderItem.objects.filter(order=order).exclude(student_id__in=seen).delete()
-    order.term_name, order.session_name = term.name, term.session
+    order.term_name, order.session_name, order.term_ends_on = term.name, term.session, term.ends_on
     order.classes = [{"id": r.class_id, "name": r.class_name} for r in rosters]
     order.quantity = printed(order).count()
-    order.save(update_fields=["term_name", "session_name", "classes", "quantity", "updated_at"])
+    order.save(update_fields=["term_name", "session_name", "term_ends_on", "classes", "quantity", "updated_at"])
 
 
 def printed(order: PrintOrder):

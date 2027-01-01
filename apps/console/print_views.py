@@ -20,12 +20,12 @@ from rest_framework.exceptions import APIException
 from apps.core.errors import Rejected
 from apps.media.storage import get_storage
 from apps.media.storage.base import MediaStorageError
-from apps.printing import delivery, partners, payments, production, sheet_orders, states
+from apps.printing import delivery, partners, payments, production, sheet_orders, states, timing
 from apps.printing.constants import (
     OPEN_JOB_STATUSES, PHOTO_MAX_BYTES, PROOF_MAX_BYTES, DisputeOutcome, PaymentStatus, PrinterJobStatus, State,
 )
 from apps.printing.models import (
-    PrintFileDownload, PrintJob, PrintOrder, PrintPartner, PrintPayment, PrintSchoolSetting,
+    PrintDispute, PrintFileDownload, PrintJob, PrintOrder, PrintPartner, PrintPayment, PrintSchoolSetting,
 )
 from apps.schools.models import School
 
@@ -49,6 +49,7 @@ _FLAGS = {
     "at_risk": ("Due soon", "tone-serious"),
     "unanswered": ("Printer has not answered", "tone-warn"),
     "balance_holds_it": ("Balance unpaid: cannot go out", "tone-serious"),
+    "after_deadline": ("Ordered after the term's deadline", "tone-serious"),
 }
 _ACTIONS = {
     "created": "Order made", "changed": "Changed", "checked": "Checked again", "left_out": "Pupil left out",
@@ -79,6 +80,9 @@ def _row(order) -> dict:
 
 @staff_member_required
 def print_board(request):
+    if request.method == "POST" and request.POST.get("action") == "timing":
+        _save_timing(request)
+        return redirect(reverse("console:print_board"))
     if request.method == "POST":
         school_id = request.POST.get("school_id", "")
         school = School.objects.filter(id=school_id).first() if _is_uuid(school_id) else None
@@ -110,7 +114,25 @@ def print_board(request):
         "transfers": PrintPayment.objects.filter(status=PaymentStatus.AWAITING_CHECK).count(),
         "enabled": PrintSchoolSetting.objects.filter(enabled=True).select_related("school").order_by("school__name"),
         "schools": School.objects.filter(is_active=True).order_by("name"),
+        "timing": timing.setting(),
     })
+
+
+def _save_timing(request) -> None:
+    """The order deadline (days before a school's term ends) and the days on the road, for every school."""
+    try:
+        deadline, road = int(request.POST.get("deadline_days", "")), int(request.POST.get("delivery_days", ""))
+    except ValueError:
+        deadline = road = -1
+    if not (0 <= deadline <= 120 and 0 <= road <= 60):
+        messages.error(request, "Give the deadline as 0 to 120 days and delivery as 0 to 60 days.")
+        return
+    found = timing.setting()
+    found.deadline_days, found.delivery_days = deadline, road
+    found.changed_by, found.changed_at = request.user, timezone.now()
+    found.save()
+    messages.success(request, f"Orders are due {deadline} days before a school's term ends; delivery takes about "
+                              f"{road} days.")
 
 
 def _is_uuid(value) -> bool:
@@ -289,6 +311,18 @@ def print_photo(request, job_id):
     except MediaStorageError:
         return HttpResponse("The photo could not be read just now. Try again shortly.", status=503)
     return _stream(data, job.quality_photo.mime_type, "quality-check")
+
+
+@staff_member_required
+def print_problem_photo(request, dispute_id):
+    dispute = PrintDispute.objects.select_related("photo").filter(id=dispute_id).first()
+    if dispute is None or dispute.photo is None:
+        raise Http404("There is no such photo.")
+    try:
+        data = get_storage().read_bytes(dispute.photo.storage_key, max_bytes=PHOTO_MAX_BYTES)
+    except MediaStorageError:
+        return HttpResponse("The photo could not be read just now. Try again shortly.", status=503)
+    return _stream(data, dispute.photo.mime_type, "problem")
 
 
 @staff_member_required

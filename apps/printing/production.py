@@ -337,6 +337,11 @@ def flags(order: PrintOrder, job: PrintJob | None, today: date | None = None) ->
             found.append("unanswered")
     if order.state == State.QUALITY_CHECK and not states.balance_settled(order):
         found.append("balance_holds_it")
+    if order.state not in (State.DELIVERED, State.CLOSED, State.CANCELLED) and order.approved_at is not None:
+        from . import timing  # here, not at the top: timing reads the printers' models, as this module does
+
+        if timing.after_deadline(order, today):
+            found.append("after_deadline")
     return found
 
 

@@ -137,6 +137,12 @@ A known gap: if someone loses access to a record, their device keeps its old cop
    left, and a note while its quantities are placeholders) and, in an order's price, how many its package covers free
    before the charged ones. A server without packages shows the orders alone. The app never sells a package or shows
    its price: SkulGen staff give it in the console.
+8. A photo with a reported problem, and the deadline and delivery estimate (print.md 6). **Done**: server and app,
+   1 January 2027. "Report a problem" may add a JPEG or PNG photo (up to 8 MB), made first through the media endpoints
+   (`ownerType: "print_order_problem"`, `category: "print_problem_photo"`) and sent as `photoAssetId`; on 422
+   `photo_not_ready` the app waits a moment and sends it again. `problem.hasPhoto` says one went. An order's `timing`
+   gives the day it should arrive, the day to approve by for its term, and whether it may arrive after the term ends:
+   the app shows the estimate and warns, and never stops the order.
 
 ## J. Question papers (`contracts/question-papers.md`, `features/print.md` 10.1) (**done**: server and app, 1 January 2027)
 

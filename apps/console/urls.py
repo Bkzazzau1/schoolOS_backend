@@ -42,6 +42,7 @@ urlpatterns = [
     path("print/orders/<uuid:order_id>/", print_views.print_order, name="print_order"),
     path("print/payments/<uuid:payment_id>/proof/", print_views.print_proof, name="print_proof"),
     path("print/jobs/<uuid:job_id>/photo/", print_views.print_photo, name="print_photo"),
+    path("print/problems/<uuid:dispute_id>/photo/", print_views.print_problem_photo, name="print_problem_photo"),
     path("print/files/<uuid:file_id>/", print_views.print_file, name="print_file"),
     path("print/printers/", print_views.printers, name="printers"),
     path("print/packages/", print_package_views.print_packages, name="print_packages"),

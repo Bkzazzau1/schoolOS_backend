@@ -14,6 +14,7 @@ Both register from their own `AppConfig.ready()`. Orders never compute or accept
 """
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Callable
 
 
@@ -52,6 +53,8 @@ class Term:
     id: str
     name: str
     session: str
+    #: The day the term ends, when the school has set it.
+    ends_on: date | None = None
 
 
 @dataclass(frozen=True)

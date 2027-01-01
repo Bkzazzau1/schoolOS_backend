@@ -55,7 +55,7 @@ All are under `/api/v1/schools/<school id>/printing/`.
 | `POST orders/<id>/pay/` | `method`, `part?`, `proofAssetId?`, `note?` | Starts paying (see Paying). 201, with the new payment as `startedPayment` |
 | `POST orders/<id>/payments/<payment id>/check/` | | After coming back from Paystack: the server asks Paystack whether it was paid |
 | `POST orders/<id>/confirm-delivery/` | `note?` | It arrived: `dispatched` to `delivered` |
-| `POST orders/<id>/report-problem/` | `kind`, `description` | Something was wrong with what came (see Delivery) |
+| `POST orders/<id>/report-problem/` | `kind`, `description`, `photoAssetId?` | Something was wrong with what came (see Delivery) |
 
 - `termId` and `classIds` are the server's ids, the same ones the report card screens use (`termId` on a card, and the
   class id compiling uses).
@@ -114,6 +114,8 @@ Paying adds these:
               "online": true, "transfer": null, "blocked": "not_payable", "blockedMessage": "…", "items": []},
   "events": [{"action": "submitted", "from": "draft", "to": "awaiting_approval", "by": "…", "at": "…", "reason": ""}],
   "delivery": null, "problem": null,
+  "timing": {"arrivesAbout": "2027-01-12", "termEndsOn": "2026-12-18", "orderBy": "2026-12-04", "afterDeadline": true,
+             "mayArriveAfterTermEnds": true},
   "may": {"change": false, "submit": false, "returnToDraft": true, "approve": true, "withdrawApproval": false,
           "pay": false, "confirmDelivery": false, "reportProblem": false, "cancel": true}
 }
@@ -131,6 +133,17 @@ Someone who only pays (see Who may) gets the same order without `check`, `files`
   `unitPriceMinor` each. `package` names it (`{name, term, session, placeholder}`), or is `null` when the school has no
   package for the term or it does not include this product. A package with placeholder quantities makes the price a
   placeholder.
+
+**When it arrives.** `timing.arrivesAbout` is the day it should arrive, or `null` when SkulGen cannot say (no printer
+with a daily capacity, or it has arrived, is held or has a problem open). Before a printer has it: 2 days to pay and
+give it out, the copies waiting at every printer's daily capacity together, then the days on the road. Once a printer
+has it: the day it must go out by, then the road. Once sent out: the day it went, then the road.
+
+**The deadline.** SkulGen sets one number of days: an order for a term should be approved that many days before the
+school's term ends (`orderBy`, counted from `termEndsOn`, the term's end when the order was last checked). One
+approved later is not refused. `afterDeadline` says it is (or, before approval, would be), and
+`mayArriveAfterTermEnds` that the estimate falls after the term ends: the app warns the school. SkulGen's board flags
+it until it is delivered. An order with no term (blank exam sheets) has no deadline.
 
 ## Packages
 
@@ -293,14 +306,19 @@ printer made its cards.
 - `dueOn` is the day it must go out by. `carrier`, `tracking` and `note` come once it is sent out.
 - `may.confirmDelivery` while it is on its way. `confirm-delivery` takes an optional `note`.
 - `may.reportProblem` once it is on its way or delivered, while no problem is open. `report-problem` takes `kind`, one
-  of `missing`, `damaged`, `wrong`, `late`, `other`, and `description` (required, up to 2000 characters).
+  of `missing`, `damaged`, `wrong`, `late`, `other`, and `description` (required, up to 2000 characters), and
+  optionally `photoAssetId`: a photo of what was wrong. Make it first with `POST media/assets/` `ownerType:
+  "print_order_problem"`, `ownerId: <order id>`, `category: "print_problem_photo"` (a JPEG or PNG, up to 8 MB), then
+  upload and complete it. It is allowed only while a problem may be reported. While the media service is still
+  checking it, `report-problem` answers 422 `photo_not_ready`: wait a moment and send it again. Only SkulGen staff open it, in the
+  console; the printer never sees it.
 - Both are for whoever prepares or approves the school's orders. Someone who only pays cannot.
 
 `problem` is `null`, or the latest one reported:
 
 ```json
 {"kind": "missing", "kindLabel": "Some are missing", "description": "…", "status": "open", "outcome": "",
- "outcomeLabel": "", "resolution": "", "raisedBy": "…", "raisedAt": "…", "resolvedAt": null}
+ "outcomeLabel": "", "resolution": "", "raisedBy": "…", "raisedAt": "…", "resolvedAt": null, "hasPhoto": true}
 ```
 
 SkulGen answers it in the console: `status` becomes `resolved`, `outcome` is one of `resolved`, `reprint`, `refund`,
@@ -367,6 +385,8 @@ now (one of the codes above, or `""`).
   package for a term (`PrintSchoolPackage`, given in the console). Migration `printing.0008` adds Basic (no printing),
   Standard and Full, with placeholder quantities: a report card, 10 answer booklets, 10 objective answer sheets and 2
   graph sheets a pupil each term. Full is Standard until SkulGen Print makes exam papers and branded books.
+- **The deadline and delivery days** (`PrintServiceSetting`, migration `printing.0010`: 14 and 3 until SkulGen changes
+  them) are set on the console's Print board. `apps/printing/timing.py` works out the estimate and the deadline.
 - **The files** are made by `manage.py run_print_jobs --loop` (its own `Procfile` line, `worker_print`). This needs
   `pypdf` and WeasyPrint.
 - **The switch.** SkulGen staff turn ordering on or off for a school on the console's Print board (or
