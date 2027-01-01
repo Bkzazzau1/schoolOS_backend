@@ -82,7 +82,7 @@ def summary(order: PrintOrder) -> dict:
         "totalMinor": price["totalMinor"] if price else None, "currency": price["currency"] if price else "",
         "paidMinor": order.paid_minor, "balanceMinor": payments.balance_due(order),
         "createdAt": _when(order.created_at), "approvedAt": _when(order.approved_at),
-        "unit": order.product.unit, "sheet": sheet_orders.describe(order),
+        "unit": order.product.unit, "sheet": sheet_orders.describe(order), "kind": order.product.kind,
     }
 
 

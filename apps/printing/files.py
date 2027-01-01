@@ -16,7 +16,7 @@ from django.db import transaction
 from apps.media.generated import store_generated
 
 from . import checks, sources, states
-from .constants import FILE_PART_MAX_BYTES, MEDIA_CATEGORY, MEDIA_OWNER, FilesStatus, State
+from .constants import FILE_PART_MAX_BYTES, MEDIA_CATEGORY, MEDIA_OWNER, FilesStatus, ProductKind, State
 from .models import PrintFile, PrintFileJob, PrintOrder
 
 
@@ -125,13 +125,19 @@ def give_up(job: PrintFileJob) -> None:
 
 
 def make(job: PrintFileJob, *, keep_alive: Callable[[], None] = lambda: None) -> None:
-    order = PrintOrder.objects.select_related("school", "submitted_by__school", "submitted_by__user").get(id=job.order_id)
+    order = PrintOrder.objects.select_related("school", "product", "submitted_by__school", "submitted_by__user") \
+        .get(id=job.order_id)
     if _stale(order, job):
         return
     if order.sheet_kind:
         from . import sheet_files  # here, not at the top: sheet_files joins its files with this module
 
         sheet_files.make(order, job, keep_alive=keep_alive)
+        return
+    if order.product.kind == ProductKind.ID_CARD:
+        from . import id_card_orders  # likewise
+
+        id_card_orders.make(order, job, keep_alive=keep_alive)
         return
     membership = order.submitted_by
     items = list(checks.printed(order).order_by("position"))

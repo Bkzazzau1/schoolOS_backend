@@ -247,8 +247,9 @@ def make(membership, pupils: list[sources.IdCardPupil], *, layout: str, replace:
 
 
 def activate(school, document_ids) -> int:
-    """Pending cards become valid (their plastic cards were delivered), and each pupil's older cards are replaced.
-    Returns how many became valid."""
+    """Pending cards become valid (their plastic cards were delivered), and each pupil's other valid cards are
+    replaced: the delivered card is the one the pupil carries, even if a paper card was printed while it was on its
+    way. Returns how many became valid."""
     now = timezone.now()
     with transaction.atomic():
         pending = list(IssuedDocument.objects.select_for_update().filter(
@@ -257,7 +258,6 @@ def activate(school, document_ids) -> int:
         for document in pending:
             IssuedDocument.objects.filter(
                 school=school, kind=KIND, subject_id=document.subject_id, status=IssuedDocument.Status.VALID,
-                subject_version__lt=document.subject_version,
             ).update(status=IssuedDocument.Status.REPLACED, status_changed_at=now)
         return IssuedDocument.objects.filter(id__in=[d.id for d in pending]).update(
             status=IssuedDocument.Status.VALID, status_changed_at=now,

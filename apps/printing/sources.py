@@ -6,6 +6,9 @@
   printer gets), whether a copy is still current, and whether a section's design shows a photograph.
 - It also registers exam sheets (print.md 5): how many pages a copy has in a section's design, drawing a file of
   copies, giving out booklet numbers (they are the school's, shared with its downloads), and the labels for packs.
+- And plastic ID cards: what a section's ID card design needs (a photograph, a back, an expiry date still to come),
+  which pupils can get a card now, issuing and drawing cards not valid yet, and making them valid once delivered (or
+  cancelling them when they never will be).
 
 Both register from their own `AppConfig.ready()`. Orders never compute or accept a result themselves.
 """
@@ -71,6 +74,24 @@ class SheetCopy:
     serial: str = ""
 
 
+@dataclass(frozen=True)
+class IdCardPlan:
+    """What a section's ID card design needs of each card."""
+    shows_photo: bool
+    #: "two" when the card has a back, else "one": what the order is priced by.
+    sides: str
+    #: Why no card can be issued with it now ("" when they can), as a sentence.
+    problem: str = ""
+
+
+@dataclass(frozen=True)
+class IdCardFile:
+    pdf: bytes
+    #: {student id: (the issued card's id, its version)}.
+    documents: dict
+    without_photo: int = 0
+
+
 #: (membership, term id, class ids) -> the term and each class's roster, in the order asked. Raises Rejected for a
 #: term or class this membership may not order for (or that does not exist).
 RosterReader = Callable[[object, str, list[str]], tuple[Term, list[ClassRoster]]]
@@ -100,6 +121,7 @@ _roster: list[RosterReader] = []
 _class_check: list[ClassCheck] = []
 _designs: dict[str, Callable] = {}
 _sheets: dict[str, Callable] = {}
+_id_cards: dict[str, Callable] = {}
 
 
 def register_report_card_roster(reader: RosterReader, sees_classes: ClassCheck) -> None:
@@ -120,6 +142,16 @@ def register_exam_sheets(*, pages: SheetPages, draw: SheetDrawer, allocate: Seri
     if _sheets:
         raise ValueError("Exam sheets are already registered.")
     _sheets.update(pages=pages, draw=draw, allocate=allocate, serial_text=serial_text, labels=labels)
+
+
+def register_id_cards(*, plan: Callable[[object, str], IdCardPlan], holders: Callable[[object, list[str]], set[str]],
+                      make: Callable[..., IdCardFile], activate: Callable[[object, list[str]], int],
+                      cancel: Callable[[object, list[str]], int]) -> None:
+    """plan(school, section); holders(membership, student ids); make(membership, student ids, *, sides);
+    activate(school, card ids) and cancel(school, card ids)."""
+    if _id_cards:
+        raise ValueError("ID cards are already registered.")
+    _id_cards.update(plan=plan, holders=holders, make=make, activate=activate, cancel=cancel)
 
 
 def _need(found, what):
@@ -170,3 +202,23 @@ def serial_text(number: int) -> str:
 
 def pack_labels(school, packs: list[dict]) -> bytes:
     return _need(_sheets, "exam sheets")["labels"](school, packs)
+
+
+def id_card_plan(school, section: str) -> IdCardPlan:
+    return _need(_id_cards, "ID cards")["plan"](school, section)
+
+
+def id_card_holders(membership, student_ids: list[str]) -> set[str]:
+    return _need(_id_cards, "ID cards")["holders"](membership, student_ids)
+
+
+def make_id_cards(membership, student_ids: list[str], *, sides: str) -> IdCardFile:
+    return _need(_id_cards, "ID cards")["make"](membership, student_ids, sides=sides)
+
+
+def activate_id_cards(school, ids: list[str]) -> int:
+    return _need(_id_cards, "ID cards")["activate"](school, ids) if ids else 0
+
+
+def cancel_id_cards(school, ids: list[str]) -> int:
+    return _need(_id_cards, "ID cards")["cancel"](school, ids) if ids else 0

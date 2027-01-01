@@ -34,6 +34,6 @@ class StudentsConfig(AppConfig):
         # SkulGen Print reads what a pupil's ID card shows through this (apps/designs/sources.py).
         from apps.designs.sources import register_id_card_reader
 
-        from .print_source import id_card_pupils
+        from .print_source import id_card_holders, id_card_pupils
 
-        register_id_card_reader(id_card_pupils)
+        register_id_card_reader(id_card_pupils, holders=id_card_holders)

@@ -18,6 +18,9 @@ _PATHS = ("/api/",)
 # x-skulgen-*: which build of the app is calling (apps.releases.middleware).
 _ALLOW_HEADERS = "authorization, content-type, accept, x-skulgen-channel, x-skulgen-build"
 _ALLOW_METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+# What a file's answer says it holds (apps/designs/document_views.py): a browser hides any header not listed.
+_EXPOSE_HEADERS = ("content-disposition, content-length, x-cards, x-cards-issued, x-cards-replaced, "
+                   "x-cards-without-photo, x-sheet-pages, x-booklet-numbers")
 
 
 class WebAppAccessMiddleware:
@@ -38,6 +41,6 @@ class WebAppAccessMiddleware:
             response = self.get_response(request)
         if allowed:
             response["Access-Control-Allow-Origin"] = origin
-            response["Access-Control-Expose-Headers"] = "content-disposition, content-length"
+            response["Access-Control-Expose-Headers"] = _EXPOSE_HEADERS
             response["Vary"] = ", ".join(filter(None, [response.get("Vary"), "Origin"]))
         return response

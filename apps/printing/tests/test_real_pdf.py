@@ -91,3 +91,41 @@ class RealSheetFileTests(PrintTestCase):
         self.assertEqual(data.metadata.title, f"{made['reference']} Primary 5A")
         self.assertEqual(len(PdfReader(io.BytesIO(self.file_bytes(order, labels))).pages), 1)
         self.assertEqual((booklets["firstNumber"], booklets["lastNumber"]), ("000001", "000004"))
+
+    def test_plastic_id_cards_are_one_side_a_page_with_bleed(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+        from pypdf import PdfReader
+
+        from apps.designs import services as design_services
+        from apps.sync.models import SyncRecord
+
+        for first, surname in (("Ɓilkisu", "Ɗanƙwambo"), ("Adéṣọlá", "Ọlọ́rọ̀")):
+            self.pupil(self.primary, first, surname, card=False)
+        expires = (timezone.localdate() + timedelta(days=200)).isoformat()
+        SyncRecord.objects.create(school=self.school, entity_type="school_design", entity_id="id_card", payload={
+            "name": "Our ID card", "design": {"format": 1, "product": "id_card", "template": "classic", "settings": {
+                "header": {"logo": False}, "back": {"address": False, "contacts": False}, "expiresOn": expires}}})
+        design_services.publish(self.owner, "id_card")
+        response = self.post("orders/", {"requestId": "cards-real", "product": "id_card", "termId": str(self.term.id),
+                                         "classIds": [str(self.primary.id)]})
+        self.assertEqual(response.status_code, 201, response.content)
+        order = response.json()
+        made = self.made(order)
+        self.assertEqual(made["files"]["status"], "ready", made["files"]["error"])
+        (only,) = made["files"]["items"]
+        data = PdfReader(io.BytesIO(self.file_bytes(order, only)))
+        # Each card's front, then its back: 85.6 x 53.98 mm with 3 mm of bleed all round.
+        self.assertEqual((len(data.pages), only["pages"], only["copies"]), (4, 4, 2))
+        for page in data.pages:
+            self.assertAlmostEqual(float(page.mediabox.width) * 25.4 / 72, 91.6, places=1)
+            self.assertAlmostEqual(float(page.mediabox.height) * 25.4 / 72, 59.98, places=1)
+        # In the class list's order, each front then its back. Read by the admission numbers: WeasyPrint writes a wrong
+        # text layer for a file with "ṣ" in it (the letters are drawn right, as the design tests check).
+        text = [page.extract_text() for page in data.pages]
+        self.assertIn("ADM-0002", text[0])
+        self.assertIn("This card belongs to the school", text[1])
+        self.assertIn("ADM-0001", text[2])
+        self.assertIn("This card belongs to the school", text[3])
+        self.assertEqual(data.metadata.title, f"{made['reference']} Primary 5A")

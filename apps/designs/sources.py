@@ -156,13 +156,18 @@ class IdCardPupil:
 #: whom this membership may see. Raises Rejected naming any it cannot give.
 IdCardReader = Callable[..., list[IdCardPupil]]
 
+#: (membership, student ids) -> which of them can get a card now (the check before a plastic card order).
+IdCardHolders = Callable[[object, list[str]], set[str]]
+
 _id_card_reader: list[IdCardReader] = []
+_id_card_holders: list[IdCardHolders] = []
 
 
-def register_id_card_reader(reader: IdCardReader) -> None:
+def register_id_card_reader(reader: IdCardReader, *, holders: IdCardHolders) -> None:
     if _id_card_reader:
         raise ValueError("An ID card reader is already registered.")
     _id_card_reader.append(reader)
+    _id_card_holders.append(holders)
 
 
 def id_card_pupils(membership, *, registration_ids=(), student_ids=()) -> list[IdCardPupil]:
@@ -171,3 +176,9 @@ def id_card_pupils(membership, *, registration_ids=(), student_ids=()) -> list[I
 
         raise Rejected("ID cards cannot be made on this server.")
     return _id_card_reader[0](membership, registration_ids=tuple(registration_ids), student_ids=tuple(student_ids))
+
+
+def id_card_holders(membership, student_ids) -> set[str]:
+    if not _id_card_holders:
+        return set()
+    return _id_card_holders[0](membership, list(student_ids))

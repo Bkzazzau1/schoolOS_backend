@@ -7,6 +7,7 @@ A pupil who has left the class leaves the order when it is checked again, and on
 """
 
 from . import sheet_orders, sources
+from .constants import ProductKind
 from .models import PrintOrder, PrintOrderItem
 
 
@@ -31,6 +32,11 @@ def refresh(order: PrintOrder, membership) -> None:
     sheet printing."""
     if order.sheet_kind:
         sheet_orders.refresh(order, membership)
+        return
+    if order.product.kind == ProductKind.ID_CARD:
+        from . import id_card_orders  # here, not at the top: it makes files with files.py, which reads this module
+
+        id_card_orders.refresh(order, membership)
         return
     term, rosters = sources.report_card_roster(membership, order.term_id, [c["id"] for c in order.classes])
     existing = {item.student_id: item for item in order.items.all()}

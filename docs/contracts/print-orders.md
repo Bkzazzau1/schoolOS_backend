@@ -134,6 +134,7 @@ Someone who only pays (see Who may) gets the same order without `check`, `files`
 | `missing_scores` | A subject has no score |
 | `missing_comments` | The class teacher's or the head's comment is empty |
 | `missing_photo` | No passport photograph, and the section's design shows one |
+| `not_at_school` | Plastic ID cards only: not a pupil at the school now (or not one this person may print for) |
 
 Each problem is fixed (then `check`) or the pupil is left out with a reason. `submit` is refused while any remain.
 
@@ -154,7 +155,8 @@ Each file is one class's cards in the class's order, split into parts only when 
 are the very copies the report cards' QR codes check.
 
 **After approval.** `copyReplaced: true` means a pupil's card was reopened for correction after approval. The printed
-copy is no longer the current card, and the app should say so. A reprint is a new order (later steps).
+copy is no longer the current card, and the app should say so. A reprint is a new order (later steps). For plastic ID
+cards it means the pupil's card in the files was cancelled since.
 
 **Exam sheets** (print.md 5, step 10). The four exam sheet products (`answer_booklet`, `answer_sheet`,
 `objective_sheet`, `graph_sheet`) print in the school's published design for them (`docs/contracts/design-format.md`).
@@ -185,6 +187,26 @@ A new order's body is `requestId`, `product`, `sheetKind`, then:
   "sparePercent", "spare", "quantity", "placeholder"}`: pupils x subjects (at least 1) x sheets each, plus the spare
   (`PRINT_SHEET_SPARE_PERCENT`, 10 until SkulGen sets it; `placeholder: true` until then), rounded up. The school can
   change it.
+
+**Plastic ID cards** (product `id_card`, kind `id_card`, unit `card`). PVC cards in the school's published ID card
+design (`docs/contracts/design-format.md`, "Student ID card settings"). A new order's body is the same as a report
+card order's: `requestId`, `product`, `termId`, `classIds`, `rush?`, `note?`.
+
+- The pupils are the classes' lists for the term, in `check.pupils`. Their problems are `missing_photo` (when the
+  design shows a photograph) and `not_at_school`; each is fixed or the pupil left out, as on a report card order.
+- The order is refused (422) while a class's design has no expiry date still to come (the message says which), or when
+  the classes' designs differ on printing a back: order each section's classes on their own.
+- A card's price is for its sides, which its design sets: the server fills in `options.sides` (`one`, or `two` when
+  the card has a back) itself. The school never picks it.
+- When the files are made, each pupil's card is issued with its own QR code as **not valid yet**: scanning it says
+  so. Each class has one file (in parts of at most 100 cards), one side a page with 3 mm of bleed: each card's front,
+  then its back. A pupil who can no longer get a card, or a design that changed its back or passed its date, sends the
+  order back to draft with the reason in `files.error`.
+- When the school says the order arrived (`confirm-delivery`, or SkulGen marks it delivered), its cards become valid,
+  and each pupil's other cards (a paper card printed meanwhile, say) show "replaced". When the order goes back to draft
+  or is cancelled, its cards are cancelled and the pupils' own cards stay as they were. An order closed after a
+  problem with nothing delivered leaves its cards not valid: SkulGen reprints them.
+- Every order now has `kind`: `report_card`, `exam_sheet` or `id_card`.
 
 **`may`** says what the person may do now, so the app shows only those buttons. The server checks again on every call.
 
@@ -306,7 +328,8 @@ now (one of the codes above, or `""`).
   - deposit: `PRINT_DEPOSIT_PERCENT` of the total (default 50, a placeholder), rounded up to the kobo
 - **Printer's cost.** It is stored beside each price and on the order, and never sent to a school.
 - **Who changes prices.** Bands and products are edited by SkulGen staff in the Django admin (the console in step 8).
-  The placeholder list is added by migration `printing.0002`.
+  The placeholder list is added by migration `printing.0002` (exam sheets `0006`, plastic ID cards `0007`: ₦800,
+  ₦700 and ₦600 a one-sided card from 1, 500 and 2000; ₦1,100, ₦1,000 and ₦900 a two-sided one; ₦5,000 delivery).
 - **The files** are made by `manage.py run_print_jobs --loop` (its own `Procfile` line, `worker_print`). This needs
   `pypdf` and WeasyPrint.
 - **The switch.** SkulGen staff turn ordering on or off for a school on the console's Print board (or

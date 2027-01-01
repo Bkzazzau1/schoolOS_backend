@@ -23,8 +23,8 @@ from rest_framework.exceptions import APIException
 
 from apps.core.errors import Rejected
 from apps.media.storage.base import MediaStorageError
-from apps.printing import partners, production, sheet_orders
-from apps.printing.constants import FILE_LINK_SECONDS, PHOTO_MAX_BYTES, PrinterJobStatus, State
+from apps.printing import id_card_orders, partners, production, sheet_orders
+from apps.printing.constants import FILE_LINK_SECONDS, PHOTO_MAX_BYTES, PrinterJobStatus, ProductKind, State
 from apps.printing.models import PrintJob
 
 from .models import SignInLock
@@ -115,6 +115,9 @@ def _card(job: PrintJob) -> dict:
     if order.sheet_kind:
         # The job sheet of exam sheets: size, paper, binding and pages (print.md 5).
         choices += sheet_orders.job_lines(order, sheet_orders.pages_each(order))
+    elif product.kind == ProductKind.ID_CARD:
+        # Plastic ID cards: the card, the bleed and the sides.
+        choices += id_card_orders.job_lines(order)
     school = order.school
     place = ", ".join(part for part in (school.location, school.lga, school.get_state_display()) if part)
     today = timezone.localdate()

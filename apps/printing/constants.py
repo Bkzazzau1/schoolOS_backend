@@ -32,6 +32,8 @@ class ProductKind(models.TextChoices):
     REPORT_CARD = "report_card", "Report cards"
     #: Answer booklets and sheets in the school's own design (print.md 5): a product's code is the design's product.
     EXAM_SHEET = "exam_sheet", "Exam sheets"
+    #: PVC student ID cards in the school's ID card design, valid once the order is delivered (id_card_orders.py).
+    ID_CARD = "id_card", "Plastic ID cards"
 
 
 class ReprintReason(models.TextChoices):
@@ -61,6 +63,8 @@ PROBLEMS = {
     "missing_scores": "A subject has no score.",
     "missing_comments": "A comment is missing.",
     "missing_photo": "There is no passport photograph, and the design shows one.",
+    # Plastic ID cards: only pupils at the school now get one.
+    "not_at_school": "Not a pupil at the school now, so no ID card can be made.",
 }
 
 # -- exam sheets (print.md 5; step 10) ----------------------------------------------------------------------------

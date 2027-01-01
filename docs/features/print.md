@@ -7,7 +7,8 @@ the official PDF when online; then correcting a released card; then orders on th
 (`apps/printing`); then paying for them; then the console order board and the printer portal; then the app's order screens; then question papers on the server
 and in the app (`apps/papers`, `lib/features/papers`); then step 10's exam sheets on the server (designs, blank and
 named PDFs, booklet numbers, a paper's objective sheet, and ordering them from SkulGen Print); then student ID card
-designs on the server (issued cards with their own QR code, the A4 sheet and the card-printer file); see `docs/contracts/design-format.md`, `docs/contracts/print-orders.md` and
+designs on the server and in the app (issued cards with their own QR code, the A4 sheet and the card-printer file),
+and ordering plastic ID cards from SkulGen Print; see `docs/contracts/design-format.md`, `docs/contracts/print-orders.md` and
 `docs/contracts/question-papers.md`).** The rest is planned. This is the brief
 for building it, written against the code as it stood on
 31 December 2026 (backend `975e684`, app `6f2f8cc`).
@@ -204,8 +205,10 @@ Keep the A4 sheet for schools that print their own, and add a one-card-per-page 
 publish). A pupil keeps the same card, and QR code, while nothing on it changes; a change gives a new card and the
 older one shows "replaced"; replacing a lost card makes the older one "cancelled"; a card past its date shows
 "expired". Each section may have its own design; across or upright; a back with the school's own address and
-contacts. Plastic cards can be ordered from SkulGen Print (placeholder prices): they are "not valid yet" until the
-order is delivered. See design-format.md "Student ID card settings".
+contacts. Plastic cards can be ordered from SkulGen Print (placeholder prices, migration printing.0007): they are
+"not valid yet" until the order is delivered, then each pupil's other cards show "replaced". The printer's job sheet
+says CR80 PVC, 3 mm bleed, one side a page, and whether each card has a back. See design-format.md "Student ID card
+settings" and print-orders.md "Plastic ID cards".
 
 **School files.** A cover made from the brand kit, always with a proof the school approves before production.
 

@@ -11,13 +11,16 @@ here, so nothing about the order's life changes when they come.
 
 Money is checked here too, whoever moves the order (print.md 7): it is confirmed only once its deposit is paid, and
 sent out only once all of it is, unless SkulGen staff accepted it without, saying why.
+
+An order of plastic ID cards makes its cards valid when it is delivered, and cancels them when it goes back to draft
+or is cancelled (id_card_orders.after_move).
 """
 
 from django.utils import timezone
 
 from apps.core.errors import Rejected
 
-from .constants import State
+from .constants import ProductKind, State
 from .models import PrintOrder, PrintOrderEvent
 
 SCHOOL, STAFF, PRINTER, SERVER = "school", "staff", "printer", "server"
@@ -110,6 +113,11 @@ def move(order: PrintOrder, to_state: str, *, by: str, action: str, actor=None, 
     order.save(update_fields=["state", "held_from", "updated_at"])
     event = record(order, action, actor=actor, staff_user=staff_user, printer_user=printer_user, reason=reason,
                    detail=detail, from_state=from_state, to_state=to_state)
+    if to_state in (_S.DELIVERED, _S.DRAFT, _S.CANCELLED) and order.product.kind == ProductKind.ID_CARD:
+        # Plastic ID cards are valid once delivered; ones that never will be are cancelled.
+        from . import id_card_orders  # here, not at the top: it moves orders with this module
+
+        id_card_orders.after_move(order, to_state)
     if from_state == _S.ON_HOLD:
         # A checkout paid while SkulGen held the order: released, it is confirmed at once.
         confirm_if_paid(order)

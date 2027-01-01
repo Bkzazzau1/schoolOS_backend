@@ -36,6 +36,33 @@ def _photo(membership, student) -> bytes | None:
         return None
 
 
+def _enrollments(students) -> dict:
+    found = {}
+    for enrollment in (
+        StudentEnrollment.objects.filter(student__in=students, status=EnrollmentStatus.ACTIVE)
+        .order_by("student_id", "-started_at", "-id")
+    ):
+        found.setdefault(enrollment.student_id, enrollment)
+    return found
+
+
+def _may_have_card(membership, student, enrollment) -> bool:
+    return (
+        student is not None and student.status == StudentStatus.ACTIVE and enrollment is not None
+        and campus.sees_student(membership, student)
+    )
+
+
+def id_card_holders(membership, student_ids) -> set[str]:
+    """Which of these pupils (by student id) can get an ID card now, printed by this person: the check before a
+    plastic card order."""
+    students = list(Student.objects.filter(
+        school=membership.school, id__in=[found for found in (_uuid(key) for key in student_ids) if found]
+    ))
+    enrollments = _enrollments(students)
+    return {str(s.id) for s in students if _may_have_card(membership, s, enrollments.get(s.id))}
+
+
 def id_card_pupils(membership, *, registration_ids=(), student_ids=()) -> list[IdCardPupil]:
     """The pupils named by their registration ids (what the app knows them by) or their student ids, in that order.
     Raises Rejected, saying how many, when any is not a pupil at the school now that this person may see."""
@@ -58,21 +85,12 @@ def id_card_pupils(membership, *, registration_ids=(), student_ids=()) -> list[I
         }
         wanted += [(key, by_id.get(_uuid(key) or "")) for key in student_ids]
 
-    students = [student for _key, student in wanted if student is not None]
-    enrollments = {}
-    for enrollment in (
-        StudentEnrollment.objects.filter(student__in=students, status=EnrollmentStatus.ACTIVE)
-        .order_by("student_id", "-started_at", "-id")
-    ):
-        enrollments.setdefault(enrollment.student_id, enrollment)
+    enrollments = _enrollments([student for _key, student in wanted if student is not None])
 
     pupils, missing = [], 0
     for _key, student in wanted:
         enrollment = enrollments.get(student.id) if student is not None else None
-        if (
-            student is None or student.status != StudentStatus.ACTIVE or enrollment is None
-            or not campus.sees_student(membership, student)
-        ):
+        if not _may_have_card(membership, student, enrollment):
             missing += 1
             continue
         pupils.append(IdCardPupil(

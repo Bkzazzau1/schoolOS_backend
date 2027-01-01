@@ -20,7 +20,8 @@ from apps.core.validation import integer, text
 
 from . import access, checks, jobs, pricing, sheet_orders, sources, states
 from .constants import (
-    MAX_CLASSES, MAX_NOTE, MAX_REASON, MAX_REQUEST_ID, PROBLEMS, FilesStatus, PaymentMethod, PaymentStatus, State,
+    MAX_CLASSES, MAX_NOTE, MAX_REASON, MAX_REQUEST_ID, PROBLEMS, FilesStatus, PaymentMethod, PaymentStatus,
+    ProductKind, State,
 )
 from .models import PrintOrder, PrintProduct, PrintSchoolSetting
 
@@ -231,10 +232,12 @@ def return_to_draft(membership, order_id, body: dict) -> PrintOrder:
 
 
 def out_of_date(order: PrintOrder) -> list:
-    """Pupils whose printed copy is no longer the school's current card (it was reopened for correction, say)."""
+    """Pupils whose printed copy is no longer the school's current card (it was reopened for correction, say). A
+    plastic ID card is current while it waits to be delivered ("pending") and once it is ("valid")."""
     items = [item for item in checks.printed(order) if item.issued_document_id]
     statuses = sources.copy_statuses(order.school, [item.issued_document_id for item in items])
-    return [item for item in items if statuses.get(item.issued_document_id) != "valid"]
+    current = {"pending", "valid"} if order.product.kind == ProductKind.ID_CARD else {"valid"}
+    return [item for item in items if statuses.get(item.issued_document_id) not in current]
 
 
 @transaction.atomic
@@ -251,7 +254,8 @@ def approve(membership, order_id, body: dict) -> PrintOrder:
     changed = out_of_date(order)
     if changed:
         names = ", ".join(item.student_name for item in changed[:3])
-        raise Refused("files_out_of_date", f"{len(changed)} report card(s) changed after the files were made "
+        what = "ID card(s) were cancelled" if order.product.kind == ProductKind.ID_CARD else "report card(s) changed"
+        raise Refused("files_out_of_date", f"{len(changed)} {what} after the files were made "
                                            f"({names}). Return the order to draft and send it again.")
     found = current_price(order)
     if found is None:

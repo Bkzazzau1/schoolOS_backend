@@ -24,7 +24,7 @@ class DesignsConfig(AppConfig):
         media_registry.register(mark_owner_kind())
 
         # SkulGen Print orders print the issued copies this feature makes.
-        from apps.printing.sources import register_designs, register_exam_sheets
+        from apps.printing.sources import register_designs, register_exam_sheets, register_id_cards
 
         from . import orders, serials
 
@@ -32,3 +32,6 @@ class DesignsConfig(AppConfig):
         # And exam sheets in the school's designs, with booklet numbers from the school's own run.
         register_exam_sheets(pages=orders.sheet_pages, draw=orders.draw_sheets, allocate=orders.allocate_serials,
                              serial_text=serials.text, labels=orders.pack_labels)
+        # And plastic ID cards, valid once the order is delivered.
+        register_id_cards(plan=orders.id_card_plan, holders=orders.id_card_holders, make=orders.make_id_cards,
+                          activate=orders.activate_id_cards, cancel=orders.cancel_id_cards)
