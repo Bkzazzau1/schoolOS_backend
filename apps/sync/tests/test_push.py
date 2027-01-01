@@ -173,6 +173,9 @@ class PushTests(APITestCase):
             {"entityType": "Bad Type!"},
             {"entityId": "../etc/passwd"},
             {"entityId": ""},
+            {"entityId": "a b"},
+            {"entityId": "a|b/c"},
+            {"entityId": "x" * 129},
             {"tenantId": "not-a-uuid"},
             {"baseVersion": -1},
             {"payload": {}},
@@ -182,6 +185,16 @@ class PushTests(APITestCase):
             self.assertEqual(response.status_code, 400, change)
         self.assertEqual(SyncRecord.objects.count(), 0)
         self.assertEqual(MutationLog.objects.count(), 0)
+
+    def test_ids_made_from_other_ids_are_accepted(self):
+        # The shapes the app builds: a lesson plan, a lesson delivery, a class's day, a weekly update.
+        for entity_id in ("plan|5110991a-161a-56f8-9dd0-57d6e0155842|2027-01-01",
+                          "delivery|TT-1|2027-01-04",
+                          "0f7a2c44-3b1e-4c7a-9d51-2b6f1d9e8a10|2027-01-04",
+                          "weekly|cs-1|2027-01-04"):
+            response = self.push(entity_id=entity_id)
+            self.assertEqual(response.status_code, 200, (entity_id, response.content))
+            self.assertTrue(SyncRecord.objects.filter(entity_id=entity_id).exists())
 
     @override_settings(SYNC_MAX_PAYLOAD_BYTES=100)
     def test_oversized_payloads_are_refused(self):
