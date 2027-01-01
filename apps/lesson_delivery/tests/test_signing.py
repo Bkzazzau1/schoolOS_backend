@@ -46,6 +46,31 @@ class WhoSignsTests(LessonPlansTestCase):
         self.assertTrue(access.may_sign(anyone, self.plan(self.jss_maths)))
         self.assertEqual(access.title_of(anyone), "Vice Principal Academics")
 
+    def test_a_section_head_signs_with_their_stage_title(self):
+        SyncRecord.objects.create(
+            school=self.school, entity_type="academic_section", entity_id="nursery",
+            payload={"id": "nursery", "name": "Nursery", "stage": "Nursery", "leaderTitle": "Head Teacher"},
+        )
+        nursery_head = self.member(Role.TEACHER, "nursery@school.ng")
+        self.job(nursery_head, role="sectionHead", section_id="nursery", title="Head Teacher")
+        self.assertEqual(access.title_of(nursery_head), "Head of Nursery")
+
+        # An old "Head of section" job: Primary's head is the Headmistress the owner named for the section.
+        primary = SyncRecord.objects.get(school=self.school, entity_type="academic_section", entity_id="primary")
+        primary.payload = {**primary.payload, "leaderTitle": "Headmistress", "leaderName": "Mrs Aisha Bello"}
+        primary.save()
+        head = self.member(Role.TEACHER, "primaryhead@school.ng")
+        self.job(head, role="sectionHead", section_id="primary", title="Head of section", name="Mrs Aisha Bello")
+        self.assertEqual(access.title_of(head), "Headmistress")
+
+        # Someone else heading Primary under the old title is its Head of Primary; a title the owner chose is kept.
+        other = self.member(Role.TEACHER, "other@school.ng")
+        self.job(other, role="sectionHead", section_id="primary", title="Head of section")
+        self.assertEqual(access.title_of(other), "Head of Primary")
+        chosen = self.member(Role.TEACHER, "chosen@school.ng")
+        self.job(chosen, role="sectionHead", section_id="primary", title="Headmaster")
+        self.assertEqual(access.title_of(chosen), "Headmaster")
+
     def test_nobody_signs_their_own_plan(self):
         head = self.head_teacher("primary", role=Role.TEACHER)
         from django.utils import timezone

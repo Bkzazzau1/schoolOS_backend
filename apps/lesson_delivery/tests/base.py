@@ -115,9 +115,10 @@ class LessonPlansTestCase(StaffTestCase):
             teacher_membership=membership, started_at=timezone.now() - timedelta(days=5),
         )
 
-    def job(self, membership, *, duties=(), role="custom", section_id=None, campus_id=None, title="Head Teacher"):
+    def job(self, membership, *, duties=(), role="custom", section_id=None, campus_id=None, title="Head Teacher",
+            name=""):
         payload = {"status": "active", "membershipId": str(membership.id), "duties": list(duties), "role": role,
-                   "title": title}
+                   "title": title, "name": name}
         if section_id:
             payload["sectionId"] = section_id
         if campus_id:

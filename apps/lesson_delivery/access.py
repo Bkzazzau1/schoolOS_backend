@@ -3,7 +3,8 @@
 A teacher submits a plan for signing. It goes to the head of its stage:
 - the owner, who may sign any plan, from their Lesson Plans screen (`owner.lesson-plans`);
 - the principal, for Secondary classes;
-- a section head (a `sectionHead` job assignment), for their own stage: the Head Teacher of Nursery or Primary;
+- a section head (a `sectionHead` job assignment), for their own stage: the Head of Nursery, or Primary's Headmaster
+  or Headmistress;
 - anyone the owner gives the duty `lessonplans.sign`, within their stage if they have one.
 Someone limited to one campus signs only that campus's classes. Nobody signs a plan they wrote or submitted.
 Nobody else signs: not other teachers, not the administrator, not SkulGen's staff.
@@ -15,6 +16,7 @@ from apps.access.services import has_activity
 from apps.owner.jobs import campus
 from apps.owner.jobs.access import active_assignments, has_duty, stage_scope_for
 from apps.schools.models import Membership, Role
+from apps.structure.constants import SECTION
 from apps.sync.models import SyncRecord
 
 from .constants import OWNER_SCREEN, SIGN_DUTY, TEACHER_SCREEN
@@ -127,11 +129,43 @@ def title_of(membership) -> str:
     if membership.role == Role.PRINCIPAL:
         return "Principal"
     jobs = active_assignments(membership)
-    for wanted in (lambda job: job.get("role") == "sectionHead", lambda job: SIGN_DUTY in (job.get("duties") or [])):
-        for job in jobs:
-            if wanted(job) and str(job.get("title") or "").strip():
-                return str(job["title"]).strip()[:120]
+    for job in jobs:
+        if job.get("role") == "sectionHead":
+            return head_title(membership.school, job)[:120]
+    for job in jobs:
+        if SIGN_DUTY in (job.get("duties") or []) and str(job.get("title") or "").strip():
+            return str(job["title"]).strip()[:120]
     return membership.get_role_display()
+
+
+#: Job titles that only say "this person heads a section" (what the app used to fill in): the stage's own title is
+#: shown instead.
+_GENERIC_HEAD_TITLES = {"", "head of section", "head of a section", "section head"}
+_NURSERY_WORDS = ("nursery", "early", "creche", "crèche", "kindergarten", "pre-school", "preschool")
+_PRIMARY_HEADS = ("Headmaster", "Headmistress")
+
+
+def head_title(school, job: dict) -> str:
+    """A section head's title as the school calls it. The job's own title, unless it only says "head of section":
+    then the stage's. A nursery's head is the Head of Nursery ("Head Teacher", the old default there, reads the same);
+    Primary's is the Headmaster or Headmistress the owner named as the section's head, or the Head of Primary when
+    the owner has not said which."""
+    own = str(job.get("title") or "").strip()
+    generic = own.lower() in _GENERIC_HEAD_TITLES or own.lower().startswith("section head (")
+    section = SyncRecord.objects.filter(
+        school=school, entity_type=SECTION, entity_id=str(job.get("sectionId") or ""), deleted=False
+    ).first()
+    payload = section.payload if section else {}
+    stage = str(payload.get("stage") or "").strip()
+    if any(word in stage.lower() for word in _NURSERY_WORDS):
+        return "Head of Nursery" if generic or own.lower() == "head teacher" else own
+    if not generic:
+        return own
+    if stage.lower() == "primary":
+        named = str(payload.get("leaderTitle") or "").strip()
+        same_person = str(payload.get("leaderName") or "").strip() == str(job.get("name") or "").strip()
+        return named if named in _PRIMARY_HEADS and same_person else "Head of Primary"
+    return f"Head of {stage}" if stage else "Section Head"
 
 
 def _is_uuid(value) -> bool:

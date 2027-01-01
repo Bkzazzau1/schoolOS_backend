@@ -536,7 +536,7 @@ class Command(BaseCommand):
         screens write it. Without them the Owner's overview has nothing but zeros to show."""
         self._push(owner, owner_membership, "campus", "main", {"id": "main", "name": "Main Campus"})
         for section_id, name, stage, title, classes in (
-            ("nursery", "Nursery / Early Years", "Nursery", "Head Teacher", 0),
+            ("nursery", "Nursery / Early Years", "Nursery", "Head of Nursery", 0),
             ("primary", "Primary School", "Primary", "Headmistress", len(self.CLASSES)),
             ("secondary", "Secondary School", "Secondary", "Principal", 0),
         ):

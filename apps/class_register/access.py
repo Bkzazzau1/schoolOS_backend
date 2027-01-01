@@ -3,7 +3,7 @@
 
 - The head of a stage sees its registers, read-only, and sets how many a day it calls (1, 2 or 3): the
   principal for Secondary, and a section head (a `sectionHead` job assignment) for their own stage, such as
-  the Head Teacher of Nursery or Primary.
+  the Head of Nursery or Primary's Headmaster or Headmistress.
 - The owner sees every stage and may set any. The administrator sees every stage but sets none.
 - Someone limited to one campus sees only that campus's classes.
 Class teachers call their own class's registers (apps/class_register/handlers.py); nobody else writes them.
