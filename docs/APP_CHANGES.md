@@ -98,7 +98,9 @@ A known gap: if someone loses access to a record, their device keeps its old cop
 2. Read the school's published design in place of the fixed layout, use the server's PDF when online, and keep printing
    on the device when offline. **`report_card_pdf.dart`: done.** `student_id_card_pdf.dart` is still to do.
 3. Order, approve, pay and follow a print order. These need a connection; only drafts are kept on the device.
-   **The server's order and payment endpoints are built** (`contracts/print-orders.md`); the screens are print step 9.
+   **Done in step 9**, on the server's endpoints (`contracts/print-orders.md`): an Orders tab on the owner's and
+   administrator's SkulGen Print screen; a "SkulGen Print orders" entry in My Duties for a principal with
+   `printing.order`, and on the Finance Office dashboard for whoever holds `printing.pay`.
    The owner's Jobs & Delegation screen needs the three new duties `printing.order`, `printing.approve` and
    `printing.pay` (done in the app with steps 6 and 7). Paying opens SkulGen's Paystack checkout in the browser; the
    Android app must not sell SkulGen's own subscription, but print orders are physical goods, so paying for them is

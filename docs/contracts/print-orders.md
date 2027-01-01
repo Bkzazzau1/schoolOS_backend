@@ -1,7 +1,7 @@
 # Contract: SkulGen Print orders
 
 **Status: built on the server (SkulGen Print, phase 1 steps 6 to 8: orders, paying for them, then printers,
-delivery and the console). The app's screens are step 9.** Prices are placeholders until SkulGen sets real ones
+delivery and the console), and in the app (step 9).** Prices are placeholders until SkulGen sets real ones
 (`docs/features/print.md` section 13), and nobody can pay a placeholder price.
 
 A school orders printed report cards from SkulGen. The server counts the pupils, checks each card, prices the order and

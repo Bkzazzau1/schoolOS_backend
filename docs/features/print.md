@@ -1,10 +1,10 @@
 # Feature: SkulGen Print (specification)
 
-**Status: phase 1 steps 2 to 8 built (`apps/designs`: brand kit, print logo, signatures and stamps, templates, design
+**Status: phase 1 steps 2 to 9 built (`apps/designs`: brand kit, print logo, signatures and stamps, templates, design
 format, publishing and versions; then the server's report card PDF with WeasyPrint, issued copies and the public QR
 check; then the app's brand kit and design screens with live preview, its renderer reading the published design, and
 the official PDF when online; then correcting a released card; then orders on the server, with placeholder prices
-(`apps/printing`); then paying for them; then the console order board and the printer portal; see `docs/contracts/design-format.md` and `docs/contracts/print-orders.md`).** The rest is planned. This is the brief
+(`apps/printing`); then paying for them; then the console order board and the printer portal; then the app's order screens; see `docs/contracts/design-format.md` and `docs/contracts/print-orders.md`).** The rest is planned. This is the brief
 for building it, written against the code as it stood on
 31 December 2026 (backend `975e684`, app `6f2f8cc`).
 
@@ -448,6 +448,13 @@ approval, a per-term order deadline, and a photo with a reported problem.
 10. Exam sheets: answer booklets and single sheets first, then extra, objective and graph sheets.
 11. Packages and their included quantities.
 12. Pilot with 3 to 5 schools.
+
+**As built in step 9** (app `lib/features/print/`): the owner's and administrator's SkulGen Print screen has an Orders
+tab: the school's orders, a new order (product, term, classes, choices, rush, note), and one order's page with its
+price, pupils to fix or leave out, files to open, payment (SkulGen's Paystack checkout in the browser, or a bank
+transfer with its proof), delivery, a problem to report, and history. Every button is one the server's `may` allows,
+and the server checks again. A principal with `printing.order` reaches the orders from My Duties; whoever holds
+`printing.pay` (the finance officer) from the Finance Office dashboard, and sees no pupils, files or history.
 
 **Question papers** (10.1), agreed on 1 January 2027, come after step 9 and before step 10: setting papers with maths
 and pictures, the marking scheme, approval, the question bank and the PDF the school prints itself. Then step 10, so
