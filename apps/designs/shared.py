@@ -1,11 +1,11 @@
 """What other features may use from designs to print their own documents (question papers, apps/papers): the school's
-printed header from its brand kit, pictures made ready for print, and the PDF renderer. Nothing else here is for
-other features.
+printed header from its brand kit, pictures made ready for print, the PDF renderer, and exam sheets (a paper's
+objective answer sheet). Nothing else here is for other features.
 """
 
 from dataclasses import dataclass
 
-from . import brand_kit, colours, pdf, pictures
+from . import brand_kit, colours, pdf, pictures, sheets
 from .look import _appearance, _read, _small_logo
 
 RendererUnavailable = pdf.RendererUnavailable
@@ -14,6 +14,10 @@ html_to_pdf = pdf.html_to_pdf
 render = pdf.render
 data_uri = pictures.data_uri
 pixels_for = pictures.pixels_for
+#: Exam sheets as one PDF (sheets.make): for a paper, product "objective_sheet" with its questions and options.
+exam_sheets = sheets.make
+ExamSheets = sheets.Sheets
+MAX_SHEET_QUESTIONS = sheets.MAX_QUESTIONS
 
 
 @dataclass(frozen=True)

@@ -90,3 +90,45 @@ def report_card_reopened(school, card_id: str) -> int:
     from .issuing import replace_issued_report_card
 
     return replace_issued_report_card(school, card_id)
+
+
+# -- exam sheets: a class's pupils ---------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SheetPupil:
+    name: str
+    admission_number: str
+
+
+@dataclass(frozen=True)
+class SheetRoster:
+    """A class's pupils for a term, for named exam sheets: only pupils still on the class's roster that term (a
+    pupil who has left gets none), in the order the class list shows them."""
+    term_name: str
+    session_name: str
+    class_name: str
+    #: The class's stage ("Primary"), which picks the design its sheets print with.
+    section: str
+    pupils: tuple[SheetPupil, ...]
+
+
+#: (membership, term id, class id) -> the class's roster for the term. Raises Rejected for a term or class that does
+#: not exist, or whose pupils this membership may not print.
+SheetRosterReader = Callable[[object, str, str], SheetRoster]
+
+_sheet_roster: list[SheetRosterReader] = []
+
+
+def register_sheet_roster(reader: SheetRosterReader) -> None:
+    if _sheet_roster:
+        raise ValueError("A sheet roster reader is already registered.")
+    _sheet_roster.append(reader)
+
+
+def sheet_roster(membership, term_id: str, class_id: str) -> SheetRoster:
+    if not _sheet_roster:
+        from apps.core.errors import Rejected
+
+        raise Rejected("Named sheets cannot be made on this server.")
+    return _sheet_roster[0](membership, term_id, class_id)

@@ -88,7 +88,8 @@ template `classic` with its starting settings.
 ```
 
 - `format` is the number 1. A reader that meets a format it does not know refuses the design.
-- `product` is `report_card` (more products come later, each with its own settings).
+- `product` is `report_card`, or an exam sheet: `answer_booklet`, `answer_sheet`, `objective_sheet` or `graph_sheet`
+  (see "Exam sheet settings"). Each product has its own settings.
 - `template` is `classic` (the main colour across the top, the logo beside the school's name) or `clean` (a white
   page, the school's colour in the headings and lines).
 - A setting left out takes its template's starting value. An unknown setting, anywhere, is refused.
@@ -117,6 +118,43 @@ A control character is refused. The school's colours are its appearance record's
 student identity, comments, the QR code, margins and the smallest text size. A design can hide an optional part
 (`show`) but never type over a result. CA and exam columns print only when the card has the parts.
 
+### Exam sheet settings
+
+What pupils write their answers on (print.md section 5). Both templates, `classic` and `clean`, exist for each sheet.
+A design id is the product (`answer_booklet`) or the product and a section (`answer_booklet:secondary`), as for
+report cards. Every sheet has these:
+
+| Setting | Value | Starting value |
+| --- | --- | --- |
+| `mainColour`, `accentColour` | as for the report card | `null` |
+| `title` | text, 1 to 40 characters | `"Answer Booklet"`, `"Answer Sheet"`, `"Objective Answer Sheet"`, `"Graph Sheet"` |
+| `header` | `{"logo", "motto", "address", "contacts"}` | logo on, the rest off |
+| `watermark` | `"none"`, `"logo"` or `"schoolName"` | `"none"` |
+| `candidate` | `{"name", "admissionNumber", "class", "subject", "date", "term"}`, each true or false; name or admission number must stay on | all on |
+| `instructions` | text, at most 600 characters in at most 8 lines | a sentence or three for each sheet (none for graph sheets) |
+| `footer` | text, at most 160 characters in at most 2 lines | `""` |
+
+And each sheet its own:
+
+| Sheet | Setting | Value | Starting value |
+| --- | --- | --- | --- |
+| `answer_booklet` | `pages` | 4, 8, 12 or 16 | 8 |
+| | `marksTable` | 0 to 20 question boxes for the examiner (0: no table) | 10 |
+| | `signatureLines` | `{"invigilator", "examiner"}` | both on |
+| | `ruling` | `"narrow"` (7 mm), `"normal"` (8 mm), `"wide"` (10 mm) | `"normal"` |
+| | `margin` | true or false: a margin line for the examiner | true |
+| `answer_sheet` | `marksTable` | 0 to 10 | 0 |
+| | `signatureLines`, `ruling`, `margin` | as the booklet | both off, `"normal"`, true |
+| `objective_sheet` | `questions` | 5 to 200 | 50 |
+| | `options` | `"ABCD"` or `"ABCDE"` | `"ABCD"` |
+| | `scoreBox` | true or false | true |
+| `graph_sheet` | `grid` | `"1mm"`, `"2mm"` or `"5mm"` small squares (10 mm squares always drawn) | `"2mm"` |
+
+**Not settings:** page size and margins, the booklet number, and on objective sheets the corner marks, the place of
+every answer row and the size of the boxes: question n is always in the same spot (25 rows a column, 4 columns a
+page, the answer area 90 mm from the top), so sheets printed now could be read by a phone's camera later. Only the
+server draws sheets (WeasyPrint); the app shows the server's preview and downloads.
+
 ## 3. Endpoints
 
 All under `/api/v1/schools/<school id>/designs/`, with `?membership=<id>` when the person holds more than one role.
@@ -128,8 +166,19 @@ All under `/api/v1/schools/<school id>/designs/`, with `?membership=<id>` when t
 | `POST <design id>/publish/` | proprietor | 201 `{"version": {...with design}, "created": true}`; 200 with `"created": false` when the draft is the same as the newest version; 422 `design_not_ready` with `problems` |
 | `GET <design id>/versions/` | proprietor, administrator, principal | every version, newest first, without the design |
 | `GET <design id>/versions/<n>/` | the same | one version with its design |
+| `GET sheets/<product>/pdf/?kind=blank` | proprietor, administrator, principal | one blank sheet to photocopy, in the school's design (`&section=<section id>` for a section's own design; optional `&subject=`). A blank booklet's number box is empty |
+| `GET sheets/<product>/pdf/?kind=named&termId=&classId=` | the same, for classes whose report cards they see (the principal: secondary classes) | a copy for every pupil on the class's roster that term, in class-list order, with name, admission number, class and term printed; optional `&subject=` and `&copies=1..3` (each pupil's copies together). A pupil who has left gets none. Named booklets carry new booklet numbers (`X-Booklet-Numbers: 000101-000145`). At most 1200 pages; 422 with what to do when bigger |
+| `GET sheets/answer_sheet/pdf/?kind=extra` | the same | a blank extra sheet with boxes for name, admission number and booklet number |
 
 A design that does not exist, or that is on another campus for someone limited to one, is 404.
+
+`templates/` also gives `limits.sheets`: `bookletPages`, `rulings`, `options`, `grids`, `minQuestions`,
+`maxQuestions`, `maxMarksRows`. `POST preview/` draws a sheet design too, with a sample pupil (a long Hausa and Yoruba
+name) and booklet number 000123.
+
+**Booklet numbers.** Six digits or more (`000123`), counted for the whole school by the server only, so no two
+booklets of a school share one and a number never holds anything about the pupil. Each run given out is kept
+(`SerialBatch`: first, last, what for, class, term, who). Downloading a class set again gives new numbers.
 
 **Access & Activities.** The owner's and the administrator's SkulGen Print screens are the access activities
 `owner.printing` and `administrator.printing` (`apps/designs/access.py`). When the owner takes the administrator's away

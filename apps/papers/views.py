@@ -14,6 +14,8 @@ connection, and a paper reaches a device only while someone has it open.
 - POST schools/<id>/papers/<paper>/reopen/        {reason}  an approved paper back to draft (reason optional for its teacher)
 - POST schools/<id>/papers/<paper>/discard/       a draft nobody needs
 - GET  schools/<id>/papers/<paper>/pdf/?part=paper|scheme
+- GET  schools/<id>/papers/<paper>/answer-sheet/?kind=blank|named&section=<place>
+                                                  an approved paper's objective answer sheet (answer_sheet.py)
 - GET  schools/<id>/papers/bank/?subjectId=&classId=&topicId=&type=&q=
 - GET  schools/<id>/papers/bank/<question>/pictures/<file>/   a bank question's picture, to add to a new paper
 
@@ -31,7 +33,7 @@ from rest_framework.views import APIView
 from apps.core.errors import Rejected
 from apps.core.permissions import require_membership
 
-from . import access, bank, pdf, serializers, services
+from . import access, answer_sheet, bank, pdf, serializers, services
 from .constants import PaperState
 from .models import QuestionPaper
 
@@ -167,6 +169,28 @@ class PaperPdfView(APIView):
         services.record_pdf(membership, paper, part=part, draft=paper.state != PaperState.APPROVED)
         response = HttpResponse(data, content_type="application/pdf")
         response["Content-Disposition"] = f'inline; filename="{_filename(paper, part)}.pdf"'
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class PaperAnswerSheetView(APIView):
+    def get(self, request, school_id, paper_id):
+        membership = _require(request, school_id)
+        paper = _paper(membership, paper_id)
+        if paper is None:
+            return _not_found()
+        try:
+            made = answer_sheet.make(
+                membership, paper, kind=request.query_params.get("kind") or "blank",
+                section=request.query_params.get("section"),
+            )
+        except pdf.RendererUnavailable:
+            return Response({"code": "pdf_unavailable", "message": "This server cannot make PDFs just now."}, status=503)
+        except Rejected as error:
+            return _refused(error)
+        services.record_pdf(membership, paper, part="answer_sheet", draft=False)
+        response = HttpResponse(made.data, content_type="application/pdf")
+        response["Content-Disposition"] = f'inline; filename="{_filename(paper, "paper")} answer sheet.pdf"'
         response["Cache-Control"] = "private, no-store"
         return response
 

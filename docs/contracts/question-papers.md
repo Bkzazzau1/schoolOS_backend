@@ -52,6 +52,7 @@ older one is refused with `changed`, so nobody overwrites anyone, and an approva
 | `POST .../<paper>/reopen/` | `{reason}` (optional for its teacher) | the paper, or `{id, state, version}` for a reviewer |
 | `POST .../<paper>/discard/` | | `{id, discarded: true}` |
 | `GET .../<paper>/pdf/?part=paper\|scheme` | | `application/pdf` |
+| `GET .../<paper>/answer-sheet/?kind=blank\|named&section=<place>` | | `application/pdf`: the objective answer sheet (below) |
 | `GET schools/<id>/papers/bank/?subjectId=&classId=&topicId=&type=&q=` | | `{questions: [{id, type, marks, subject, class, topic, mine, addedAt, question}]}`, at most 100 |
 | `GET schools/<id>/papers/bank/<question>/pictures/<file>/` | | the picture's bytes |
 
@@ -208,3 +209,12 @@ Made while the person waits, never stored. Every one made is recorded in the pap
 - **The marking scheme:** the same header, marked "not for pupils" on every page, with every answer, model answers,
   marks and the teacher's guide.
 - A paper that is not approved prints "DRAFT: NOT APPROVED" across every page.
+- **The objective answer sheet** (`answer-sheet/`): only for an approved paper, and for one section made only of
+  multiple-choice questions (the first such section, or `section=<place>` counting from 0), because questions are
+  numbered afresh in each section. It is the school's objective sheet design (design-format.md) with exactly that
+  section's number of questions, A to D (A to E when any question has five options), and the paper's title (with
+  the section's name when the paper has more than one section), class, subject and term printed. `kind=named` gives a
+  copy for every pupil on the class's roster, for whoever sees the class's report cards (the owner, the administrator,
+  the principal for secondary classes); the teacher prints the blank one to photocopy (named is 422 for them).
+  Recorded in the history as `pdf` with `part: "answer_sheet"`. 422 for a draft, a paper with no objective section or
+  a section that is not one.

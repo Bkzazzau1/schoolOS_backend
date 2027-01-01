@@ -58,7 +58,7 @@ def problems(school, design: dict, *, section: str | None) -> list[Problem]:
         ))
 
     marks = {mark["id"]: mark for mark in kit.get("marks", [])}
-    for signature in settings["signatures"]:
+    for signature in settings.get("signatures", []):
         mark = marks.get(signature["markId"])
         if mark is None:
             found.append(Problem(

@@ -25,9 +25,9 @@ OWNER_TYPE = "issued_document"
 _MAX_PDF_BYTES = 25 * 1024 * 1024
 
 
-def design_for(school, section: str) -> tuple[dict, SchoolDesignVersion | None]:
-    """The published design a card of this section prints with: its section's own, else the school's, else the
-    `classic` template as it comes. A card's section is a stage name ("Primary"): it matches a section by id, name or
+def design_for(school, section: str, product: str = PRODUCT) -> tuple[dict, SchoolDesignVersion | None]:
+    """The published design of this product a document of this section prints with: its section's own, else the
+    school's, else the `classic` template as it comes. Exam sheets are chosen the same way. A card's section is a stage name ("Primary"): it matches a section by id, name or
     stage. When it matches sections with different designs, the school's own design is used rather than a guess."""
     published = {
         record.entity_id: record.payload
@@ -40,14 +40,14 @@ def design_for(school, section: str) -> tuple[dict, SchoolDesignVersion | None]:
         for record in SyncRecord.objects.filter(school=school, entity_type=SECTION, deleted=False):
             payload = record.payload or {}
             names = {record.entity_id.casefold(), str(payload.get("name", "")).casefold(), str(payload.get("stage", "")).casefold()}
-            design = published.get(f"{PRODUCT}{SECTION_SEPARATOR}{record.entity_id}")
+            design = published.get(f"{product}{SECTION_SEPARATOR}{record.entity_id}")
             if key in names and design is not None:
                 found[design["checksum"]] = design
         if len(found) == 1:
             chosen = next(iter(found.values()))
-    chosen = chosen or published.get(PRODUCT)
+    chosen = chosen or published.get(product)
     if chosen is None:
-        return design_format.normalize({"format": 1, "product": PRODUCT, "template": "classic"}), None
+        return design_format.normalize({"format": 1, "product": product, "template": "classic"}), None
     version = SchoolDesignVersion.objects.filter(
         school=school, design_id=chosen["designId"], number=chosen["version"]
     ).first()

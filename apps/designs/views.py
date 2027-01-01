@@ -13,7 +13,8 @@
   Every published version, newest first, and one version with its whole design. The owner, the administrator and
   the principal.
 
-A design id is "report_card" (the whole school) or "report_card:<section id>". Someone the owner limited to one
+A design id is a product (the whole school) or "<product>:<section id>": report_card, or an exam sheet
+(answer_booklet, answer_sheet, objective_sheet, graph_sheet). Someone the owner limited to one
 campus is told another campus's section design does not exist.
 """
 
@@ -23,7 +24,7 @@ from rest_framework.views import APIView
 
 from apps.core.errors import Rejected
 
-from . import checks, format as design_format, services, templates
+from . import checks, format as design_format, services, sheet_format, templates
 from .access import require_print
 from .constants import DESIGN_READERS, PUBLISHERS
 from .handlers import parse_design_id, sees_design
@@ -81,6 +82,15 @@ class TemplatesView(APIView):
                 "minWatermarkDpi": checks.MIN_WATERMARK_DPI,
                 "maxSignatures": design_format.MAX_SIGNATURES,
                 "maxSubjectsFirst": design_format.MAX_SUBJECTS_FIRST,
+                "sheets": {
+                    "bookletPages": list(sheet_format.BOOKLET_PAGES),
+                    "rulings": list(sheet_format.RULINGS),
+                    "options": list(sheet_format.OPTIONS),
+                    "grids": list(sheet_format.GRIDS),
+                    "minQuestions": sheet_format.MIN_QUESTIONS,
+                    "maxQuestions": sheet_format.MAX_QUESTIONS,
+                    "maxMarksRows": dict(sheet_format.MAX_MARKS_ROWS),
+                },
             },
         })
 

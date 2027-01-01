@@ -24,6 +24,13 @@ class ReportCardsConfig(AppConfig):
 
         register_report_card_reader(read_for_print)
 
+        # Named exam sheets read each class's roster through this.
+        from apps.designs.sources import register_sheet_roster
+
+        from .print_source import roster_for_sheets
+
+        register_sheet_roster(roster_for_sheets)
+
         # SkulGen Print orders read each class's roster and its cards' gaps through this.
         from apps.printing.sources import register_report_card_roster
 

@@ -21,7 +21,8 @@ from apps.core.errors import Rejected
 from . import templates
 
 FORMAT = 1
-PRODUCTS = ("report_card",)
+#: The report card, then the exam sheets (sheet_format.SHEET_PRODUCTS, repeated here so this module stands alone).
+PRODUCTS = ("report_card", "answer_booklet", "answer_sheet", "objective_sheet", "graph_sheet")
 
 _COLOUR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 MARK_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
@@ -47,12 +48,14 @@ def normalize(document: Any, *, product: str | None = None) -> dict:
     settings = document.get("settings", {})
     if not isinstance(settings, dict):
         raise Rejected("design.settings must be a set of settings.")
-    return {
-        "format": FORMAT,
-        "product": template.product,
-        "template": template.key,
-        "settings": _report_card(settings, copy.deepcopy(dict(template.defaults))),
-    }
+    defaults = copy.deepcopy(dict(template.defaults))
+    if template.product == "report_card":
+        checked = _report_card(settings, defaults)
+    else:
+        from . import sheet_format
+
+        checked = sheet_format.settings(template.product, settings, defaults)
+    return {"format": FORMAT, "product": template.product, "template": template.key, "settings": checked}
 
 
 def checksum(document: dict) -> str:

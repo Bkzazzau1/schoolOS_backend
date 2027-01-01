@@ -87,7 +87,7 @@ def school_look(school, design: dict) -> Look:
 
     marks = {mark["id"]: mark for mark in kit.get("marks", [])}
     signatures, used = [], []
-    for wanted in settings["signatures"]:
+    for wanted in settings.get("signatures", []):
         mark = marks.get(wanted["markId"])
         asset = brand_kit.mark_picture(school, wanted["markId"]) if mark else None
         picture = pictures.data_uri(_read(asset), max_side=pictures.pixels_for(45)) if asset is not None else None

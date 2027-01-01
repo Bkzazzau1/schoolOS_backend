@@ -7,9 +7,16 @@
   and nothing is kept.
 - POST schools/<id>/designs/preview/   {"design": {...a design document...}}
   A preview of that design with a sample pupil (a long name, twenty subjects, long comments) and the school's own
-  look. The owner, the administrator and the principal.
+  look. The owner, the administrator and the principal. An exam sheet's design is drawn the same way, with a sample
+  pupil and booklet number 000123.
+- GET  schools/<id>/designs/sheets/<product>/pdf/?kind=blank|named|extra
+  Exam sheets (sheets.py): answer_booklet, answer_sheet, objective_sheet or graph_sheet. blank takes an optional
+  section (the design of that section) and subject; named takes termId and classId (the class's roster that term),
+  and optional subject and copies (1 to 3 each); extra is the answer sheet's extra sheet. The owner, the
+  administrator and the principal (the principal for secondary classes, as for report cards). Named answer booklets
+  carry new booklet numbers, given in the X-Booklet-Numbers header as "first-last".
 
-Both answer 503 when this server cannot make PDFs.
+All answer 503 when this server cannot make PDFs.
 """
 
 import re
@@ -23,9 +30,10 @@ from apps.core.errors import Rejected
 from apps.core.permissions import require_membership
 from apps.media.storage.base import MediaStorageError
 
-from . import format as design_format, issuing, look as school_look, pdf, report_card_html, sample, sources
+from . import format as design_format, issuing, look as school_look, pdf, report_card_html, sample, sheets, sources
 from .access import require_print
 from .constants import DESIGN_READERS
+from .handlers import sees_design
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9 ._-]+")
 
@@ -76,6 +84,32 @@ class DesignPreviewView(APIView):
             return Response({"code": "rejected", "message": rejected.message}, status=422)
         if not pdf.available():
             return _cannot_make()
+        if design["product"] != "report_card":
+            return _pdf(sheets.preview(membership.school, design), "Design preview")
         look = school_look.school_look(membership.school, design)
         html = report_card_html.build(design, look, sample.report_card(), sample=True)
         return _pdf(pdf.html_to_pdf(html), "Design preview")
+
+
+class SheetPdfView(APIView):
+    def get(self, request, school_id, product):
+        membership = require_print(request, school_id, DESIGN_READERS)
+        query = request.query_params
+        section = (query.get("section") or "").strip()[:128]
+        if section and not sees_design(membership, section):
+            return Response({"code": "not_found", "message": "There is no such section here."}, status=404)
+        try:
+            made = sheets.make(
+                membership, product, kind=query.get("kind") or "blank", term_id=query.get("termId") or "",
+                class_id=query.get("classId") or "", section=section, subject=query.get("subject") or "",
+                copies=query.get("copies"),
+            )
+        except Rejected as rejected:
+            return Response({"code": "rejected", "message": rejected.message}, status=422)
+        except pdf.RendererUnavailable:
+            return _cannot_make()
+        response = _pdf(made.data, made.name)
+        response["X-Sheet-Pages"] = str(made.pages)
+        if made.first_serial:
+            response["X-Booklet-Numbers"] = f"{made.first_serial}-{made.last_serial}"
+        return response

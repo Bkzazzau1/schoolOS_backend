@@ -9,7 +9,7 @@ import uuid
 from apps.academics.models import AcademicClass, AcademicTerm
 from apps.assessments.services import grade_bands
 from apps.core.errors import Rejected
-from apps.designs.sources import ReportCardData, SubjectLine
+from apps.designs.sources import ReportCardData, SheetPupil, SheetRoster, SubjectLine
 from apps.media.storage import get_storage
 from apps.media.storage.base import MediaStorageError
 from apps.printing.sources import ClassRoster, Pupil, Term
@@ -118,6 +118,27 @@ def roster_for_print(membership, term_id: str, class_ids: list[str]) -> tuple[Te
             pupils=tuple(pupils),
         ))
     return Term(id=str(term.id), name=term.name, session=term.session.name), rosters
+
+
+def roster_for_sheets(membership, term_id: str, class_id: str) -> SheetRoster:
+    """For named exam sheets (apps/designs/sources.py): the pupils on the class's roster that term, for whoever sees
+    every report card of the class. A pupil who has left is not on it, so gets no sheet."""
+    school = membership.school
+    term = AcademicTerm.objects.select_related("session").filter(id=_uuid(term_id), session__school=school).first() \
+        if _uuid(term_id) else None
+    if term is None:
+        raise Rejected("There is no such term.")
+    academic_class = AcademicClass.objects.filter(school=school, id=_uuid(class_id)).first() if _uuid(class_id) else None
+    if academic_class is None or not sees_class_cards(membership, academic_class):
+        raise Rejected("There is no such class, or it is not one you may print for.")
+    return SheetRoster(
+        term_name=term.name, session_name=term.session.name, class_name=academic_class.name,
+        section=academic_class.section or "",
+        pupils=tuple(
+            SheetPupil(name=student.full_name, admission_number=student.admission_number or "")
+            for student in class_roster(academic_class, term)
+        ),
+    )
 
 
 def sees_classes_for_print(membership, class_ids: list[str]) -> bool:

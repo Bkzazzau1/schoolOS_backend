@@ -57,27 +57,93 @@ def _report_card_defaults(**changes) -> MappingProxyType:
     return MappingProxyType(settings)
 
 
-TEMPLATES = {
-    template.key: template
-    for template in (
-        Template(
-            key="classic",
-            product="report_card",
-            title="Classic",
-            description="The school's main colour across the top, with the logo beside the school's name.",
-            header_logo_mm=24.0,
-            defaults=_report_card_defaults(),
-        ),
-        Template(
-            key="clean",
-            product="report_card",
-            title="Clean",
-            description="A white page, with the school's colour in the headings and lines.",
-            header_logo_mm=22.0,
-            defaults=_report_card_defaults(),
-        ),
-    )
+_REPORT_CARD_TEMPLATES = (
+    Template(
+        key="classic",
+        product="report_card",
+        title="Classic",
+        description="The school's main colour across the top, with the logo beside the school's name.",
+        header_logo_mm=24.0,
+        defaults=_report_card_defaults(),
+    ),
+    Template(
+        key="clean",
+        product="report_card",
+        title="Clean",
+        description="A white page, with the school's colour in the headings and lines.",
+        header_logo_mm=22.0,
+        defaults=_report_card_defaults(),
+    ),
+)
+
+#: Exam sheets (print.md 5): what pupils write their answers on. Each has the same two looks as the report card.
+SHEET_TITLES = {
+    "answer_booklet": "Answer Booklet",
+    "answer_sheet": "Answer Sheet",
+    "objective_sheet": "Objective Answer Sheet",
+    "graph_sheet": "Graph Sheet",
 }
+
+_SHEET_INSTRUCTIONS = {
+    "answer_booklet": "Write your name and admission number in the spaces above.\n"
+                      "Answer in this booklet. Leave the margin for the examiner.\n"
+                      "Do not tear out any page.",
+    "answer_sheet": "Write your name and admission number in the spaces above. Answer on both sides.",
+    "objective_sheet": "Use a pencil. Shade one box for each question, like this: \u25A0\n"
+                       "To change an answer, rub it out completely.",
+    "graph_sheet": "",
+}
+
+
+def sheet_defaults(product: str) -> MappingProxyType:
+    """The starting value of every setting of an exam sheet (see sheet_format.py for what each may be)."""
+    settings = {
+        "mainColour": None,
+        "accentColour": None,
+        "title": SHEET_TITLES[product],
+        "header": {"logo": True, "motto": False, "address": False, "contacts": False},
+        "watermark": "none",
+        "candidate": {
+            "name": True, "admissionNumber": True, "class": True, "subject": True, "date": True, "term": True,
+        },
+        "instructions": _SHEET_INSTRUCTIONS[product],
+        "footer": "",
+    }
+    if product == "answer_booklet":
+        settings.update({
+            "pages": 8, "marksTable": 10, "signatureLines": {"invigilator": True, "examiner": True},
+            "ruling": "normal", "margin": True,
+        })
+    elif product == "answer_sheet":
+        settings.update({
+            "marksTable": 0, "signatureLines": {"invigilator": False, "examiner": False},
+            "ruling": "normal", "margin": True,
+        })
+    elif product == "objective_sheet":
+        settings.update({"questions": 50, "options": "ABCD", "scoreBox": True})
+    elif product == "graph_sheet":
+        settings.update({"grid": "2mm"})
+    return MappingProxyType(settings)
+
+
+_SHEET_TEMPLATES = tuple(
+    Template(
+        key=key,
+        product=product,
+        title=title,
+        description=description,
+        header_logo_mm=16.0,
+        defaults=sheet_defaults(product),
+    )
+    for product in SHEET_TITLES
+    for key, title, description in (
+        ("classic", "Classic", "The school's main colour across the top, with the logo beside the school's name."),
+        ("clean", "Clean", "A white page, with the school's colour in the lines."),
+    )
+)
+
+#: Every template, by (product, key): the same key may name a template of each product.
+TEMPLATES = {(template.product, template.key): template for template in (*_REPORT_CARD_TEMPLATES, *_SHEET_TEMPLATES)}
 
 
 def for_product(product: str) -> list[Template]:
@@ -85,5 +151,4 @@ def for_product(product: str) -> list[Template]:
 
 
 def get(product: str, key) -> Template | None:
-    template = TEMPLATES.get(key) if isinstance(key, str) else None
-    return template if template is not None and template.product == product else None
+    return TEMPLATES.get((product, key)) if isinstance(key, str) else None

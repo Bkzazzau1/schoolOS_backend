@@ -34,7 +34,7 @@ class FormatTests(SimpleTestCase):
     def test_the_starting_settings_are_never_changed_by_a_design(self):
         design_format.normalize({"format": 1, "product": "report_card", "template": "classic",
                                  "settings": {"header": {"motto": True}, "labels": {"ca": "C.A."}}})
-        defaults = templates.TEMPLATES["classic"].defaults
+        defaults = templates.TEMPLATES[("report_card", "classic")].defaults
         self.assertFalse(defaults["header"]["motto"])
         self.assertEqual(defaults["labels"]["ca"], "CA")
 

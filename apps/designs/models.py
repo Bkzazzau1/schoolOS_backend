@@ -96,3 +96,45 @@ class IssuedDocument(models.Model):
 
     def __str__(self):
         return f"{self.kind} {self.subject_id} v{self.subject_version}"
+
+
+class SerialCounter(models.Model):
+    """The last answer booklet number a school used. Numbers only ever go up, so no two booklets of a school share
+    one, whoever prints them and however many times a class set is made again."""
+
+    school = models.OneToOneField(School, on_delete=models.PROTECT, primary_key=True, related_name="+")
+    last = models.PositiveBigIntegerField(default=0)
+
+    def __str__(self):
+        return f"{self.school_id}: {self.last}"
+
+
+class SerialBatch(models.Model):
+    """A run of booklet numbers given out at once: for a download of named booklets, or for a SkulGen Print order.
+    Kept so a number found on a booklet says when it was made and for which class. A number never holds anything
+    about the pupil (never an admission number)."""
+
+    class Purpose(models.TextChoices):
+        DOWNLOAD = "download", "Downloaded"
+        ORDER = "order", "SkulGen Print order"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
+    product = models.CharField(max_length=32)
+    first = models.PositiveBigIntegerField()
+    last = models.PositiveBigIntegerField()
+    count = models.PositiveIntegerField()
+    purpose = models.CharField(max_length=12, choices=Purpose.choices)
+    #: The order it was for, when it was for one.
+    reference = models.CharField(max_length=80, blank=True)
+    class_id = models.CharField(max_length=64, blank=True)
+    term_id = models.CharField(max_length=64, blank=True)
+    created_by = models.ForeignKey(Membership, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["school", "-first"]
+        indexes = [models.Index(fields=["school", "first"], name="designs_serial_first")]
+
+    def __str__(self):
+        return f"{self.product} {self.first}-{self.last}"

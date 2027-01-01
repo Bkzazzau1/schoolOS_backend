@@ -5,7 +5,8 @@ format, publishing and versions; then the server's report card PDF with WeasyPri
 check; then the app's brand kit and design screens with live preview, its renderer reading the published design, and
 the official PDF when online; then correcting a released card; then orders on the server, with placeholder prices
 (`apps/printing`); then paying for them; then the console order board and the printer portal; then the app's order screens; then question papers on the server
-and in the app (`apps/papers`, `lib/features/papers`); see `docs/contracts/design-format.md`, `docs/contracts/print-orders.md` and
+and in the app (`apps/papers`, `lib/features/papers`); then step 10's exam sheets on the server (designs, blank and
+named PDFs, booklet numbers, a paper's objective sheet); see `docs/contracts/design-format.md`, `docs/contracts/print-orders.md` and
 `docs/contracts/question-papers.md`).** The rest is planned. This is the brief
 for building it, written against the code as it stood on
 31 December 2026 (backend `975e684`, app `6f2f8cc`).
@@ -178,6 +179,15 @@ which are secret and have their own rules in section 10.
 - Marking objective sheets by phone camera is a later idea. Keep the corner marks and spacing fixed now, so that sheets
   already printed can still be read if it is built.
 - Once a design is published, a school may also download a sheet and print it itself.
+
+*As built on the server (step 10, 1 January 2027):* the four sheet products are designs like the report card
+(`apps/designs/sheet_format.py`, `sheet_html.py`, `sheets.py`; settings in design-format.md). Only the server draws
+them. Every page is a box of fixed size, so a sheet has exactly its pages whatever is written on it; ruled lines and
+graph squares are backgrounds behind the cover. An objective sheet's answer boxes are drawn once and stamped on every
+pupil's copy (`stamp.py`, with pypdf), so a class of 45 takes about two seconds. Booklet numbers come from
+`serials.py` (`SerialCounter`, `SerialBatch`). Named sets read the class roster through `designs/sources.py` (the
+report cards feature registers it: active enrolment only). The quantity suggestion and ordering sheets from SkulGen
+Print come next, then the app's screens.
 
 **ID cards.** Keep the present size and the present rule that no health, family, fees or date of birth appears. Do not
 print a home address; use the school's phone for lost cards. The QR code has its own token and shows only valid, expired or
