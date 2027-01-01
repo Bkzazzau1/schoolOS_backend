@@ -22,7 +22,7 @@ store yet; the backend has to compute it from other features.
 | `owner.payroll` | Salaries, invoice, who may approve staff and pay | Persisted: `owner_payroll_profile`, `owner_payroll_authorizer`, `payroll_batch` | Salaries and authority **built**; batches in `payroll` feature |
 | `owner.reports` | Executive report pack | Demo (export is on the device) | **Read model** |
 | `owner.campuses` | Compare campuses | Demo | Needs a campus model, then a read model |
-| `owner.ai` | Owner's assistant | Demo | Later; depends on what data it may read |
+| `owner.ai` | Owner's assistant | Demo | Phase 3 of `ai.md` |
 | `owner.structure` | Sections, leaders, appointments | Persisted: `academic_section`, `leadership_appointment` | `structure` feature: small, owner-only |
 | `owner.appearance` | School colours and look | Persisted: `school_appearance` | `appearance` feature: owner writes, everyone reads |
 | `owner.school-life` | Opens 16 shared modules (community, events, transport, meals, ...), which everyone has by default | Persisted, one record type per module | **Built** (`apps/schoollife`), see `features/school-life.md` |

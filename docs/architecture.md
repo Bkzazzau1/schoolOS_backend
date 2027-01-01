@@ -111,6 +111,7 @@ Take "staff" as an example.
 | 5 | Sync **pull** so devices download records | **done** (`docs/features/sync-pull.md`) |
 | 6 | `principal`, `administrator`, `finance`, `parent`, ... | |
 | 7 | `designs` + `printing`: school designs and printed materials (SkulGen Print) | `designs` steps 2 and 3 **done** (designs; the server report card PDF and its QR check at `/verify/<token>/`; `docs/contracts/design-format.md`); the rest planned (`docs/features/print.md`) |
+| 8 | `ai`: SkulGen AI, starting with the question writer for `papers` | planned (`docs/features/ai.md`) |
 
 Features 2 to 4 depend on each other: approving a proposal (2) creates the staff
 record that an invitation (4) links to, and the delegated approvers from (2) and
