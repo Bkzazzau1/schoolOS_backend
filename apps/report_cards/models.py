@@ -50,10 +50,10 @@ class ReportCard(models.Model):
     # this student has no subject line with evidence to rank by.
     class_position = models.PositiveSmallIntegerField(null=True, blank=True)
     class_size = models.PositiveSmallIntegerField(null=True, blank=True)
-    # From apps.lesson_attendance.services.student_term_attendance_percent:
-    # this student's percent of SUBMITTED subject registers marked present
-    # or late across the term's date range. Null when no submitted register
-    # has ever marked them, never approximated to 0 or 100.
+    # From apps.class_register.services.term_attendance_percent: this
+    # student's share of the term's morning and afternoon registers marked
+    # present or late (a term before the register: the old per-lesson
+    # percent). Null when nothing marked them, never approximated.
     attendance_percent = models.PositiveSmallIntegerField(null=True, blank=True)
     principal_comment = models.TextField(blank=True)
     # Written by whoever holds the class's active ClassTeacherAssignment

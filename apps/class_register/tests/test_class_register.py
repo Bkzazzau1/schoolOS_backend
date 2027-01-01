@@ -168,7 +168,8 @@ class ClassRegisterTests(TestCase):
         note = Notification.objects.get(recipient=self.mum)
         self.assertEqual(note.kind, "attendance")
         self.assertIn("marked absent in the class register by Hauwa Musa today", note.message)
-        self.assertEqual(note.data, {"studentId": "STU-1", "date": self.today.isoformat(), "status": "absent"})
+        self.assertEqual(note.data, {"studentId": "STU-1", "date": self.today.isoformat(), "status": "absent",
+                                     "session": "morning"})
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ["mum@family.test"])
         self.assertIn("Amina is absent today", mail.outbox[0].subject)

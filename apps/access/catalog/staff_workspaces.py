@@ -122,8 +122,9 @@ TEACHER = workspace(
         ("dashboard", "Dashboard", "essential"),
         ("timetable", "My Timetable"),
         ("classes", "My Classes"),
-        ("attendance", "Attendance"),
-        ("class-register", "Class Register"),
+        # Attendance is the class teacher's register, called up to three times a day (apps/class_register);
+        # the per-lesson attendance screen is gone.
+        ("class-register", "Attendance"),
         ("lesson-plans", "Lesson Plans"),
         ("weekly-progress", "Weekly Learning"),
         ("syllabus", "Syllabus"),

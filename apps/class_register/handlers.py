@@ -6,10 +6,11 @@ from apps.owner.jobs import campus
 from apps.schools.models import Role
 from apps.sync.registry import EntityHandler, MutationContext
 
-from .models import DayMark
+from .models import DayMark, RegisterTime
 from .services import (
     DAY_ENTITY,
     REGISTER_ENTITY,
+    TIMES_ENTITY,
     assignment_for,
     check_day,
     children_codes,
@@ -19,6 +20,8 @@ from .services import (
     person_name,
     pupils_of,
     save_days,
+    sessions_for,
+    times_for,
 )
 from .telling import tell_parents
 
@@ -26,8 +29,8 @@ LEADERSHIP = frozenset({Role.PROPRIETOR, Role.ADMINISTRATOR, Role.PRINCIPAL})
 
 
 class ClassDayRegisterHandler(EntityHandler):
-    """The class teacher's daily register. Saving it is calling it: every pupil it names
-    gets their day, and their parents are told."""
+    """The class teacher's register: the morning, afternoon or evening one. Saving it is calling it: every
+    pupil it names gets their mark and their day, and their parents are told what they need to know."""
 
     entity_type = REGISTER_ENTITY
     roles = frozenset({Role.TEACHER})
@@ -45,12 +48,19 @@ class ClassDayRegisterHandler(EntityHandler):
         entity_id = text(p, "id", max_len=128)
         if entity_id != ctx.entity_id:
             raise Rejected("id must match the register's entity id.")
-        class_id, day = parse_register_id(entity_id)
+        class_id, day, session = parse_register_id(entity_id)
         check_day(day)
         assignment = assignment_for(ctx.membership, class_id)
         academic_class = assignment.academic_class
         if not campus.sees_academic_class(ctx.membership, academic_class):
             raise Rejected("You look after one campus only, and this class is not on it.")
+        times = times_for(ctx.membership.school_id, academic_class.section)
+        if session not in sessions_for(times):
+            stage = academic_class.section or "This stage"
+            raise Rejected(
+                f"{stage} calls {'one register' if times == 1 else f'{times} registers'} a day, so there is no "
+                f"{RegisterTime(session).label.lower()} register. The head of {stage} decides how many."
+            )
         pupils = pupils_of(academic_class, assignment.session_id)
 
         raw_entries = p.get("entries")
@@ -80,6 +90,7 @@ class ClassDayRegisterHandler(EntityHandler):
             "className": academic_class.name,
             "section": academic_class.section,
             "date": day.isoformat(),
+            "session": session,
             "teacherId": str(ctx.membership.id),
             "teacherName": person_name(ctx.membership),
             "submittedAt": ctx.now,
@@ -112,4 +123,23 @@ class StudentAttendanceDayHandler(EntityHandler):
         return None
 
 
-HANDLERS = [ClassDayRegisterHandler(), StudentAttendanceDayHandler()]
+class RegisterTimesHandler(EntityHandler):
+    """How many registers a day a stage calls, made by the server when its head sets it
+    (POST attendance/times/). Every member of staff downloads it; nobody changes it through sync."""
+
+    entity_type = TIMES_ENTITY
+    roles = frozenset()
+
+    def authorize(self, ctx) -> None:
+        raise Rejected("The head of the stage sets how many registers a day it calls.")
+
+    def clean(self, ctx):
+        raise Rejected("The head of the stage sets how many registers a day it calls.")
+
+    def visible(self, membership, payload):
+        if membership.is_active and membership.role not in (Role.PARENT, Role.STUDENT, Role.ALUMNI):
+            return payload
+        return None
+
+
+HANDLERS = [ClassDayRegisterHandler(), StudentAttendanceDayHandler(), RegisterTimesHandler()]

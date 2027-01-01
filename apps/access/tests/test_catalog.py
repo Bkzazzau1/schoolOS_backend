@@ -11,6 +11,7 @@ APP_SCREENS = {
         "overview", "finance", "enrollment", "staff", "staffing", "jobs", "staff-profiles", "payroll", "reports",
         "campuses", "ai", "structure", "appearance", "school-life", "collections", "mandates", "alumni",
         "transferverify", "subscriptions", "settings", "fingerprint", "printing", "question-papers", "lesson-plans",
+        "attendance",
         "finance-approvals",  # a screen inside Owner Finance
     ],
     "principal": [
@@ -34,7 +35,7 @@ APP_SCREENS = {
         "history", "community", "my-duties",
     ],
     "teacher": [
-        "dashboard", "timetable", "classes", "attendance", "class-register", "lesson-plans", "weekly-progress",
+        "dashboard", "timetable", "classes", "class-register", "lesson-plans", "weekly-progress",
         "syllabus",
         "assignments", "assessments", "class-teacher", "cbt", "question-papers", "learning-progress", "students",
         "messages",

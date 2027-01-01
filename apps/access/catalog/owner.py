@@ -29,6 +29,8 @@ OWNER = workspace(
         ("question-papers", "Question Papers"),
         # Lesson plans waiting for the owner's signature, and the signed and returned ones (apps/lesson_delivery).
         ("lesson-plans", "Lesson Plans"),
+        # Every stage's class registers, read-only, and how many a day each calls (apps/class_register).
+        ("attendance", "Attendance"),
         ("school-life", "School Life"),
         ("fingerprint", "Fingerprint Reader"),
         ("transferverify", "TransferVerify", "sensitive"),

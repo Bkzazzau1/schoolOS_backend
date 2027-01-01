@@ -13,6 +13,7 @@ from apps.academics.models import (
 from apps.assessments.models import AssessmentDefinition, AssessmentScore, AssessmentState
 from apps.assessments.services import grade_bands, grade_for_percent
 from apps.core.errors import Rejected
+from apps.class_register.services import term_attendance_percent
 from apps.lesson_attendance.services import student_term_attendance_percent
 from apps.schools.models import Membership, Role
 from apps.students.models import EnrollmentStatus, Student
@@ -142,7 +143,10 @@ def generate_report_card(*, school, student: Student, term: AcademicTerm, actor:
 
     overall_average = (sum(percents) / len(percents)).quantize(Decimal("0.1")) if percents else None
     overall_grade = grade_for_percent(overall_average)
-    attendance_percent = student_term_attendance_percent(student, term)
+    # The class register's morning and afternoon marks; a term from before the register, the old per-lesson one.
+    attendance_percent = term_attendance_percent(student, term)
+    if attendance_percent is None:
+        attendance_percent = student_term_attendance_percent(student, term)
 
     now = timezone.now()
     if existing is None:
