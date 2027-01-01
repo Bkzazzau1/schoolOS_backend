@@ -1,7 +1,7 @@
 """Orders as the school sees them. Never the printer's cost (`unit_cost_minor`, `cost_minor`), and, to someone who
 only pays, never the pupils or the files."""
 
-from . import access, packages, payments, pricing, production, services, sheet_orders, states, timing
+from . import access, packages, payments, pricing, production, reprints, services, sheet_orders, states, timing
 from .constants import DisputeKind, DisputeOutcome, FilesStatus, PaymentMethod, PaymentStatus, State
 from .models import PrintFile, PrintOrder, PrintPayment, PrintProduct
 
@@ -53,8 +53,9 @@ def _price(order: PrintOrder) -> dict | None:
             "discountMinor": order.discount_minor, "totalMinor": order.total_minor,
             "depositPercent": order.deposit_percent, "depositMinor": order.deposit_minor,
             "placeholder": order.prices_placeholder, "final": True,
-            "includedQuantity": order.included_quantity, "chargedQuantity": order.quantity - order.included_quantity,
-            "package": packages.brief(order.package),
+            "includedQuantity": order.included_quantity,
+            "chargedQuantity": 0 if reprints.is_free(order) else order.quantity - order.included_quantity,
+            "package": packages.brief(order.package), "free": reprints.is_free(order),
         }
     if order.state in {State.DRAFT, State.AWAITING_APPROVAL}:
         return pricing.school_view(services.current_price(order))
@@ -85,6 +86,7 @@ def summary(order: PrintOrder) -> dict:
         "paidMinor": order.paid_minor, "balanceMinor": payments.balance_due(order),
         "createdAt": _when(order.created_at), "approvedAt": _when(order.approved_at),
         "unit": order.product.unit, "sheet": sheet_orders.describe(order), "kind": order.product.kind,
+        "isReprint": order.reprint_of_id is not None,
     }
 
 
@@ -95,7 +97,9 @@ def _may(order: PrintOrder, membership, blocked: str, open_check: bool) -> dict:
     before = draft or waiting
     unpaid = order.paid_minor == 0 and not open_check
     return {
-        "change": prepare and draft,
+        "change": prepare and draft and order.reprint_of_id is None,
+        # Check again, leave a pupil out, put one back: a reprint too, where "change" is not offered.
+        "pupils": prepare and draft,
         "submit": prepare and draft,
         "returnToDraft": waiting and (prepare or approve),
         "approve": approve and waiting and order.files_status == FilesStatus.READY,
@@ -104,6 +108,7 @@ def _may(order: PrintOrder, membership, blocked: str, open_check: bool) -> dict:
         "confirmDelivery": (prepare or approve) and order.state == State.DISPATCHED,
         "reportProblem": (prepare or approve) and order.state in (State.DISPATCHED, State.DELIVERED),
         "cancel": states.school_may_cancel(order) and unpaid and (approve or (before and prepare)),
+        "reprint": prepare and reprints.may_reprint(order),
     }
 
 
@@ -169,6 +174,7 @@ def detail(order: PrintOrder, membership) -> dict:
     body.update({
         "options": order.options, "note": order.note, "price": _price(order), "payment": _payment(order, blocked),
         "delivery": _delivery(order), "problem": _problem(order), "timing": timing.view(order),
+        "reprint": reprints.view(order), "reprints": reprints.reprints_of(order),
         "createdBy": _name(order.created_by), "approvedBy": _name(order.approved_by),
         "may": _may(order, membership, blocked, open_check),
     })

@@ -342,6 +342,11 @@ def flags(order: PrintOrder, job: PrintJob | None, today: date | None = None) ->
 
         if timing.after_deadline(order, today):
             found.append("after_deadline")
+    if order.reprint_of_id is not None and order.state not in (State.CANCELLED, State.CLOSED):
+        from . import reprints  # here, not at the top: reprints reads the checks, which read the files
+
+        if reprints.is_free(order):
+            found.append("free_reprint")
     return found
 
 

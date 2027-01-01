@@ -143,6 +143,11 @@ A known gap: if someone loses access to a record, their device keeps its old cop
    `photo_not_ready` the app waits a moment and sends it again. `problem.hasPhoto` says one went. An order's `timing`
    gives the day it should arrive, the day to approve by for its term, and whether it may arrive after the term ends:
    the app shows the estimate and warns, and never stops the order.
+9. Reprints (print.md 6). **Done**: server and app, 1 January 2027 (`contracts/print-orders.md` "Reprints"). An order
+   that has arrived offers "Order a reprint" (`may.reprint`): the pupils to reprint, or a number of sheets, at the
+   normal price, because a reprint the school makes is for its own mistake. The printer's mistake or damage on the way
+   is a problem to report, and SkulGen makes that reprint free. A reprint shows what it reprints, why, and whether it
+   is free (`price.free`: nothing to pay); an order lists its reprints.
 
 ## J. Question papers (`contracts/question-papers.md`, `features/print.md` 10.1) (**done**: server and app, 1 January 2027)
 

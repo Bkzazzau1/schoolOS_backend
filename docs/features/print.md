@@ -237,6 +237,14 @@ side: cancelled, on_hold, disputed
   why.
 - The school may cancel before `in_production`; after that, only SkulGen may.
 - A reprint is a new order linked to the old one, with a reason: printer error, school error or delivery damage.
+  **As built (1 January 2027, `apps/printing/reprints.py`):** whose fault it was decides who pays. The printer's
+  mistake or damage on the way is free to the school, delivery too; SkulGen makes it in the console, from the
+  problem the school reported, and recovers the cost from the printer outside SkulGen. The school's own mistake is
+  at the normal price, as a new order, and counts against its package; the school makes it in the app. Either way
+  it starts as a draft of the same product, term, classes and choices, with only the pupils chosen (blank and extra
+  sheets: a number, a free one at most as many as the order had), and is checked, sent and approved as usual. A free
+  one is confirmed as soon as it is approved. Only an order that has arrived (delivered, closed, or with a problem
+  open) is reprinted.
 - Each request carries a `request_id`, so a double tap makes one order (as in `StoreOrder`).
 - Drafts may be kept on the device. Everything from approval onward needs a connection and uses endpoints, not sync push.
 
@@ -254,8 +262,7 @@ side: cancelled, on_hold, disputed
   Both are given in Jobs & Delegation.
 - Ordering stays off until SkulGen turns it on for the school (`print_orders <school> on`).
 - Prices are placeholders (migration `printing.0002`), and every band is marked so.
-- Packages, deadlines, delivery estimates and reprints come with their own steps. Reprints are already in the model:
-  `reprint_of`, `reprint_reason`.
+- Packages, deadlines, delivery estimates and reprints came with their own steps: all are built now.
 
 **Packages.** Set per student, per term, in the console. A package lists what it includes and how many.
 
@@ -467,8 +474,9 @@ As built in step 8: `PrintPartner`, `PrintPartnerUser`, `PrintJob`, `PrintFileDo
 tracking, note, sent time) and the order's events (delivered). `PrintOrderEvent` gained `printer_user`. One open job and
 one open problem per order, enforced by the database.
 
-Not built yet: reprints as linked orders (who pays for each kind is decision 1 below), an estimated delivery day before
-approval, a per-term order deadline, and a photo with a reported problem.
+Built since, on 1 January 2027: reprints as linked orders (`PrintOrder.reprint_pupils`, migration `printing.0011`),
+an estimated delivery day before approval and a per-term order deadline (`PrintServiceSetting`, `printing.0010`), and a
+photo with a reported problem (`PrintDispute.photo`, `printing.0009`).
 
 - UUID keys. Every school-owned row carries `school`, and rows with money or authority use `PROTECT`.
 - Features do not import each other. `designs` needs results and student data, so have `report_cards` and `students`
@@ -553,7 +561,10 @@ Before launch, print one real card, scan it with a phone and check it by eye.
 
 ## 13. Decisions for the team
 
-1. Deposit percentage, refunds, and who pays for each kind of reprint.
+1. Deposit percentage, refunds, and who pays for each kind of reprint. **Reprints decided (1 January 2027): whose fault
+   it was decides. The printer's mistake or damage on the way is free to the school, delivery included, and SkulGen
+   recovers it from the printer; the school's own mistake is at the normal price.** The deposit and refunds are
+   still open.
 2. Package prices, how many exam sheets each student gets in a term, the spare percentage, and whether unused sheets carry
    over.
 3. First printers and delivery areas, and whether they can make plastic ID cards.

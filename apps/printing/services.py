@@ -19,7 +19,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 from apps.core.errors import Rejected
 from apps.core.validation import integer, text
 
-from . import access, checks, jobs, packages, pricing, sheet_orders, sources, states, timing
+from . import access, checks, jobs, packages, pricing, reprints, sheet_orders, sources, states, timing
 from .constants import (
     MAX_CLASSES, MAX_NOTE, MAX_REASON, MAX_REQUEST_ID, PROBLEMS, FilesStatus, PaymentMethod, PaymentStatus,
     ProductKind, State,
@@ -121,6 +121,9 @@ def change(membership, order_id, body: dict) -> PrintOrder:
     order = locked(membership.school, order_id)
     _prepare_or_refuse(membership)
     _draft(order)
+    if order.reprint_of_id is not None:
+        raise Rejected("A reprint keeps the classes and choices of the order it reprints. Cancel it and make another "
+                       "to change it.")
     if sheet_orders.is_sheets(order.product):
         sheet_orders.change(order, body)
     elif "classIds" in body:
@@ -192,6 +195,8 @@ def include(membership, order_id, body: dict) -> PrintOrder:
 def current_price(order: PrintOrder, *, lock: bool = False) -> pricing.Price | None:
     """What the order costs now, the school's package for its term used first. `lock` holds the package until the
     transaction ends, so two approvals cannot both use the last of it."""
+    if reprints.is_free(order):
+        return pricing.price(order.product, order.options_key, order.quantity, rush=order.rush, free=True)
     package, included = packages.covers(order, lock=lock)
     return pricing.price(order.product, order.options_key, order.quantity, rush=order.rush,
                          discount_minor=order.discount_minor, included=included, package=package)

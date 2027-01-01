@@ -29,7 +29,15 @@ def problems_of(pupil: sources.Pupil, shows_photo: bool) -> list[str]:
 def refresh(order: PrintOrder, membership) -> None:
     """Read the rosters again and bring the order's pupils up to date. The caller holds the order's lock, and the
     order is a draft. An exam sheet order has its own check (sheet_orders.py): nothing of a report card stops a
-    sheet printing."""
+    sheet printing. A reprint keeps only the pupils chosen for it (reprints.py)."""
+    _refresh(order, membership)
+    if order.reprint_of_id is not None:
+        from . import reprints  # here, not at the top: reprints reads this module
+
+        reprints.limit(order)
+
+
+def _refresh(order: PrintOrder, membership) -> None:
     if order.sheet_kind:
         sheet_orders.refresh(order, membership)
         return

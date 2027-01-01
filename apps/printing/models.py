@@ -205,6 +205,8 @@ class PrintOrder(models.Model):
     #: A reprint is a new order linked to the one it reprints.
     reprint_of = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="reprints")
     reprint_reason = models.CharField(max_length=24, choices=ReprintReason.choices, blank=True)
+    #: The pupils a reprint is for (their student ids); the rest of its classes are left out (reprints.py).
+    reprint_pupils = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["-created_at"]

@@ -20,9 +20,10 @@ from rest_framework.exceptions import APIException
 from apps.core.errors import Rejected
 from apps.media.storage import get_storage
 from apps.media.storage.base import MediaStorageError
-from apps.printing import delivery, partners, payments, production, sheet_orders, states, timing
+from apps.printing import checks, delivery, partners, payments, production, reprints, sheet_orders, states, timing
 from apps.printing.constants import (
-    OPEN_JOB_STATUSES, PHOTO_MAX_BYTES, PROOF_MAX_BYTES, DisputeOutcome, PaymentStatus, PrinterJobStatus, State,
+    OPEN_JOB_STATUSES, PHOTO_MAX_BYTES, PROOF_MAX_BYTES, SHEET_NAMED, DisputeOutcome, PaymentStatus, PrinterJobStatus,
+    ReprintReason, State,
 )
 from apps.printing.models import (
     PrintDispute, PrintFileDownload, PrintJob, PrintOrder, PrintPartner, PrintPayment, PrintSchoolSetting,
@@ -50,6 +51,7 @@ _FLAGS = {
     "unanswered": ("Printer has not answered", "tone-warn"),
     "balance_holds_it": ("Balance unpaid: cannot go out", "tone-serious"),
     "after_deadline": ("Ordered after the term's deadline", "tone-serious"),
+    "free_reprint": ("Free reprint: recover the cost from the printer", "tone-info"),
 }
 _ACTIONS = {
     "created": "Order made", "changed": "Changed", "checked": "Checked again", "left_out": "Pupil left out",
@@ -64,7 +66,7 @@ _ACTIONS = {
     "delivered": "Delivered", "problem_reported": "Problem reported", "problem_resolved": "Problem answered",
     "held": "Put on hold", "released": "Hold released", "cancelled": "Cancelled", "closed": "Closed",
     "money_to_return": "Money to return", "paid_after_cancel": "Paid after it was cancelled",
-    "overpaid": "Paid more than the total",
+    "overpaid": "Paid more than the total", "reprint_made": "Reprint made",
 }
 
 
@@ -227,6 +229,19 @@ def _message(error) -> str:
 @staff_member_required
 def print_order(request, order_id):
     order = _order_or_404(order_id)
+    if request.method == "POST" and request.POST.get("action") == "reprint":
+        try:
+            made = reprints.staff_reprint(request.user, order.id, {
+                "requestId": request.POST.get("request_id", ""), "reason": request.POST.get("reason", ""),
+                "studentIds": request.POST.getlist("student_ids"), "quantity": request.POST.get("quantity", ""),
+                "note": request.POST.get("note", "")})
+        except (Rejected, APIException) as error:
+            messages.error(request, _message(error))
+            return redirect(reverse("console:print_order", args=[order.id]))
+        free = "free to the school" if reprints.is_free(made) else "at the normal price"
+        messages.success(request, f"Reprint {made.reference} made, {free}. The school checks and approves it in the "
+                                  "app; tell them in your answer to the problem.")
+        return redirect(reverse("console:print_order", args=[made.id]))
     if request.method == "POST":
         try:
             messages.success(request, _act(request, order))
@@ -246,7 +261,7 @@ def print_order(request, order_id):
     return render(request, "console/print_order.html", {
         "order": order, "tone": _TONE.get(order.state, "tone-muted"), "label": State(order.state).label,
         # What was charged: the rest was covered by the school's package (print.md 6, step 11).
-        "charged": order.quantity - order.included_quantity,
+        "charged": 0 if reprints.is_free(order) else order.quantity - order.included_quantity,
         # An exam sheet order's job sheet: what the printer is told (print.md 5).
         "job_lines": sheet_orders.job_lines(order, sheet_orders.pages_each(order)) if order.sheet_kind else [],
         "flags": _flags(order, production.current_job(order)),
@@ -277,7 +292,22 @@ def print_order(request, order_id):
             "close": order.state == State.DELIVERED,
         },
         "today": timezone.localdate().isoformat(),
+        "reprint": _reprint_form(order),
     })
+
+
+def _reprint_form(order) -> dict | None:
+    """What the console's reprint form offers: the pupils the order printed, or a number of sheets."""
+    if not reprints.may_reprint(order):
+        return None
+    import uuid
+
+    by_number = bool(order.sheet_kind) and order.sheet_kind != SHEET_NAMED
+    return {
+        "request_id": uuid.uuid4().hex, "reasons": ReprintReason.choices, "by_number": by_number,
+        "pupils": [] if by_number else list(checks.printed(order).order_by("position")),
+        "made": list(order.reprints.order_by("created_at")),
+    }
 
 
 def _stream(data: bytes, mime_type: str, name: str) -> HttpResponse:

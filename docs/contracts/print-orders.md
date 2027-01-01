@@ -56,6 +56,7 @@ All are under `/api/v1/schools/<school id>/printing/`.
 | `POST orders/<id>/payments/<payment id>/check/` | | After coming back from Paystack: the server asks Paystack whether it was paid |
 | `POST orders/<id>/confirm-delivery/` | `note?` | It arrived: `dispatched` to `delivered` |
 | `POST orders/<id>/report-problem/` | `kind`, `description`, `photoAssetId?` | Something was wrong with what came (see Delivery) |
+| `POST orders/<id>/reprint/` | `requestId`, `studentIds` or `quantity`, `note?` | Reprints the school's own mistake: returns the new draft (see Reprints) |
 
 - `termId` and `classIds` are the server's ids, the same ones the report card screens use (`termId` on a card, and the
   class id compiling uses).
@@ -100,7 +101,7 @@ Paying adds these:
   "price": {"currency": "NGN", "quantity": 41, "unitPriceMinor": 60000, "setupMinor": 0, "deliveryMinor": 500000,
             "rushMinor": 0, "discountMinor": 0, "totalMinor": 2960000, "depositPercent": 50,
             "depositMinor": 1480000, "placeholder": true, "final": false,
-            "includedQuantity": 0, "chargedQuantity": 41, "package": null},
+            "includedQuantity": 0, "chargedQuantity": 41, "package": null, "free": false},
   "check": {"problems": 0, "leftOut": 1, "pupils": [
     {"studentId": "…", "name": "Amina Bello", "admissionNumber": "ADM-0001", "classId": "…",
      "className": "Primary 5A", "problems": [], "leftOut": false, "leftOutReason": "", "leftOutBy": "",
@@ -116,8 +117,10 @@ Paying adds these:
   "delivery": null, "problem": null,
   "timing": {"arrivesAbout": "2027-01-12", "termEndsOn": "2026-12-18", "orderBy": "2026-12-04", "afterDeadline": true,
              "mayArriveAfterTermEnds": true},
+  "reprint": null, "reprints": [],
   "may": {"change": false, "submit": false, "returnToDraft": true, "approve": true, "withdrawApproval": false,
-          "pay": false, "confirmDelivery": false, "reportProblem": false, "cancel": true}
+          "pay": false, "confirmDelivery": false, "reportProblem": false, "cancel": true, "reprint": false,
+          "pupils": false}
 }
 ```
 
@@ -133,6 +136,8 @@ Someone who only pays (see Who may) gets the same order without `check`, `files`
   `unitPriceMinor` each. `package` names it (`{name, term, session, placeholder}`), or is `null` when the school has no
   package for the term or it does not include this product. A package with placeholder quantities makes the price a
   placeholder.
+- `free: true` is a reprint at SkulGen's cost: everything is 0, delivery too, it is never a placeholder, and it is
+  confirmed as soon as it is approved.
 
 **When it arrives.** `timing.arrivesAbout` is the day it should arrive, or `null` when SkulGen cannot say (no printer
 with a daily capacity, or it has arrived, is held or has a problem open). Before a printer has it: 2 days to pay and
@@ -253,6 +258,9 @@ card order's: `requestId`, `product`, `termId`, `classIds`, `rush?`, `note?`.
   problem with nothing delivered leaves its cards not valid: SkulGen reprints them.
 - Every order now has `kind`: `report_card`, `exam_sheet` or `id_card`.
 
+`may.pupils` (check again, leave a pupil out, put one back) is new: an older app reads `may.change` for
+these.
+
 **`may`** says what the person may do now, so the app shows only those buttons. The server checks again on every call.
 
 ## States
@@ -322,8 +330,32 @@ printer made its cards.
 ```
 
 SkulGen answers it in the console: `status` becomes `resolved`, `outcome` is one of `resolved`, `reprint`, `refund`,
-`no_action`, `resolution` says what SkulGen did, and the order is closed. A reprint is arranged by SkulGen for now;
-reprint orders come in a later step.
+`no_action`, `resolution` says what SkulGen did, and the order is closed. When it is `reprint`, the reprint is a new
+order (see Reprints).
+
+## Reprints
+
+A reprint is a new order linked to the one it reprints. Whose fault it was decides who pays:
+
+- **The printer's mistake, or damage on the way:** report a problem. SkulGen makes the reprint in the console, free
+  to the school, delivery included. It appears in the school's orders as a draft with `price.free: true`, made in the
+  name of whoever made the order reprinted (the owner, if they no longer prepare orders).
+- **The school's own mistake** (a wrong name, a card approved with a mistake): the school makes the reprint itself, at
+  the normal price, as a new order. The term's package counts as for any order.
+
+`POST orders/<id>/reprint/` (whoever prepares orders, when `may.reprint`: the order has arrived, is closed, or has a
+problem open) takes `requestId` (the same one twice makes one reprint) and either `studentIds`, the pupils to reprint
+(each must have been printed in the order), or, for blank and extra exam sheets, `quantity`; and `note?`. It answers
+with the new draft.
+
+A reprint starts with the same product, term, classes and choices, and holds only the pupils chosen: the others are
+not in it at all. It cannot be changed (`may.change` is false and `change` answers 422: cancel it and make another),
+but it is checked again, and a chosen pupil left out and put back, as in any draft (`may.pupils`). It is checked,
+sent and approved like any order, so the school sees the files before anything is printed.
+
+On a reprint, `reprint` is `{"of": {"id", "reference"}, "reason", "reasonLabel", "free"}`, with `reason` one of
+`printer_error`, `school_error`, `delivery_damage`. On any order, `reprints` lists the reprints made of it:
+`[{"id", "reference", "state", "stateLabel", "free"}]`. The orders list marks one with `isReprint`.
 
 ## Paying
 
@@ -385,6 +417,10 @@ now (one of the codes above, or `""`).
   package for a term (`PrintSchoolPackage`, given in the console). Migration `printing.0008` adds Basic (no printing),
   Standard and Full, with placeholder quantities: a report card, 10 answer booklets, 10 objective answer sheets and 2
   graph sheets a pupil each term. Full is Standard until SkulGen Print makes exam papers and branded books.
+- **Reprints** (`apps/printing/reprints.py`, migration `printing.0011` adds `reprint_pupils`). SkulGen staff make
+  them on the console's order page: the reason, the pupils (or a number of sheets) and a note. The order reprinted is
+  recorded (`reprint_made`) and the reprint's cost to SkulGen stays on it, to recover from the printer. The board
+  flags a free reprint until it is closed.
 - **The deadline and delivery days** (`PrintServiceSetting`, migration `printing.0010`: 14 and 3 until SkulGen changes
   them) are set on the console's Print board. `apps/printing/timing.py` works out the estimate and the deadline.
 - **The files** are made by `manage.py run_print_jobs --loop` (its own `Procfile` line, `worker_print`). This needs

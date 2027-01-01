@@ -34,6 +34,13 @@
   {% endif %}
 </div>
 
+{% if order.reprint_of_id %}
+<div class="card">
+  <p>Reprint of <a href="{% url 'console:print_order' order.reprint_of_id %}">{{ order.reprint_of.reference }}</a>:
+    {{ order.get_reprint_reason_display }}{% if order.reprint_reason != 'school_error' %} <span class="pill tone-info">Free to the school</span>{% endif %}</p>
+</div>
+{% endif %}
+
 <div class="card">
   <h2>Payments</h2>
   <p>Paid {{ order.paid_minor|money:order.currency }}. Deposit still due {{ deposit_due|money:order.currency }};
@@ -232,6 +239,30 @@
   </form>
   {% endif %}
 </div>
+
+{% if reprint %}
+<div class="card">
+  <h2>Reprint</h2>
+  {% if reprint.made %}<p>Reprints made: {% for made in reprint.made %}<a href="{% url 'console:print_order' made.id %}">{{ made.reference }}</a> ({{ made.get_state_display }}){% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  <p class="section-note">A new order linked to this one. The printer's mistake or damage on the way: free to the school,
+    delivery too (recover it from the printer). The school's own mistake: the normal price. The school checks and
+    approves it in the app, and a free one is confirmed at once.</p>
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="request_id" value="{{ reprint.request_id }}">
+    <p><select name="reason" required>
+      <option value="">Why it is reprinted</option>
+      {% for value, label in reprint.reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select></p>
+    {% if reprint.by_number %}
+      <p><label>How many <input type="number" name="quantity" min="1" required></label></p>
+    {% else %}
+      <p>{% for item in reprint.pupils %}<label style="display:inline-block; margin-right:1rem;"><input type="checkbox" name="student_ids" value="{{ item.student_id }}"> {{ item.student_name }} <span class="muted">{{ item.class_name }}</span></label>{% endfor %}</p>
+    {% endif %}
+    <p><input type="text" name="note" maxlength="500" placeholder="Note for the school (optional)" size="40">
+      <button type="submit" name="action" value="reprint">Make the reprint</button></p>
+  </form>
+</div>
+{% endif %}
 
 <div class="card">
   <h2>History</h2>

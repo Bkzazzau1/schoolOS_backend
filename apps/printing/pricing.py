@@ -12,6 +12,9 @@ too (packages.py). Then:
     total    = subtotal + rush + delivery - discount (never below nothing): delivery is always charged
     deposit  = total x the deposit percent, rounded up to the kobo (settings.PRINT_DEPOSIT_PERCENT)
     cost     = the printer's unit cost x quantity: SkulGen pays the printer for all of it
+
+A reprint of the printer's mistake, or of damage on the way, is free (`free`): nothing at all is charged, delivery
+included, and it is never a placeholder price (reprints.py).
 """
 
 from dataclasses import dataclass
@@ -46,10 +49,12 @@ class Price:
     included_quantity: int = 0
     #: The school's package that covers them (a PrintSchoolPackage), when one does.
     package: object = None
+    #: A reprint at SkulGen's cost: nothing is charged.
+    free: bool = False
 
     @property
     def charged_quantity(self) -> int:
-        return self.quantity - self.included_quantity
+        return 0 if self.free else self.quantity - self.included_quantity
 
 
 def options_for(product: PrintProduct, chosen) -> dict:
@@ -98,7 +103,7 @@ def deposit_percent() -> int:
 
 
 def price(product: PrintProduct, key: str, quantity: int, *, rush: bool, discount_minor: int = 0,
-          on: date | None = None, included: int = 0, package=None) -> Price | None:
+          on: date | None = None, included: int = 0, package=None, free: bool = False) -> Price | None:
     """The price of this many, `included` of them covered by the school's `package`, or None when the price list
     has none for it. A package whose quantities are placeholders makes the price one too."""
     if quantity < 1:
@@ -106,6 +111,12 @@ def price(product: PrintProduct, key: str, quantity: int, *, rush: bool, discoun
     band = band_for(product, key, quantity, on)
     if band is None:
         return None
+    if free:
+        return Price(
+            band=band, quantity=quantity, unit_price_minor=band.unit_price_minor, setup_minor=0, delivery_minor=0,
+            rush_minor=0, discount_minor=0, total_minor=0, deposit_percent=deposit_percent(), deposit_minor=0,
+            cost_minor=band.unit_cost_minor * quantity, currency=band.currency, placeholder=False, free=True,
+        )
     included = max(0, min(int(included), quantity))
     charged = quantity - included
     setup = band.setup_minor if charged else 0
@@ -136,7 +147,7 @@ def school_view(found: Price | None, *, final: bool = False) -> dict | None:
         "depositPercent": found.deposit_percent, "depositMinor": found.deposit_minor,
         "placeholder": found.placeholder, "final": final,
         "includedQuantity": found.included_quantity, "chargedQuantity": found.charged_quantity,
-        "package": packages.brief(found.package),
+        "package": packages.brief(found.package), "free": found.free,
     }
 
 

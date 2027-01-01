@@ -23,7 +23,9 @@ orders are not synced records.
 - POST schools/<id>/printing/orders/<order>/pay/       {method, part?, proofAssetId?, note?}  start paying
 - POST schools/<id>/printing/orders/<order>/payments/<payment>/check/   ask Paystack whether it was paid
 - POST schools/<id>/printing/orders/<order>/confirm-delivery/  {note?}  it arrived
-- POST schools/<id>/printing/orders/<order>/report-problem/    {kind, description}  something was wrong with it
+- POST schools/<id>/printing/orders/<order>/report-problem/    {kind, description, photoAssetId?}  something was wrong
+- POST schools/<id>/printing/orders/<order>/reprint/   {requestId, studentIds | quantity, note?}  reprint what the
+                                                       school got wrong (a new draft, at the normal price)
 
 Refusals are 422 {"code", "message"}: "rejected", or "not_ready", "no_price", "files_out_of_date", "price_changed",
 and for payments "not_payable", "placeholder_price", "paid", "awaiting_check", "deposit_paid", "online_unavailable",
@@ -39,7 +41,7 @@ from apps.core.errors import Rejected
 from apps.media.storage import get_storage
 from apps.media.storage.base import MediaStorageError
 
-from . import access, delivery, packages, payments, serializers, services, sheet_orders
+from . import access, delivery, packages, payments, reprints, serializers, services, sheet_orders
 from .models import PrintFile, PrintOrder, PrintProduct
 
 _MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -137,6 +139,8 @@ _ACTIONS = {
     "cancel": services.cancel,
     "confirm-delivery": delivery.confirm_delivery,
     "report-problem": delivery.report_problem,
+    # The answer is the new draft, not the order it reprints.
+    "reprint": reprints.school_reprint,
 }
 
 
