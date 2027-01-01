@@ -128,6 +128,11 @@ def make(job: PrintFileJob, *, keep_alive: Callable[[], None] = lambda: None) ->
     order = PrintOrder.objects.select_related("school", "submitted_by__school", "submitted_by__user").get(id=job.order_id)
     if _stale(order, job):
         return
+    if order.sheet_kind:
+        from . import sheet_files  # here, not at the top: sheet_files joins its files with this module
+
+        sheet_files.make(order, job, keep_alive=keep_alive)
+        return
     membership = order.submitted_by
     items = list(checks.printed(order).order_by("position"))
     done = set(PrintFile.objects.filter(order=order, round=job.round).values_list("class_id", flat=True))
@@ -147,6 +152,11 @@ def make(job: PrintFileJob, *, keep_alive: Callable[[], None] = lambda: None) ->
                             "Check the order again.")
             return
         _store_class(order, job, chosen, class_items, copies)
+    finish(order, job)
+
+
+def finish(order: PrintOrder, job: PrintFileJob) -> None:
+    """Every file of the round is made: the order's files are ready to check."""
     with transaction.atomic():
         locked = PrintOrder.objects.select_for_update().get(id=order.id)
         if _stale(locked, job):

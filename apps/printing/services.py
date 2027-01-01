@@ -18,7 +18,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 from apps.core.errors import Rejected
 from apps.core.validation import integer, text
 
-from . import access, checks, jobs, pricing, sources, states
+from . import access, checks, jobs, pricing, sheet_orders, sources, states
 from .constants import (
     MAX_CLASSES, MAX_NOTE, MAX_REASON, MAX_REQUEST_ID, PROBLEMS, FilesStatus, PaymentMethod, PaymentStatus, State,
 )
@@ -95,12 +95,16 @@ def create(membership, body: dict) -> tuple[PrintOrder, bool]:
         return earlier, False
     product = _product(body)
     options = pricing.options_for(product, body.get("options"))
+    if sheet_orders.is_sheets(product):
+        what = sheet_orders.fields(body, product)
+    else:
+        what = {"term_id": text(body, "termId", max_len=128),
+                "classes": [{"id": class_id, "name": ""} for class_id in _class_ids(body)]}
     order = PrintOrder.objects.create(
         school=membership.school, reference=f"PR-{setting.next_number:05d}", product=product, options=options,
         options_key=pricing.options_key(options), rush=_rush(body, False),
-        note=text(body, "note", max_len=MAX_NOTE, required=False), term_id=text(body, "termId", max_len=128),
-        classes=[{"id": class_id, "name": ""} for class_id in _class_ids(body)], request_id=request_id,
-        created_by=membership,
+        note=text(body, "note", max_len=MAX_NOTE, required=False), request_id=request_id, created_by=membership,
+        **what,
     )
     setting.next_number += 1
     setting.save(update_fields=["next_number"])
@@ -111,11 +115,13 @@ def create(membership, body: dict) -> tuple[PrintOrder, bool]:
 
 @transaction.atomic
 def change(membership, order_id, body: dict) -> PrintOrder:
-    """Change a draft's classes, options, rush or note; it is checked again."""
+    """Change a draft's classes, options, rush or note (and an exam sheet order's choices); it is checked again."""
     order = locked(membership.school, order_id)
     _prepare_or_refuse(membership)
     _draft(order)
-    if "classIds" in body:
+    if sheet_orders.is_sheets(order.product):
+        sheet_orders.change(order, body)
+    elif "classIds" in body:
         order.classes = [{"id": class_id, "name": ""} for class_id in _class_ids(body)]
     if "options" in body:
         order.options = pricing.options_for(order.product, body["options"])
@@ -159,7 +165,7 @@ def leave_out(membership, order_id, body: dict) -> PrintOrder:
         raise Rejected("Say why this pupil is left out.")
     item.left_out, item.left_out_reason, item.left_out_by, item.left_out_at = True, reason, membership, timezone.now()
     item.save(update_fields=["left_out", "left_out_reason", "left_out_by", "left_out_at"])
-    order.quantity = checks.printed(order).count()
+    order.quantity = checks.count(order)
     order.save(update_fields=["quantity", "updated_at"])
     states.record(order, "left_out", actor=membership, reason=reason,
                   detail={"studentId": item.student_id, "name": item.student_name})
@@ -175,7 +181,7 @@ def include(membership, order_id, body: dict) -> PrintOrder:
     item = _item(order, body)
     item.left_out, item.left_out_reason, item.left_out_by, item.left_out_at = False, "", None, None
     item.save(update_fields=["left_out", "left_out_reason", "left_out_by", "left_out_at"])
-    order.quantity = checks.printed(order).count()
+    order.quantity = checks.count(order)
     order.save(update_fields=["quantity", "updated_at"])
     states.record(order, "included", actor=membership, detail={"studentId": item.student_id, "name": item.student_name})
     return order

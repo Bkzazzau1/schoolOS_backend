@@ -124,10 +124,23 @@ class PrintOrder(models.Model):
     term_id = models.CharField(max_length=128, blank=True)
     term_name = models.CharField(max_length=80, blank=True)
     session_name = models.CharField(max_length=120, blank=True)
-    #: [{"id", "name"}] in the order the school chose them.
+    #: [{"id", "name"}] in the order the school chose them; for exam sheets one set a subject, also "subjects".
     classes = models.JSONField(default=list, blank=True)
-    #: How many are printed: the pupils in the order and not left out.
+    #: How many are printed: the pupils in the order and not left out. For exam sheets, the sheets (or booklets):
+    #: what the school asked for when they are blank, the pupils' sets when they are named.
     quantity = models.PositiveIntegerField(default=0)
+    #: Exam sheets (print.md 5): "blank" or "named" ("" for report cards).
+    sheet_kind = models.CharField(max_length=8, blank=True)
+    #: The section whose design a blank order prints with ("" for the school's own).
+    sheet_section = models.CharField(max_length=60, blank=True)
+    #: Printed in the subject box of every sheet, unless there is one set for each of the class's subjects.
+    sheet_subject = models.CharField(max_length=60, blank=True)
+    sheet_per_subject = models.BooleanField(default=False)
+    #: Sets for each pupil (for each subject, when per subject), in a named order.
+    sheet_copies = models.PositiveSmallIntegerField(default=1)
+    #: The booklet numbers the order's booklets carry, first and last, once its files are made.
+    serial_first = models.PositiveIntegerField(null=True, blank=True)
+    serial_last = models.PositiveIntegerField(null=True, blank=True)
     #: The app's id for the request that made it, so tapping twice makes one order.
     request_id = models.CharField(max_length=64)
     created_by = models.ForeignKey(Membership, on_delete=models.PROTECT, related_name="+")
@@ -264,6 +277,13 @@ class PrintFile(models.Model):
     #: How many cards and pages are in it.
     copies = models.PositiveIntegerField()
     pages = models.PositiveIntegerField()
+    #: How many times the printer prints the file: blank sheets are one copy, printed as many times as were ordered.
+    runs = models.PositiveIntegerField(default=1)
+    #: The booklet numbers in it, first and last ("" when it has none).
+    first_serial = models.CharField(max_length=12, blank=True)
+    last_serial = models.CharField(max_length=12, blank=True)
+    #: What it is: the sheets themselves, or the labels for the packs of booklets.
+    contents = models.CharField(max_length=12, default="print")
     asset = models.ForeignKey(MediaAsset, on_delete=models.PROTECT, related_name="+")
     sha256 = models.CharField(max_length=64)
     byte_size = models.PositiveBigIntegerField()

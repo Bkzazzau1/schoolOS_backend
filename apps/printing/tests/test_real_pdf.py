@@ -63,3 +63,31 @@ class RealFileTests(PrintTestCase):
         self.assertEqual(only["pages"], len(pages))
         for printed, frozen in zip(joined.pages, pages):
             self.assertEqual(drawn(printed), drawn(frozen))
+
+
+@needs_weasyprint
+class RealSheetFileTests(PrintTestCase):
+    """An exam sheet order's real files: named booklets one set a subject, numbered, with their pack labels."""
+
+    fake_pdfs = False
+
+    def test_named_booklets_and_their_labels_are_real_files(self):
+        from pypdf import PdfReader
+
+        self.add_subject(self.primary, "English")
+        for first, surname in (("Ɓilkisu", "Ɗanƙwambo"), ("Adéṣọlá", "Ọlọ́rọ̀")):
+            self.pupil(self.primary, first, surname, card=False)
+        self._requests += 1
+        response = self.post("orders/", {"requestId": "sheets-real", "product": "answer_booklet", "sheetKind": "named",
+                                         "termId": str(self.term.id), "classIds": [str(self.primary.id)],
+                                         "perSubject": True})
+        self.assertEqual(response.status_code, 201, response.content)
+        order = response.json()
+        made = self.made(order)
+        self.assertEqual(made["files"]["status"], "ready", made["files"]["error"])
+        booklets, labels = made["files"]["items"]
+        data = PdfReader(io.BytesIO(self.file_bytes(order, booklets)))
+        self.assertEqual((len(data.pages), booklets["pages"], booklets["copies"]), (32, 32, 4))
+        self.assertEqual(data.metadata.title, f"{made['reference']} Primary 5A")
+        self.assertEqual(len(PdfReader(io.BytesIO(self.file_bytes(order, labels))).pages), 1)
+        self.assertEqual((booklets["firstNumber"], booklets["lastNumber"]), ("000001", "000004"))

@@ -112,6 +112,13 @@ A known gap: if someone loses access to a record, their device keeps its old cop
    come with `stateLabel`. Never ask for or show the printer: the school buys from SkulGen. Notification kind
    `print_order_dispatched` opens the order (`data.orderId`).
 4. Add the `owner.printing` and `administrator.printing` screens in step with the server's access catalog. **Done.**
+5. Exam sheets (step 10). Their design screens, downloads and a paper's objective answer sheet: **done** (app
+   9b3e38b). Ordering them (`contracts/print-orders.md`, Exam sheets): the report card order form must list only
+   products of `kind` `report_card`; exam sheets need their own form: the sheet, blank (a quantity, with "Suggest"
+   from `sheets/suggestion/`), extra (answer sheets only) or named (term, classes, one set each or one a subject,
+   sets each), and the section's design for blank ones. Never show a choice with `setBy: "design"` (a booklet's
+   pages). The order shows `sheet` (its booklet numbers once the files are made) and each file's `runs` and numbers;
+   the pack labels file is one of the files.
 
 ## J. Question papers (`contracts/question-papers.md`, `features/print.md` 10.1) (**done**: server and app, 1 January 2027)
 

@@ -2,8 +2,11 @@
 orders are not synced records.
 
 - GET  schools/<id>/printing/products/                 what can be ordered, its choices and the school's prices
+- GET  schools/<id>/printing/sheets/suggestion/?termId=&classIds=a,b&sheetsEach=   how many exam sheets to order
 - GET  schools/<id>/printing/orders/                   the school's orders, newest first
 - POST schools/<id>/printing/orders/                   a new draft {requestId, product, termId, classIds, options?, rush?, note?}
+                                                       (exam sheets: {requestId, product, sheetKind, quantity?, section?,
+                                                       subject?, termId?, classIds?, perSubject?, copies?, ...})
 - GET  schools/<id>/printing/orders/<order>/           one order, with its pupils, price, files and history
 - POST schools/<id>/printing/orders/<order>/change/    {classIds?, options?, rush?, note?}  (a draft)
 - POST schools/<id>/printing/orders/<order>/check/     check the pupils again (a draft)
@@ -34,7 +37,7 @@ from apps.core.errors import Rejected
 from apps.media.storage import get_storage
 from apps.media.storage.base import MediaStorageError
 
-from . import access, delivery, payments, serializers, services
+from . import access, delivery, payments, serializers, services, sheet_orders
 from .models import PrintFile, PrintOrder, PrintProduct
 
 _MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -62,6 +65,29 @@ class ProductsView(APIView):
     def get(self, request, school_id):
         access.require(request, school_id)
         return Response({"products": [serializers.product_json(p) for p in PrintProduct.objects.filter(is_active=True)]})
+
+
+class SheetSuggestionView(APIView):
+    """How many exam sheets to order for some classes: pupils x subjects x sheets each, and a spare. Only for whoever
+    prepares orders, and only for classes they may order for."""
+
+    def get(self, request, school_id):
+        membership = access.require(request, school_id)
+        if not access.may_prepare(membership):
+            return Response({"code": "forbidden", "message": "You may follow this school's print orders, but not "
+                                                             "prepare them."}, status=status.HTTP_403_FORBIDDEN)
+        params = request.query_params
+        chosen = [value.strip() for value in params.get("classIds", "").split(",") if value.strip()]
+        try:
+            sheets_each = int(params.get("sheetsEach") or 1)
+        except ValueError:
+            sheets_each = 0
+        try:
+            found = sheet_orders.suggestion(membership, params.get("termId", ""),
+                                            sheet_orders.class_ids({"classIds": chosen}), sheets_each)
+        except Rejected as error:
+            return _refused(error)
+        return Response(found)
 
 
 class OrdersView(APIView):

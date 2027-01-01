@@ -1,7 +1,7 @@
 """Orders as the school sees them. Never the printer's cost (`unit_cost_minor`, `cost_minor`), and, to someone who
 only pays, never the pupils or the files."""
 
-from . import access, payments, pricing, production, services, states
+from . import access, payments, pricing, production, services, sheet_orders, states
 from .constants import DisputeKind, DisputeOutcome, FilesStatus, PaymentMethod, PaymentStatus, State
 from .models import PrintFile, PrintOrder, PrintPayment, PrintProduct
 
@@ -64,7 +64,9 @@ def _files(order: PrintOrder) -> dict:
     if order.files_status == FilesStatus.READY or order.approved_at is not None:
         made = [
             {"id": str(f.id), "classId": f.class_id, "className": f.class_name, "part": f.part, "parts": f.parts,
-             "copies": f.copies, "pages": f.pages, "byteSize": f.byte_size}
+             "copies": f.copies, "pages": f.pages, "byteSize": f.byte_size,
+             # Exam sheets: how many times it is printed, its booklet numbers, and whether it is the pack labels.
+             "runs": f.runs, "firstNumber": f.first_serial, "lastNumber": f.last_serial, "contents": f.contents}
             for f in PrintFile.objects.filter(order=order, round=order.files_round)
         ]
     return {"status": order.files_status, "error": order.files_error, "items": made}
@@ -80,6 +82,7 @@ def summary(order: PrintOrder) -> dict:
         "totalMinor": price["totalMinor"] if price else None, "currency": price["currency"] if price else "",
         "paidMinor": order.paid_minor, "balanceMinor": payments.balance_due(order),
         "createdAt": _when(order.created_at), "approvedAt": _when(order.approved_at),
+        "unit": order.product.unit, "sheet": sheet_orders.describe(order),
     }
 
 

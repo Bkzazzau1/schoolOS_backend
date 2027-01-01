@@ -30,6 +30,8 @@ class FilesStatus(models.TextChoices):
 class ProductKind(models.TextChoices):
     #: Printed from the released report cards of the classes chosen.
     REPORT_CARD = "report_card", "Report cards"
+    #: Answer booklets and sheets in the school's own design (print.md 5): a product's code is the design's product.
+    EXAM_SHEET = "exam_sheet", "Exam sheets"
 
 
 class ReprintReason(models.TextChoices):
@@ -60,6 +62,25 @@ PROBLEMS = {
     "missing_comments": "A comment is missing.",
     "missing_photo": "There is no passport photograph, and the design shows one.",
 }
+
+# -- exam sheets (print.md 5; step 10) ----------------------------------------------------------------------------
+
+#: Blank sheets are ordered by quantity; named ones are one set for each pupil on the classes' rosters; extra sheets
+#: (from the answer sheet's design) are blank, for a pupil who fills their booklet.
+SHEET_BLANK, SHEET_NAMED, SHEET_EXTRA = "blank", "named", "extra"
+SHEET_KINDS = (SHEET_BLANK, SHEET_NAMED, SHEET_EXTRA)
+#: The product whose copies carry a booklet number.
+BOOKLET = "answer_booklet"
+#: At most this many in one blank order (and booklet numbers in one run: apps/designs/serials.py MAX_RUN).
+MAX_SHEET_QUANTITY = 20000
+#: Sets for each pupil in a named order (for each subject, when it is one set a subject).
+MAX_SHEET_COPIES = 3
+#: PLACEHOLDER (print.md 13): booklets in a pack. Each pack's label says its booklet numbers.
+BOOKLET_PACK = 50
+#: PLACEHOLDER (print.md 13): the spare added to a suggested quantity, unless settings.PRINT_SHEET_SPARE_PERCENT says.
+SHEET_SPARE_PERCENT = 10
+#: Pages drawn at once when making an order's sheets, so a large order never needs much memory.
+SHEET_DRAW_PAGES = 400
 
 MAX_REASON = 300
 MAX_NOTE = 500

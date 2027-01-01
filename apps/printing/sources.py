@@ -4,6 +4,8 @@
   with the facts the check before ordering needs (print.md 4.2). It decides who may see which class, by its own rules.
 - The designs feature registers what it knows of printed copies: issuing a released card's frozen copy (the PDF the
   printer gets), whether a copy is still current, and whether a section's design shows a photograph.
+- It also registers exam sheets (print.md 5): how many pages a copy has in a section's design, drawing a file of
+  copies, giving out booklet numbers (they are the school's, shared with its downloads), and the labels for packs.
 
 Both register from their own `AppConfig.ready()`. Orders never compute or accept a result themselves.
 """
@@ -38,6 +40,8 @@ class ClassRoster:
     #: The class's stage ("Primary"), which picks the design its cards print with.
     section: str
     pupils: tuple[Pupil, ...]
+    #: The class's subjects that session, by name (for exam sheets ordered one set a subject).
+    subjects: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -55,6 +59,18 @@ class IssuedCopy:
     pdf: bytes
 
 
+@dataclass(frozen=True)
+class SheetCopy:
+    """One copy of an exam sheet in an order's file: for a pupil, or blank (no name)."""
+    name: str = ""
+    admission_number: str = ""
+    class_name: str = ""
+    #: Printed in the subject box ("" leaves it for the pupil to fill in).
+    subject: str = ""
+    #: The booklet number as printed ("" when it has none).
+    serial: str = ""
+
+
 #: (membership, term id, class ids) -> the term and each class's roster, in the order asked. Raises Rejected for a
 #: term or class this membership may not order for (or that does not exist).
 RosterReader = Callable[[object, str, list[str]], tuple[Term, list[ClassRoster]]]
@@ -69,9 +85,21 @@ CopyStatuses = Callable[[object, list[str]], dict[str, str]]
 #: (school, section) -> whether that section's report card design shows the pupil's photograph.
 ShowsPhoto = Callable[[object, str], bool]
 
+#: (school, product, section) -> the pages of one copy, in the design that section prints with.
+SheetPages = Callable[[object, str, str], int]
+#: (school, product, section, copies, *, term, extra) -> the PDF of these copies, one after another.
+SheetDrawer = Callable[..., bytes]
+#: (school, count, *, membership, reference, term_id) -> the first of `count` new booklet numbers, which run on.
+SerialAllocator = Callable[..., int]
+#: (number) -> the booklet number as it is printed.
+SerialText = Callable[[int], str]
+#: (school, packs) -> a PDF of labels, one for each pack: [{"title", "lines", "first", "last", "count"}].
+PackLabels = Callable[[object, list[dict]], bytes]
+
 _roster: list[RosterReader] = []
 _class_check: list[ClassCheck] = []
 _designs: dict[str, Callable] = {}
+_sheets: dict[str, Callable] = {}
 
 
 def register_report_card_roster(reader: RosterReader, sees_classes: ClassCheck) -> None:
@@ -85,6 +113,13 @@ def register_designs(*, issue: Issuer, copy_statuses: CopyStatuses, shows_photo:
     if _designs:
         raise ValueError("Designs are already registered.")
     _designs.update(issue=issue, copy_statuses=copy_statuses, shows_photo=shows_photo)
+
+
+def register_exam_sheets(*, pages: SheetPages, draw: SheetDrawer, allocate: SerialAllocator,
+                         serial_text: SerialText, labels: PackLabels) -> None:
+    if _sheets:
+        raise ValueError("Exam sheets are already registered.")
+    _sheets.update(pages=pages, draw=draw, allocate=allocate, serial_text=serial_text, labels=labels)
 
 
 def _need(found, what):
@@ -113,3 +148,25 @@ def copy_statuses(school, ids: list[str]) -> dict[str, str]:
 
 def shows_photo(school, section: str) -> bool:
     return _need(_designs, "designs")["shows_photo"](school, section)
+
+
+def sheet_pages(school, product: str, section: str) -> int:
+    return _need(_sheets, "exam sheets")["pages"](school, product, section)
+
+
+def draw_sheets(school, product: str, section: str, copies: list[SheetCopy], *, term: str = "",
+                extra: bool = False) -> bytes:
+    return _need(_sheets, "exam sheets")["draw"](school, product, section, copies, term=term, extra=extra)
+
+
+def allocate_serials(school, count: int, *, membership, reference: str, term_id: str = "") -> int:
+    return _need(_sheets, "exam sheets")["allocate"](school, count, membership=membership, reference=reference,
+                                                     term_id=term_id)
+
+
+def serial_text(number: int) -> str:
+    return _need(_sheets, "exam sheets")["serial_text"](number)
+
+
+def pack_labels(school, packs: list[dict]) -> bytes:
+    return _need(_sheets, "exam sheets")["labels"](school, packs)

@@ -36,11 +36,13 @@
   <p class="section-note">Each link works for {{ link_minutes }} minutes; open this page again for fresh ones. Every
     opening is recorded. Keep the files private and delete them when the job is sent.</p>
   <table>
-    <thead><tr><th>File</th><th>Copies</th><th>Pages</th><th></th></tr></thead>
+    <thead><tr><th>File</th><th>Copies</th><th>Pages</th><th>Print</th><th></th></tr></thead>
     <tbody>
     {% for item in files %}
-      <tr><td>{{ item.file.class_name }}{% if item.file.parts > 1 %} · part {{ item.file.part }} of {{ item.file.parts }}{% endif %}</td>
+      <tr><td>{{ item.file.class_name }}{% if item.file.parts > 1 %} · part {{ item.file.part }} of {{ item.file.parts }}{% endif %}
+          {% if item.file.first_serial %}<br><span class="muted">Booklet No. {{ item.file.first_serial }} to {{ item.file.last_serial }}</span>{% endif %}</td>
         <td>{{ item.file.copies }}</td><td>{{ item.file.pages }}</td>
+        <td>{% if item.file.contents == 'labels' %}Once: cut out one label for each pack{% elif item.file.runs > 1 %}{{ item.file.runs }} times{% else %}Once{% endif %}</td>
         <td><a class="open-button" href="{{ item.link }}">Download</a></td></tr>
     {% endfor %}
     </tbody>

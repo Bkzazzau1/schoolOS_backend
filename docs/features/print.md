@@ -6,7 +6,7 @@ check; then the app's brand kit and design screens with live preview, its render
 the official PDF when online; then correcting a released card; then orders on the server, with placeholder prices
 (`apps/printing`); then paying for them; then the console order board and the printer portal; then the app's order screens; then question papers on the server
 and in the app (`apps/papers`, `lib/features/papers`); then step 10's exam sheets on the server (designs, blank and
-named PDFs, booklet numbers, a paper's objective sheet); see `docs/contracts/design-format.md`, `docs/contracts/print-orders.md` and
+named PDFs, booklet numbers, a paper's objective sheet, and ordering them from SkulGen Print); see `docs/contracts/design-format.md`, `docs/contracts/print-orders.md` and
 `docs/contracts/question-papers.md`).** The rest is planned. This is the brief
 for building it, written against the code as it stood on
 31 December 2026 (backend `975e684`, app `6f2f8cc`).
@@ -186,8 +186,12 @@ them. Every page is a box of fixed size, so a sheet has exactly its pages whatev
 graph squares are backgrounds behind the cover. An objective sheet's answer boxes are drawn once and stamped on every
 pupil's copy (`stamp.py`, with pypdf), so a class of 45 takes about two seconds. Booklet numbers come from
 `serials.py` (`SerialCounter`, `SerialBatch`). Named sets read the class roster through `designs/sources.py` (the
-report cards feature registers it: active enrolment only). The quantity suggestion and ordering sheets from SkulGen
-Print come next, then the app's screens.
+report cards feature registers it: active enrolment only). Ordering them from SkulGen Print (`apps/printing/
+sheet_orders.py`, `sheet_files.py`; print-orders.md, Exam sheets) takes blank quantities, extra sheets, or named class
+sets (one set a subject if asked), with the suggested quantity (10% spare, a placeholder setting). The print worker
+numbers the booklets in the files' order, draws them 400 pages at a time into files of at most 2000 pages (one of 16-
+page booklets is about 6 MB and a minute's work), and adds a file of pack labels (50 booklets a pack, a placeholder).
+The printer's job sheet states size, paper, binding and pages. Prices are placeholders (migration printing.0006).
 
 **ID cards.** Keep the present size and the present rule that no health, family, fees or date of birth appears. Do not
 print a home address; use the school's phone for lost cards. The QR code has its own token and shows only valid, expired or

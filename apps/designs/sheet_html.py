@@ -35,6 +35,8 @@ class Copy:
     booklet for the school to photocopy leaves the box empty, so no two booklets can share a number)."""
     pupil: Pupil | None = None
     serial: str = ""
+    #: This copy's subject, when copies differ (one set a subject); else the Fill's.
+    subject: str = ""
 
 
 @dataclass(frozen=True)
@@ -180,7 +182,7 @@ def _boxes(settings: dict, fill: Fill, copy: Copy, *, extra: bool = False, seria
         if wanted["class"]:
             cells.append(("Class", (pupil.class_name if pupil else "") or fill.class_name, 1))
         if wanted["subject"]:
-            cells.append(("Subject", fill.subject, 2))
+            cells.append(("Subject", copy.subject or fill.subject, 2))
         if wanted["date"]:
             cells.append(("Date", "", 1))
         if wanted["term"]:

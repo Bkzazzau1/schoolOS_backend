@@ -9,6 +9,7 @@
   {{ order.product.name }} × {{ order.quantity }}{% if order.rush %} · rush{% endif %} ·
   {{ order.term_name }} {{ order.session_name }} ·
   {% for chosen in order.classes %}{{ chosen.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+{% if job_lines %}<p class="muted">{% for line in job_lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</p>{% endif %}
 
 <div class="card">
   <h2>Price</h2>
@@ -116,7 +117,7 @@
     <form method="post">{% csrf_token %}
       <input type="hidden" name="action" value="assign">
       <table>
-        <thead><tr><th></th><th>Printer</th><th>Where</th><th>Cards in hand</th><th>A day</th><th>Days of work</th></tr></thead>
+        <thead><tr><th></th><th>Printer</th><th>Where</th><th>Copies in hand</th><th>A day</th><th>Days of work</th></tr></thead>
         <tbody>
         {% for row in printers %}
           <tr>
@@ -157,11 +158,12 @@
   <h2>Files</h2>
   {% if files %}
   <table>
-    <thead><tr><th>Class</th><th>Cards</th><th>Pages</th><th>Size</th><th></th></tr></thead>
+    <thead><tr><th>Class</th><th>Copies</th><th>Pages</th><th>Printed</th><th>Size</th><th></th></tr></thead>
     <tbody>
     {% for file in files %}
-      <tr><td>{{ file.class_name }}{% if file.parts > 1 %} (part {{ file.part }} of {{ file.parts }}){% endif %}</td>
-        <td>{{ file.copies }}</td><td>{{ file.pages }}</td><td>{{ file.byte_size|filesizeformat }}</td>
+      <tr><td>{{ file.class_name }}{% if file.parts > 1 %} (part {{ file.part }} of {{ file.parts }}){% endif %}
+          {% if file.first_serial %}<br><span class="muted">Booklet No. {{ file.first_serial }} to {{ file.last_serial }}</span>{% endif %}</td>
+        <td>{{ file.copies }}</td><td>{{ file.pages }}</td><td>{% if file.runs > 1 %}{{ file.runs }} times{% else %}once{% endif %}</td><td>{{ file.byte_size|filesizeformat }}</td>
         <td><a class="open-button" href="{% url 'console:print_file' file.id %}">Open</a></td></tr>
     {% endfor %}
     </tbody>

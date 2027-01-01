@@ -20,7 +20,7 @@ from rest_framework.exceptions import APIException
 from apps.core.errors import Rejected
 from apps.media.storage import get_storage
 from apps.media.storage.base import MediaStorageError
-from apps.printing import delivery, partners, payments, production, states
+from apps.printing import delivery, partners, payments, production, sheet_orders, states
 from apps.printing.constants import (
     OPEN_JOB_STATUSES, PHOTO_MAX_BYTES, PROOF_MAX_BYTES, DisputeOutcome, PaymentStatus, PrinterJobStatus, State,
 )
@@ -223,6 +223,8 @@ def print_order(request, order_id):
         row["days"] = round(row["in_hand"] / cap, 1) if cap else None
     return render(request, "console/print_order.html", {
         "order": order, "tone": _TONE.get(order.state, "tone-muted"), "label": State(order.state).label,
+        # An exam sheet order's job sheet: what the printer is told (print.md 5).
+        "job_lines": sheet_orders.job_lines(order, sheet_orders.pages_each(order)) if order.sheet_kind else [],
         "flags": _flags(order, production.current_job(order)),
         "margin": margin,
         "payments": list(order.payments.select_related("initiated_by__user", "checked_by").order_by("-created_at")),

@@ -259,7 +259,10 @@ class WhoMayTests(PrintTestCase):
 
     def test_products_show_the_schools_prices_and_choices(self):
         products = self.get("products/").json()["products"]
-        self.assertEqual([p["code"] for p in products], ["report_card"])
+        # By name: the exam sheets (test_sheet_orders.py) and the report cards.
+        self.assertEqual([p["code"] for p in products],
+                         ["answer_booklet", "answer_sheet", "graph_sheet", "objective_sheet", "report_card"])
+        products = [p for p in products if p["kind"] == "report_card"]
         prices = products[0]["prices"]
         self.assertEqual([(p["minQuantity"], p["maxQuantity"], p["unitPriceMinor"]) for p in prices],
                          [(1, 99, 60000), (100, 499, 50000), (500, None, 45000)])

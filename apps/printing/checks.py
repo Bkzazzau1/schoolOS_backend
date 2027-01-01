@@ -6,7 +6,7 @@ released card, a subject with no score, a missing comment, or no photograph when
 A pupil who has left the class leaves the order when it is checked again, and one who joined is added.
 """
 
-from . import sources
+from . import sheet_orders, sources
 from .models import PrintOrder, PrintOrderItem
 
 
@@ -27,7 +27,11 @@ def problems_of(pupil: sources.Pupil, shows_photo: bool) -> list[str]:
 
 def refresh(order: PrintOrder, membership) -> None:
     """Read the rosters again and bring the order's pupils up to date. The caller holds the order's lock, and the
-    order is a draft."""
+    order is a draft. An exam sheet order has its own check (sheet_orders.py): nothing of a report card stops a
+    sheet printing."""
+    if order.sheet_kind:
+        sheet_orders.refresh(order, membership)
+        return
     term, rosters = sources.report_card_roster(membership, order.term_id, [c["id"] for c in order.classes])
     existing = {item.student_id: item for item in order.items.all()}
     seen: set[str] = set()
@@ -55,6 +59,11 @@ def refresh(order: PrintOrder, membership) -> None:
 
 def printed(order: PrintOrder):
     return order.items.filter(left_out=False)
+
+
+def count(order: PrintOrder) -> int:
+    """How many are printed: the cards of the pupils not left out, or the order's sheets."""
+    return sheet_orders.quantity(order) if order.sheet_kind else printed(order).count()
 
 
 def unresolved(order: PrintOrder) -> list[PrintOrderItem]:

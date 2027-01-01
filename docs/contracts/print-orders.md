@@ -1,7 +1,8 @@
 # Contract: SkulGen Print orders
 
 **Status: built on the server (SkulGen Print, phase 1 steps 6 to 8: orders, paying for them, then printers,
-delivery and the console), and in the app (step 9).** Prices are placeholders until SkulGen sets real ones
+delivery and the console), and in the app (step 9); exam sheets can be ordered too (step 10, see Exam sheets
+below).** Prices are placeholders until SkulGen sets real ones
 (`docs/features/print.md` section 13), and nobody can pay a placeholder price.
 
 A school orders printed report cards from SkulGen. The server counts the pupils, checks each card, prices the order and
@@ -35,11 +36,12 @@ All are under `/api/v1/schools/<school id>/printing/`.
 
 | Call | Body | Does |
 | --- | --- | --- |
-| `GET products/` | | What can be ordered: `code`, `name`, `unit`, `minimumQuantity`, `options`, `prices` (with the default choices) and `pricesByOptions` (every combination, keyed like `paper=premium`) |
+| `GET products/` | | What can be ordered: `code`, `name`, `kind` (`report_card` or `exam_sheet`), `unit`, `minimumQuantity`, `options`, `prices` (with the default choices) and `pricesByOptions` (every combination, keyed like `paper=premium`). A choice with `setBy: "design"` is filled in by the server, never picked |
+| `GET sheets/suggestion/?termId=&classIds=a,b&sheetsEach=` | | How many exam sheets to order for these classes (see Exam sheets). Only for whoever prepares orders |
 | `GET orders/` | | The school's orders, newest first (summaries) |
-| `POST orders/` | `requestId`, `product`, `termId`, `classIds`, `options?`, `rush?`, `note?` | A new draft. The same `requestId` again returns the same order (200, not 201) |
+| `POST orders/` | `requestId`, `product`, `termId`, `classIds`, `options?`, `rush?`, `note?` (exam sheets: see Exam sheets) | A new draft. The same `requestId` again returns the same order (200, not 201) |
 | `GET orders/<id>/` | | One order in full |
-| `POST orders/<id>/change/` | any of `classIds`, `options`, `rush`, `note` | Changes a draft, then checks it again |
+| `POST orders/<id>/change/` | any of `classIds`, `options`, `rush`, `note` (exam sheets also `quantity`, `section`, `subject`, `perSubject`, `copies`) | Changes a draft, then checks it again |
 | `POST orders/<id>/check/` | | Checks a draft's pupils again (after a fix) |
 | `POST orders/<id>/leave-out/` | `studentId`, `reason` | Leaves a pupil out on purpose. A reason is required |
 | `POST orders/<id>/include/` | `studentId` | Puts them back |
@@ -153,6 +155,36 @@ are the very copies the report cards' QR codes check.
 
 **After approval.** `copyReplaced: true` means a pupil's card was reopened for correction after approval. The printed
 copy is no longer the current card, and the app should say so. A reprint is a new order (later steps).
+
+**Exam sheets** (print.md 5, step 10). The four exam sheet products (`answer_booklet`, `answer_sheet`,
+`objective_sheet`, `graph_sheet`) print in the school's published design for them (`docs/contracts/design-format.md`).
+A new order's body is `requestId`, `product`, `sheetKind`, then:
+
+| `sheetKind` | Also | The quantity |
+| --- | --- | --- |
+| `blank` | `quantity` (1 to 20000), `section?` (whose design; "" for the school's), `subject?` (printed on every sheet) | What the school asks for |
+| `extra` | as `blank`; only for `answer_sheet` (extra sheets, from the answer sheet's design) | What the school asks for |
+| `named` | `termId`, `classIds`, `copies?` (sets each, 1 to 3), and `subject?` or `perSubject: true` (one set for each of the class's subjects, each with its subject printed) | Each pupil's sets, counted by the server |
+
+- A named order's pupils are the classes' rosters for the term (active enrolment only), in `check.pupils`: a pupil who
+  has left gets none, and one can be left out on purpose, with a reason, like a report card order. Nothing of a report
+  card stops a sheet, so `problems` is always empty. Whoever may order a class's report cards may order its sheets.
+- A booklet's price is for its pages, which its design sets: the server fills in `options.pages` itself. Classes whose
+  booklet designs have different pages are refused together: order each section's classes on their own.
+- The order has `unit` (`booklet`, `sheet`) and `sheet`: `{"kind", "section", "subject", "perSubject", "copies",
+  "firstNumber", "lastNumber"}`. Report card orders have `sheet: null`.
+- Every booklet has its own number, from the school's run shared with its downloads, so no two booklets share one.
+  They are given when the files are made, in the files' order, and kept if the files are made again with as many
+  booklets. `firstNumber` and `lastNumber` are "" until then.
+- Each file also has `runs` (how many times the printer prints it: a blank order of sheets is one copy printed
+  `quantity` times), `firstNumber` and `lastNumber` (its booklets), and `contents`: `print`, or `labels` for the
+  booklet order's pack labels (one for each pack of 50, a placeholder size, saying its numbers, with spaces for the
+  school to write how many were used, spoiled and returned). A named order has one file a class; a large class or
+  blank order is split into parts of at most 2000 pages.
+- `sheets/suggestion/` answers `{"term", "classes": [{"id", "name", "pupils", "subjects"}], "pupils", "sheetsEach",
+  "sparePercent", "spare", "quantity", "placeholder"}`: pupils x subjects (at least 1) x sheets each, plus the spare
+  (`PRINT_SHEET_SPARE_PERCENT`, 10 until SkulGen sets it; `placeholder: true` until then), rounded up. The school can
+  change it.
 
 **`may`** says what the person may do now, so the app shows only those buttons. The server checks again on every call.
 

@@ -215,11 +215,11 @@ def _photo(order: PrintOrder, job: PrintJob, data: bytes | None, mime_type: str)
 
 def quality_checked(user, job_id, *, photo: bytes | None, photo_type: str = "", note: str = "",
                     staff: bool = False) -> PrintJob:
-    """The cards are printed and checked. The printer sends a photo of them; SkulGen staff doing it for a printer
+    """The cards (or sheets) are printed and checked. The printer sends a photo of them; SkulGen staff doing it for a printer
     may leave it out."""
     note = _text(note, MAX_REASON)
     if not staff and not photo:
-        raise Rejected("Add a photo of the printed cards.")
+        raise Rejected("Add a photo of the printed work.")
     with transaction.atomic():
         order, job = _locked_job(user, job_id, staff=staff)
         _paused(order)
@@ -341,7 +341,7 @@ def flags(order: PrintOrder, job: PrintJob | None, today: date | None = None) ->
 
 
 def work_in_hand(partner: PrintPartner) -> int:
-    """Cards in this printer's open jobs."""
+    """Copies (cards, booklets or sheets) in this printer's open jobs."""
     return PrintJob.objects.filter(partner=partner, status__in=OPEN_JOB_STATUSES).aggregate(
         total=Sum("order__quantity"))["total"] or 0
 
