@@ -1,0 +1,11 @@
+{% extends "invitations/base.html" %}
+{% block title %}Registration sent{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Registration sent</h1>
+  <p>Thank you, {{ name }}. {{ school }} will look at your registration. We will email <b>{{ email }}</b> as soon as
+     they approve you.</p>
+  <p>Then sign in to SkulGen with that email and your password, in the app or at
+     <a href="https://app.skulgen.com">app.skulgen.com</a>.</p>
+</div>
+{% endblock %}

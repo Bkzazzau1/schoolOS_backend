@@ -100,3 +100,105 @@ class InvitationEvent(models.Model):
 
     class Meta:
         ordering = ["at", "id"]
+
+
+class StaffJoinLink(models.Model):
+    """A link that lets someone register themselves as staff, for the owner to approve.
+
+    SHARED: one at a time per school, to copy into a WhatsApp group or anywhere. Anyone who opens it may register,
+    and proves their email with a code before the owner sees them. EMAIL: sent to one address and used once; the
+    link itself proves the inbox. Either way nobody becomes staff until the owner approves them.
+
+    The link's secret is never stored: it is worked out again from the row's id and the server's secret key
+    (tokens.join_token), so the app can show the shared link again, while a copy of the database opens nothing.
+    """
+
+    class Kind(models.TextChoices):
+        SHARED = "shared"
+        EMAIL = "email"
+
+    class Status(models.TextChoices):
+        ACTIVE = "active"
+        USED = "used"
+        REVOKED = "revoked"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="staff_join_links")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    #: The address an EMAIL link was sent to; blank for a SHARED one.
+    email = models.EmailField(blank=True)
+    token_hash = models.CharField(max_length=64, unique=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
+    expires_at = models.DateTimeField()
+    created_by = models.ForeignKey(Membership, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    #: When the mail service accepted an EMAIL link's message. Not proof it was read.
+    sent_at = models.DateTimeField(null=True, blank=True)
+    #: The kind of error when sending it last failed. Never the link.
+    send_error = models.CharField(max_length=100, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["school"], condition=Q(kind="shared", status="active"), name="one_active_shared_join_link"
+            ),
+            models.UniqueConstraint(
+                fields=["school", "email"], condition=Q(kind="email", status="active"),
+                name="one_active_join_invitation_per_email",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.kind} {self.email or ''} {self.status}"
+
+    @property
+    def is_usable(self) -> bool:
+        return self.status == self.Status.ACTIVE and self.expires_at > timezone.now()
+
+
+class StaffRegistration(models.Model):
+    """Someone registering themselves as staff from a join link.
+
+    UNCONFIRMED until they enter the code emailed to them (a shared link only); then PENDING, when it is also a staff
+    proposal (`proposal_id`) that the owner approves or declines like any other. Approving makes their login with
+    the password they chose, kept here only as a hash, and fills their staff file with what they entered. A declined
+    registration keeps only the name and email; everything else is wiped. So is an approved one, once its details
+    are on the staff file.
+    """
+
+    class Status(models.TextChoices):
+        UNCONFIRMED = "unconfirmed"
+        PENDING = "pending"
+        APPROVED = "approved"
+        DECLINED = "declined"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="staff_registrations")
+    link = models.ForeignKey(StaffJoinLink, null=True, blank=True, on_delete=models.SET_NULL, related_name="registrations")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.UNCONFIRMED)
+    email = models.EmailField()
+    name = models.CharField(max_length=250)
+    #: The password they chose, as Django stores passwords (never the password itself). Blank once used or wiped.
+    password_hash = models.CharField(max_length=128, blank=True)
+    #: What they entered: phone, nin, jobTitle, workArea, personal, academics, payment. Wiped once decided.
+    details = models.JSONField(default=dict, blank=True)
+    code_hash = models.CharField(max_length=64, blank=True)
+    code_expires_at = models.DateTimeField(null=True, blank=True)
+    code_sent_at = models.DateTimeField(null=True, blank=True)
+    #: Tries at the code now in use; a new code starts again at 0.
+    code_attempts = models.PositiveSmallIntegerField(default=0)
+    #: Codes sent for this registration, all of them: capped, so nobody can keep guessing or keep emailing someone.
+    codes_sent = models.PositiveSmallIntegerField(default=0)
+    proposal_id = models.CharField(max_length=128, blank=True)
+    staff_id = models.CharField(max_length=128, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["school", "email"]), models.Index(fields=["school", "proposal_id"])]
+
+    def __str__(self):
+        return f"{self.name} <{self.email}> {self.status}"

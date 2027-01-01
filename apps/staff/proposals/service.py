@@ -12,6 +12,7 @@ from django.db import transaction
 from rest_framework.exceptions import PermissionDenied
 
 from apps.core.errors import Rejected
+from apps.invitations import join
 from apps.notifications.services import notify
 from apps.owner.jobs import campus
 from apps.schools.models import Membership
@@ -82,8 +83,10 @@ def approve(actor: Membership, proposal_id: str, *, gross=None, deductions=None,
         role = system_role or p.get("systemRole") or ""
         if role not in SYSTEM_ROLES:
             raise Rejected("Choose the role for this staff member first.")
+        # Someone who registered themselves has no proposed role: whoever approves them chooses it.
+        registration = join.registration_for(school, p)
         if not is_owner:
-            if system_role is not None and system_role != p.get("systemRole"):
+            if system_role is not None and p.get("systemRole") and system_role != p.get("systemRole"):
                 raise Rejected("Only the owner can change the proposed role.")
             if role not in DELEGATE_ROLES:
                 raise Rejected(f"Only the owner can approve a {SYSTEM_ROLES[role]}.")
@@ -122,24 +125,35 @@ def approve(actor: Membership, proposal_id: str, *, gross=None, deductions=None,
                          "onPayroll": on_payroll, "byMembershipId": str(actor.id)}],
             "updatedAt": now,
         }, by=actor)
-        records.write(school, PROFILE, staff_id, new_profile(staff_id, p, role, actor, now), by=actor)
+        profile = new_profile(staff_id, p, role, actor, now)
+        if registration is not None:
+            profile = join.fill_profile(registration, profile)
+        records.write(school, PROFILE, staff_id, profile, by=actor)
+        # Someone who registered themselves gets their login now, with the password they chose.
+        existing_account = join.activate(registration, staff_id, role) if registration is not None else False
         records.write(school, PROPOSAL, proposal_id, {
             **p, "status": APPROVED, "createdStaffId": staff_id, "approvedSystemRole": role,
             "approvedGross": final_gross, "approvedDeductions": final_deductions,
             "decidedByMembershipId": str(actor.id), "decidedByRole": actor.role, "decidedAt": now,
         }, by=actor)
         _tell_proposer(school, p, "Staff proposal approved",
-                       f"{p['name']} was approved as {SYSTEM_ROLES[role]}. Their registration request has been queued.",
+                       f"{p['name']} was approved as {SYSTEM_ROLES[role]}."
+                       + ("" if registration is not None else " Their registration request has been queued."),
                        proposal_id)
     # After the transaction commits, so a listener that fails cannot undo the approval.
     staff_approved.send(
         sender=None, school=school, staff_id=staff_id, email=p["email"], system_role=role,
         name=p["name"], proposal_id=proposal_id,
     )
-    registration_requested.send(
-        sender=None, school=school, staff_id=staff_id, email=p["email"], phone=p["phone"], system_role=role,
-        name=p["name"], requested_by=actor,
-    )
+    if registration is not None:
+        from apps.invitations import join_mail
+
+        join_mail.send_decision(registration.id, approved=True, role=role, existing_account=existing_account)
+    else:
+        registration_requested.send(
+            sender=None, school=school, staff_id=staff_id, email=p["email"], phone=p["phone"], system_role=role,
+            name=p["name"], requested_by=actor,
+        )
     return {"staffId": staff_id, "alreadyApproved": False}
 
 
@@ -153,13 +167,21 @@ def reject(actor: Membership, proposal_id: str, note: str = "") -> None:
         if p["status"] != PENDING:
             raise Rejected("This proposal has already been decided.")
         _require_approver(actor, p)
+        registration = join.registration_for(school, p)
         identity.release(school, "proposal", proposal_id)  # their numbers are free again
-        records.write(school, PROPOSAL, proposal_id, {
-            **p, "status": REJECTED, "decisionNote": note.strip(),
-            "decidedByMembershipId": str(actor.id), "decidedByRole": actor.role, "decidedAt": _now(),
-        }, by=actor)
+        decided = {**p, "status": REJECTED, "decisionNote": note.strip(),
+                   "decidedByMembershipId": str(actor.id), "decidedByRole": actor.role, "decidedAt": _now()}
+        if registration is not None:
+            # What they said about themselves is not kept once declined.
+            decided["details"] = {}
+            join.decline(registration)
+        records.write(school, PROPOSAL, proposal_id, decided, by=actor)
         reason = f" Reason: {note.strip()}" if note.strip() else ""
         _tell_proposer(school, p, "Staff proposal declined", f"{p['name']} was not approved.{reason}", proposal_id)
+    if registration is not None:
+        from apps.invitations import join_mail
+
+        join_mail.send_decision(registration.id, approved=False)
 
 
 def new_profile(staff_id: str, proposal: dict, role: str, actor: Membership, now: str) -> dict:

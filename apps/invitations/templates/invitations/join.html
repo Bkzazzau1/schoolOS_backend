@@ -1,0 +1,86 @@
+{% extends "invitations/base.html" %}
+{% block title %}Join {{ school }}{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Join the staff of {{ school }}</h1>
+  <p class="hint">Fill in your details and choose your password. {{ school }} will look at your registration; once
+     they approve you, you sign in to SkulGen with your email and this password. Your phone number and NIN are unique
+     to you, and only you can enter your bank account.</p>
+  {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" autocomplete="off">
+    {% csrf_token %}
+    <h2>About you</h2>
+    <label for="name">Full name</label>
+    <input id="name" name="name" value="{{ values.name }}" autocomplete="name" required>
+    <label for="email">Email address</label>
+    {% if email_fixed %}
+      <input id="email" value="{{ email_fixed }}" readonly>
+      <p class="hint">This invitation was sent to this address, so you sign in with it.</p>
+    {% else %}
+      <input id="email" name="email" type="email" value="{{ values.email }}" autocomplete="email" required>
+      <p class="hint">We will email you a code to check it is yours.</p>
+    {% endif %}
+    <label for="phone">Phone number</label>
+    <input id="phone" name="phone" type="tel" value="{{ values.phone }}" autocomplete="tel" required>
+    <label for="nin">NIN (11 digits)</label>
+    <input id="nin" name="nin" inputmode="numeric" value="{{ values.nin }}" required>
+    <label for="gender">Gender</label>
+    <select id="gender" name="gender" required>
+      <option value="">Choose…</option>
+      {% for g in genders %}<option{% if values.gender == g %} selected{% endif %}>{{ g }}</option>{% endfor %}
+    </select>
+    <label for="dateOfBirth">Date of birth</label>
+    <input id="dateOfBirth" name="dateOfBirth" type="date" value="{{ values.dateOfBirth }}" required>
+    <label for="stateOfOrigin">State of origin</label>
+    <input id="stateOfOrigin" name="stateOfOrigin" value="{{ values.stateOfOrigin }}" required>
+    <label for="address">Home address</label>
+    <input id="address" name="address" value="{{ values.address }}" autocomplete="street-address" required>
+
+    <h2>Your job</h2>
+    <label for="jobTitle">The job you were hired for</label>
+    <input id="jobTitle" name="jobTitle" value="{{ values.jobTitle }}" placeholder="For example: Mathematics teacher" required>
+    <label for="workArea">Where you will work</label>
+    <select id="workArea" name="workArea" required>
+      <option value="">Choose…</option>
+      {% for a in areas %}<option{% if values.workArea == a %} selected{% endif %}>{{ a }}</option>{% endfor %}
+    </select>
+
+    <h2>Your highest qualification</h2>
+    <label for="level">Qualification</label>
+    <select id="level" name="level" required>
+      <option value="">Choose…</option>
+      {% for l in levels %}<option{% if values.level == l %} selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select>
+    <label for="institution">School, college or university</label>
+    <input id="institution" name="institution" value="{{ values.institution }}" required>
+    <label for="course">Course</label>
+    <input id="course" name="course" value="{{ values.course }}" placeholder="For example: B.Sc. Mathematics" required>
+    <label for="year">Year you finished</label>
+    <input id="year" name="year" inputmode="numeric" value="{{ values.year }}" required>
+
+    <h2>Next of kin</h2>
+    <label for="nextOfKinName">Name</label>
+    <input id="nextOfKinName" name="nextOfKinName" value="{{ values.nextOfKinName }}" required>
+    <label for="nextOfKinPhone">Phone number</label>
+    <input id="nextOfKinPhone" name="nextOfKinPhone" type="tel" value="{{ values.nextOfKinPhone }}" required>
+
+    <h2>Bank account for your salary</h2>
+    <label for="bankName">Bank</label>
+    <input id="bankName" name="bankName" value="{{ values.bankName }}" required>
+    <label for="accountName">Account name</label>
+    <input id="accountName" name="accountName" value="{{ values.accountName }}" required>
+    <label for="accountNumber">Account number (10 digits)</label>
+    <input id="accountNumber" name="accountNumber" inputmode="numeric" value="{{ values.accountNumber }}" required>
+
+    <h2>Your SkulGen password</h2>
+    <p class="hint">At least 8 characters, not only numbers. Already use SkulGen with this email? Your existing
+       password stays the same.</p>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="new-password" required>
+    <label for="password2">Type it again</label>
+    <input id="password2" name="password2" type="password" autocomplete="new-password" required>
+
+    <button type="submit">Send my registration</button>
+  </form>
+</div>
+{% endblock %}

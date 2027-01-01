@@ -13,6 +13,8 @@ urlpatterns = [
     path("iclock/", include("apps.terminals.urls")),
     path("", include("apps.domains.urls")),
     path("invite/", include("apps.invitations.web_urls")),
+    # Staff registering themselves from a link the school shared (apps.invitations.join_web).
+    path("join/", include("apps.invitations.join_urls")),
     path("verify/", include("apps.designs.web_urls")),
     # The button and "stop SkulGen news" links in campaign emails (apps.announcements.web).
     path("m/", include("apps.announcements.web_urls")),
