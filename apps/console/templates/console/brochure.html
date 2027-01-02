@@ -29,6 +29,9 @@
   td.tick { text-align: center; width: 20mm; font-weight: 700; color: #00A87C; font-size: 11pt; }
   td.no { text-align: center; color: #A5ADBA; }
   tr.group td { background: #F4F5F7; font-weight: 700; color: #082D5B; padding-top: 2.5mm; border-bottom: none; }
+  /* A group's name never ends a page on its own. */
+  tr.group { break-after: avoid; page-break-after: avoid; }
+  tbody tr { break-inside: avoid; page-break-inside: avoid; }
   tr { page-break-inside: avoid; }
   .name { font-weight: 700; }
   .what { color: #5E6C84; font-size: 8.5pt; }
