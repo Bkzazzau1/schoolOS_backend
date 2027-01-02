@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.http import Http404
 from rest_framework.exceptions import APIException, PermissionDenied
 
+from apps.billing.packages import refusal_for_change
 from apps.billing.premium_access import require_premium_entitlement
 from apps.core.errors import Rejected
 from apps.core.permissions import active_membership
@@ -151,6 +152,10 @@ def _judge(membership, record, ctx, handler, entity_type, operation, base_versio
                 # Judged against the school's invoice state right now, which can change
                 # (the school pays) - never memorized, so a later retry is re-judged fresh.
                 return Outcome(REJECTED, message=str(refused), cacheable=False)
+        # New work in a feature the school's package does not include (reading it is never refused).
+        outside = refusal_for_change(membership.school, entity_type)
+        if outside is not None:
+            return Outcome(REJECTED, message=outside, cacheable=False)
     if operation == "create":
         return _create(membership, record, ctx, handler)
     return _change(membership, record, ctx, handler, base_version)

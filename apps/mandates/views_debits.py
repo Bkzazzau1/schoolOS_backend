@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.academics.models import AcademicSession, AcademicTerm
+from apps.billing.packages import require_feature
 from apps.receivables import periods as school_periods
 
 from . import debit_batches, execution, jobs, serializers
@@ -50,6 +51,7 @@ class BatchesView(APIView):
     def post(self, request, school_id):
         """Start a draft for a session and term, and build its preview. Nothing is sent to any provider."""
         membership = acting_membership(request, school_id, need=NEED_PREPARE)
+        require_feature(membership.school, "mandates")
         d = body(request)
         session = AcademicSession.objects.filter(school=membership.school, id=d.get("sessionId")).first() if is_uuid(d.get("sessionId")) else None
         term = AcademicTerm.objects.filter(session__school=membership.school, id=d.get("termId")).first() if is_uuid(d.get("termId")) else None
@@ -145,6 +147,9 @@ class BatchActionView(APIView):
         membership = acting_membership(request, school_id, need=NEED_VIEW)
         d = body(request)
         debit_batches.get_batch(membership, batch_id)  # 404 for another school's batch, before anything else
+        if self.action in ("submit", "approve", "start"):
+            # Sending debits on needs the package; looking, rejecting and cancelling never do.
+            require_feature(membership.school, "mandates")
         batch = BATCH_ACTIONS[self.action](membership, batch_id, d)
         return Response(_detail(debit_batches.get_batch(membership, batch.id), membership))
 
@@ -154,6 +159,7 @@ class BatchRetryView(APIView):
     def post(self, request, school_id, batch_id):
         """Try failed debits again under the same approval, only where nothing approved has changed."""
         membership = acting_membership(request, school_id, need=NEED_VIEW)
+        require_feature(membership.school, "mandates")
         result = execution.retry(membership, batch_id, item_ids=body(request).get("itemIds"))
         jobs.drain_inline()
         batch = debit_batches.get_batch(membership, batch_id)

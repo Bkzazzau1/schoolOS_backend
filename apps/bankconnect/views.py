@@ -6,6 +6,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from apps.billing.packages import require_feature
+
 from . import provider_connections as connections
 from . import webhooks
 from .constants import COLLECTION_PROVIDER_CODES
@@ -67,6 +69,7 @@ class ConnectionsView(APIView):
     def post(self, request, school_id):
         """Verify the school's own credentials with the provider and connect it. It is not yet the active provider."""
         membership = acting_membership(request, school_id, need=NEED_PROVIDER)
+        require_feature(membership.school, "smart_collection")
         data = _body(request)
         connection = connections.connect(
             membership, provider=data.get("provider"), environment=data.get("environment"), label=data.get("label"),
@@ -125,6 +128,8 @@ ACTIONS = {
     "webhook-token": _webhook_token,
     "activate": lambda m, c, d: _connection_only(connections.activate(m, c)),
 }
+#: Actions that put collection (back) to work, so the school's package must include it. Disabling, disconnecting and the rest stay open.
+STARTS = frozenset({"enable", "activate"})
 
 
 @_SENSITIVE
@@ -134,6 +139,8 @@ class ConnectionActionView(APIView):
     @_bank_errors
     def post(self, request, school_id, connection_id):
         membership = acting_membership(request, school_id, need=NEED_PROVIDER)
+        if self.action in STARTS:
+            require_feature(membership.school, "smart_collection")
         return Response(ACTIONS[self.action](membership, connection_id, _body(request)))
 
 

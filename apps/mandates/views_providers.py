@@ -9,6 +9,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from apps.billing.packages import require_feature
+
 from . import connections, serializers, webhooks
 from .constants import LIVE_MANDATE
 from .http import body, mandate_errors
@@ -62,6 +64,7 @@ class ConnectionsView(APIView):
     def post(self, request, school_id):
         """Verify the school's own credentials with the provider and connect it. Connecting one provider never touches another."""
         membership = acting_membership(request, school_id, need=NEED_PROVIDER)
+        require_feature(membership.school, "mandates")
         data = body(request)
         connection = connections.connect(
             membership, provider=data.get("provider"), environment=data.get("environment"), label=data.get("label"), credentials=data.get("credentials"),
@@ -133,6 +136,8 @@ class ConnectionActionView(APIView):
     @mandate_errors
     def post(self, request, school_id, connection_id):
         membership = acting_membership(request, school_id, need=NEED_PROVIDER)
+        if self.action == "enable":
+            require_feature(membership.school, "mandates")
         return Response(ACTIONS[self.action](membership, connection_id, body(request)))
 
 

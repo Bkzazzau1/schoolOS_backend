@@ -18,6 +18,10 @@ just a separate nginx server block with nothing dynamic behind it).
   console (Marketing → Leads)
 - `delete-account/index.html` — how to delete an account (`skulgen.com/delete-account/`), required by Google Play;
   its button goes to the working form the backend serves at `api.skulgen.com/account/delete/`
+- `features/index.html` — every feature and the packages (`skulgen.com/features/`). Don't edit it by hand: it is written
+  by `python manage.py write_features_page` from `apps/billing/features_list.py` (the template is
+  `apps/billing/templates/billing/features_page.html`), and in the browser it reads the packages and final prices from
+  `api.skulgen.com/api/v1/public/packages/`
 - `assets/` — logo, icon and favicon, derived from the brand kit
 
 ## Changing it
@@ -26,7 +30,7 @@ Edit the HTML/CSS directly (everything is inlined in each page, on purpose —
 there's nothing here that needs a build step). To publish a change:
 
 ```
-scp -i ~/.ssh/tgcg_claude_ed25519 -r index.html assets privacy delete-account thanks root@159.198.75.103:/var/www/skulgen-site/
+scp -i ~/.ssh/tgcg_claude_ed25519 -r index.html assets features privacy delete-account thanks root@159.198.75.103:/var/www/skulgen-site/
 ```
 
 Copy only what you changed. Two folders on the server are **not** in this repo and must never be overwritten from here:

@@ -5,6 +5,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.billing.packages import require_feature
 from apps.core.errors import Rejected
 from apps.core.permissions import require_membership
 from apps.schools.models import Role
@@ -54,6 +55,7 @@ class JoinAssociationView(APIView):
         membership = require_membership(
             request.user, school_id, roles=[Role.PROPRIETOR], membership_id=request.data.get("membership")
         )
+        require_feature(membership.school, "transferverify")
         item = association_services.request_to_join(membership=membership, association_id=association_id)
         return Response(
             {"membership": association_services.serialize_school_membership(item)}, status=status.HTTP_201_CREATED
@@ -119,6 +121,7 @@ class NetworkPhoneMatchView(APIView):
         membership = require_membership(
             request.user, school_id, roles=[Role.PROPRIETOR, Role.ADMINISTRATOR], membership_id=request.data.get("membership")
         )
+        require_feature(membership.school, "transferverify")
         phone = request.data.get("phone")
         if not isinstance(phone, str):
             return Response({"code": "transferverify_error", "message": "phone is required."}, status=status.HTTP_400_BAD_REQUEST)
@@ -136,6 +139,7 @@ class SendVerificationRequestView(APIView):
         membership = require_membership(
             request.user, school_id, roles=[Role.PROPRIETOR, Role.ADMINISTRATOR], membership_id=request.data.get("membership")
         )
+        require_feature(membership.school, "transferverify")
         item = verification_services.send_request(
             membership=membership,
             transfer_alert_id=request.data.get("transferAlertId"),
@@ -247,6 +251,7 @@ class IssueClearanceView(APIView):
         membership = require_membership(
             request.user, school_id, roles=[Role.PROPRIETOR], membership_id=request.data.get("membership")
         )
+        require_feature(membership.school, "transferverify")
         item = dispute_services.issue_clearance(
             membership=membership, external_id=request.data.get("externalId"), note=request.data.get("note", "")
         )

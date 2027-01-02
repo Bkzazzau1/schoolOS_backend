@@ -9,6 +9,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.billing.packages import require_feature
 from apps.core.permissions import require_membership
 from apps.receivables.models import Family, FamilyGuardian
 from apps.schools.models import Role
@@ -54,6 +55,7 @@ class MandatesView(APIView):
     def post(self, request, school_id):
         """Start a mandate for a payer. Staff can never authorise it for them: the payer does that themselves."""
         membership = acting_membership(request, school_id, need=NEED_MANAGE)
+        require_feature(membership.school, "mandates")
         d = body(request)
         mandate = mandates.start(
             membership, family_id=d.get("familyId"), payer_id=d.get("payerId"), connection_id=d.get("connectionId"), bank_code=d.get("bankCode"),

@@ -1,5 +1,5 @@
-"""The console's pricing pages (Phase C, section 12): platform operators manage fixed brackets
-and enterprise agreements here - never a school or organization's own account - and every
+"""The console's pricing pages: platform operators manage packages and their prices per student (since
+2027-01-02), enterprise agreements and discounts here - never a school or organization's own account - and every
 change is audited. Reuses apps.billing.pricing's already-tested overlap/validation rules; these
 tests cover the console wiring (access, forms, error surfacing), not the rules themselves."""
 
@@ -11,7 +11,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.billing.cycle import run_subscription_cycle
-from apps.billing.models import EnterpriseAgreement, PricingAuditEvent, PricingBracket, SchoolDiscount
+from apps.billing import packages
+from apps.billing.models import EnterpriseAgreement, FeaturePackage, PricingAuditEvent, SchoolDiscount
 from apps.billing.tests.base import BillingTestCase
 
 User = get_user_model()
@@ -35,59 +36,108 @@ class PricingConsoleAccessTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
 
-class PricingBracketConsoleTests(TestCase):
+class PackageConsoleTests(TestCase):
+    """Packages and prices (docs/contracts/feature-packages.md): the migration's three placeholder packages."""
+
     def setUp(self):
         self.staff_user = User.objects.create_user("ops2@skulgen.com", PASSWORD, is_staff=True)
         self.client.force_login(self.staff_user)
+        self.basic = FeaturePackage.objects.get(code="basic")
 
-    def test_the_page_lists_the_seeded_brackets(self):
+    def post(self, **data):
+        return self.client.post(reverse("console:pricing"), data, follow=True)
+
+    def notes(self, response):
+        return [str(m) for m in response.context["messages"]]
+
+    def test_the_page_lists_the_three_starting_packages_as_placeholders(self):
         response = self.client.get(reverse("console:pricing"))
-        self.assertGreaterEqual(len(response.context["brackets"]), 5)
+        self.assertEqual([row["package"].code for row in response.context["rows"]], ["basic", "standard", "premium"])
+        self.assertContains(response, "placeholder: nobody can pay it", count=3)
+        self.assertContains(response, "Computer-based tests (CBT)")
+        self.assertContains(response, "every school")
 
-    def test_creating_an_overlapping_bracket_is_refused_with_a_message_not_a_500(self):
-        response = self.client.post(reverse("console:pricing"), {
-            "action": "create_bracket", "min_students": "50", "max_students": "150", "fixed_fee_naira": "50000",
-        }, follow=True)
-        self.assertEqual(response.status_code, 200)
-        messages = [str(m) for m in response.context["messages"]]
-        self.assertTrue(any("overlap" in m for m in messages))
+    def test_setting_a_price_closes_the_old_one_and_is_audited(self):
+        old = packages.current_price(self.basic)
+        response = self.post(action="price", package_id=str(self.basic.id), per_student_naira="350",
+                             min_students="40", approved="on")
+        self.assertIn("new price in effect from now", self.notes(response)[0])
+        old.refresh_from_db()
+        self.assertIsNotNone(old.effective_until)
+        price = packages.current_price(self.basic)
+        self.assertEqual((price.per_student_minor, price.min_students, price.approved), (35_000, 40, True))
+        self.assertTrue(PricingAuditEvent.objects.filter(action="package_price_set", target_id=str(self.basic.id)).exists())
 
-    def test_creating_a_bracket_for_an_open_range_works_and_is_audited(self):
-        response = self.client.post(reverse("console:pricing"), {
-            "action": "create_bracket", "min_students": "5000", "max_students": "", "fixed_fee_naira": "500000",
-        }, follow=True)
-        self.assertEqual(response.status_code, 200)
-        bracket = PricingBracket.objects.get(min_students=5000)
-        self.assertEqual((bracket.max_students, bracket.fixed_fee_minor), (None, 50_000_000))
-        self.assertTrue(PricingAuditEvent.objects.filter(action="pricing_bracket_created", target_id=str(bracket.id)).exists())
+    def test_a_price_not_ticked_final_stays_a_placeholder(self):
+        self.post(action="price", package_id=str(self.basic.id), per_student_naira="350", min_students="50")
+        self.assertFalse(packages.current_price(self.basic).approved)
 
-    def test_closing_a_current_bracket_sets_its_effective_until(self):
-        bracket = PricingBracket.objects.filter(min_students=1, max_students=100, effective_until__isnull=True).get()
-        self.client.post(reverse("console:pricing"), {"action": "close_bracket", "bracket_id": str(bracket.id)})
-        bracket.refresh_from_db()
-        self.assertIsNotNone(bracket.effective_until)
+    def test_a_bad_price_is_refused_with_a_message(self):
+        before = packages.current_price(self.basic)
+        response = self.post(action="price", package_id=str(self.basic.id), per_student_naira="lots", min_students="50")
+        self.assertTrue(any("Naira amount" in m for m in self.notes(response)))
+        response = self.post(action="price", package_id=str(self.basic.id), per_student_naira="0", min_students="50")
+        self.assertTrue(any("more than zero" in m for m in self.notes(response)))
+        self.assertEqual(packages.current_price(self.basic).id, before.id)
 
-    def test_a_closed_price_moves_to_past_prices_so_no_range_shows_twice(self):
-        old = PricingBracket.objects.filter(min_students=1, max_students=100, effective_until__isnull=True).get()
-        self.client.post(reverse("console:pricing"), {"action": "close_bracket", "bracket_id": str(old.id)})
-        self.client.post(reverse("console:pricing"), {
-            "action": "create_bracket", "min_students": "1", "max_students": "100", "fixed_fee_naira": "45000",
+    def test_ticking_features_saves_only_real_packaged_ones(self):
+        standard = FeaturePackage.objects.get(code="standard")
+        premium = FeaturePackage.objects.get(code="premium")
+        response = self.post(**{
+            "action": "features",
+            f"features-{self.basic.id}": ["cbt", "report_cards", "class_register", "skulgen_print", "made_up"],
+            f"features-{standard.id}": list(standard.features),
+            f"features-{premium.id}": list(premium.features),
         })
-        response = self.client.get(reverse("console:pricing"))
-        current = response.context["brackets"]
-        self.assertEqual([b.fixed_fee_minor for b in current if b.min_students == 1], [4_500_000])
-        self.assertIn(old.id, [b.id for b in response.context["past_brackets"]])
-        replacement = next(b for b in current if b.min_students == 1)
-        self.assertEqual(replacement.year_fee_minor, 12_150_000, "three terms less 10%")
-        self.assertContains(response, "Past prices (1)")
+        self.assertIn("Basic", self.notes(response)[0])
+        self.basic.refresh_from_db()
+        self.assertEqual(self.basic.features, ["cbt", "report_cards"])  # core, add-on and unknown codes are dropped
+        self.assertIn("class_register", packages.package_features(self.basic))  # every school has it anyway
+        self.assertTrue(PricingAuditEvent.objects.filter(action="package_features_set").exists())
 
-    def test_an_invalid_fee_is_refused_with_a_message(self):
-        response = self.client.post(reverse("console:pricing"), {
-            "action": "create_bracket", "min_students": "5000", "max_students": "", "fixed_fee_naira": "not-a-number",
-        }, follow=True)
-        messages = [str(m) for m in response.context["messages"]]
-        self.assertTrue(any("Naira amount" in m for m in messages))
-        self.assertFalse(PricingBracket.objects.filter(min_students=5000).exists())
+    def test_a_package_can_be_added_renamed_and_retired(self):
+        self.post(action="new", name="Gold")
+        gold = FeaturePackage.objects.get(code="gold")
+        self.assertEqual(gold.position, 4)
+        self.post(action="details", package_id=str(gold.id), name="Gold Plus", summary="All of it.", position="5")
+        gold.refresh_from_db()
+        self.assertEqual((gold.name, gold.summary, gold.position), ("Gold Plus", "All of it.", 5))
+        response = self.post(action="retire", package_id=str(gold.id))
+        self.assertIn("can no longer be chosen", self.notes(response)[0])
+        gold.refresh_from_db()
+        self.assertFalse(gold.is_active)
+        self.post(action="restore", package_id=str(gold.id))
+        gold.refresh_from_db()
+        self.assertTrue(gold.is_active)
+
+    def test_the_brochure_lists_every_feature_and_never_a_placeholder_price(self):
+        response = self.client.get(reverse("console:brochure") + "?format=html")
+        self.assertEqual(response.status_code, 200)
+        from apps.billing import features
+
+        for feature in features.FEATURES:
+            self.assertContains(response, feature.name.replace("'", "&#x27;"))
+        self.assertContains(response, "Ask us", count=3)
+        self.assertNotContains(response, "₦300")
+        packages.set_price(self.basic, per_student_minor=30_000, approved=True)
+        response = self.client.get(reverse("console:brochure") + "?format=html")
+        self.assertContains(response, "₦300")
+        self.assertContains(response, "Ask us", count=2)
+
+    def test_the_brochure_is_a_pdf_where_the_server_can_make_one(self):
+        from apps.designs import pdf
+
+        response = self.client.get(reverse("console:brochure"))
+        if not pdf.available():
+            self.assertEqual(response.status_code, 503)
+            self.skipTest("This machine cannot make PDFs (WeasyPrint's libraries are missing).")
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertTrue(response.content.startswith(b"%PDF"))
+
+    def test_an_ordinary_account_cannot_reach_the_brochure(self):
+        self.client.logout()
+        self.client.force_login(User.objects.create_user("someone@school.ng", PASSWORD))
+        self.assertEqual(self.client.get(reverse("console:brochure")).status_code, 302)
 
 
 class SchoolEnterpriseAgreementConsoleTests(BillingTestCase):

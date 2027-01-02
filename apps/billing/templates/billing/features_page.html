@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Written by `python manage.py write_features_page` from apps/billing/features_list.py. Don't edit it by hand. -->
+<title>Features and packages — SkulGen</title>
+<meta name="description" content="Everything SkulGen does for a school, and the packages it comes in: student records, the parent app, registers, scores, report cards, fees, CBT, payroll and more.">
+<link rel="icon" href="/assets/favicon.ico">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #082D5B;
+    --teal: #00C896;
+    --teal-ink: #007A5C;
+    --blue: #3B82F6;
+    --mint: #E8F8F0;
+    --off-white: #F5F7FA;
+    --slate: #172B4D;
+    --muted: #5A6B85;
+    --line: #E3E7EE;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Poppins", system-ui, sans-serif; color: var(--slate); background: #fff; line-height: 1.55; }
+  a { color: inherit; }
+  img { max-width: 100%; display: block; }
+  .wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.5rem; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  header { position: sticky; top: 0; background: rgba(255,255,255,.92); backdrop-filter: blur(6px); border-bottom: 1px solid #eceef2; z-index: 10; }
+  .nav { display: flex; align-items: center; justify-content: space-between; padding: .85rem 0; }
+  .nav img { height: 34px; width: auto; }
+  .nav a.link { text-decoration: none; font-weight: 500; font-size: .95rem; color: var(--slate); margin-left: 1.75rem; }
+  .nav .links { display: flex; align-items: center; }
+  @media (max-width: 640px) { .nav .links { display: none; } }
+
+  .button { display: inline-block; padding: .85rem 1.6rem; border-radius: .6rem; font-weight: 600; text-decoration: none; font-size: .98rem; }
+  .button.primary { background: var(--teal); color: #fff; }
+  .button.primary:hover { background: #00b385; }
+  .button.ghost { background: transparent; color: var(--navy); border: 1.5px solid #d8dde6; }
+  .button.ghost:hover { border-color: var(--navy); }
+
+  .hero { background: linear-gradient(180deg, var(--mint) 0%, #fff 80%); padding: 4rem 0 2.5rem; text-align: center; }
+  .hero h1 { font-size: clamp(1.9rem, 4vw, 2.8rem); font-weight: 800; color: var(--navy); margin: 0 0 1rem; letter-spacing: -0.01em; }
+  .hero p.lede { font-size: 1.1rem; color: var(--muted); max-width: 44rem; margin: 0 auto 1.8rem; }
+  .hero .ctas { display: flex; gap: .9rem; justify-content: center; flex-wrap: wrap; }
+
+  section.section { padding: 3rem 0; }
+  .eyebrow { color: var(--teal-ink); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: .8rem; margin-bottom: .6rem; }
+  h2 { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 700; color: var(--navy); margin: 0 0 .6rem; }
+  .section-head { max-width: 40rem; margin: 0 auto 2rem; text-align: center; }
+  .section-head p { color: var(--muted); font-size: 1.02rem; margin: 0; }
+
+  .packages { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1.25rem; }
+  .package { background: var(--off-white); border-radius: 1rem; padding: 1.6rem 1.5rem; display: flex; flex-direction: column; gap: .5rem; }
+  .package h3 { margin: 0; font-size: 1.2rem; color: var(--navy); }
+  .package p { margin: 0; color: var(--muted); font-size: .93rem; }
+  .package .price { font-size: 1.55rem; font-weight: 800; color: var(--navy); margin-top: .4rem; }
+  .package .price small { font-size: .9rem; font-weight: 500; color: var(--muted); }
+  .package .count { font-size: .88rem; color: var(--muted); }
+  .package .total { font-size: .92rem; color: var(--slate); font-weight: 600; }
+  .fallback, .terms { text-align: center; color: var(--muted); max-width: 40rem; margin: 0 auto; }
+  .terms { margin-top: 1.4rem; font-size: .92rem; }
+
+  .calc { display: none; max-width: 30rem; margin: 1.6rem auto 0; background: #fff; border: 1.5px solid var(--line); border-radius: 1rem; padding: 1rem 1.25rem; text-align: center; }
+  .calc.shown { display: block; }
+  .calc label { font-weight: 600; color: var(--navy); font-size: .95rem; }
+  .calc input { font: inherit; width: 7rem; margin-left: .6rem; padding: .45rem .6rem; border: 1.5px solid #d8dde6; border-radius: .5rem; text-align: right; }
+  .calc input:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(0,200,150,.18); }
+
+  .group { margin: 0 0 2.2rem; }
+  .group h3 { color: var(--navy); font-size: 1.15rem; margin: 0 0 .6rem; }
+  table.features { width: 100%; border-collapse: collapse; font-size: .94rem; }
+  table.features th { text-align: left; font-size: .8rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em;
+    padding: .5rem .6rem; border-bottom: 1.5px solid var(--line); }
+  table.features th.pk, table.features td.pk { text-align: center; width: 6.5rem; }
+  table.features td { padding: .75rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.features td strong { display: block; color: var(--slate); font-weight: 600; }
+  table.features td span.summary { display: block; color: var(--muted); font-size: .88rem; }
+  table.features td.where { color: var(--muted); font-size: .88rem; white-space: nowrap; }
+  .yes { color: var(--teal-ink); font-weight: 800; font-size: 1.1rem; }
+  .no { color: #A7B1C2; font-weight: 700; }
+  .every { color: var(--teal-ink); font-weight: 600; font-size: .85rem; }
+  @media (max-width: 640px) {
+    table.features th.pk, table.features td.pk { width: 3.6rem; padding-left: .2rem; padding-right: .2rem; }
+    table.features th.pk { font-size: .68rem; letter-spacing: 0; }
+    table.features td.where { white-space: normal; }
+  }
+
+  .cta-band { background: var(--navy); color: #fff; border-radius: 1.25rem; padding: 2.6rem 2rem; text-align: center; }
+  .cta-band h2 { color: #fff; }
+  .cta-band p { color: #cfe0ff; max-width: 38rem; margin: 0 auto 1.4rem; }
+
+  footer { border-top: 1px solid #eceef2; padding: 2.5rem 0; }
+  footer .row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+  footer img { height: 24px; }
+  footer .muted { color: var(--muted); font-size: .88rem; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a href="/"><img src="/assets/logo-horizontal.png" alt="SkulGen"></a>
+    <nav class="links">
+      <a class="link" href="/features/">Features</a>
+      <a class="link" href="/#schools">For Schools</a>
+      <a class="link" href="/#contact">Contact</a>
+      <a class="link button primary" href="/#contact">Request a demo</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <h1>Everything SkulGen does for your school</h1>
+      <p class="lede">Every package includes student records, the parent app, class registers, scores, school fees and more. Choose the package that fits your school, priced per student each term. Your first 30 days include every feature, free.</p>
+      <div class="ctas">
+        <a class="button primary" href="/#contact">Request a demo</a>
+        <a class="button ghost" href="#features">See every feature</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="packages">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="eyebrow">Packages</div>
+        <h2>Pay for what your school uses</h2>
+        <p>Each package is priced per student for a term. A year is three terms, with 10% off.</p>
+      </div>
+      <div class="packages" id="package-list"></div>
+      <p class="fallback" id="package-fallback">For the packages and their prices, email <a href="mailto:hello@skulgen.com">hello@skulgen.com</a> or <a href="/#contact">request a demo</a>.</p>
+      <div class="calc" id="calc">
+        <label for="students">Number of students</label><input id="students" type="number" min="1" max="100000" step="1" value="200" inputmode="numeric">
+      </div>
+      <p class="terms" id="terms" hidden></p>
+    </div>
+  </section>
+
+  <section class="section" id="features">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="eyebrow">Every feature</div>
+        <h2>What SkulGen gives a school</h2>
+        <p>Everything here works today, in the app for Android and the web app, online or off.</p>
+      </div>
+{% for group in groups %}
+      <div class="group">
+        <h3>{{ group.name }}</h3>
+        <table class="features">
+          <thead><tr><th scope="col">Feature</th><th scope="col" class="where">Comes with</th></tr></thead>
+          <tbody>
+{% for f in group.features %}            <tr data-code="{{ f.code }}" data-kind="{% if f.core %}core{% elif f.add_on %}addon{% else %}package{% endif %}">
+              <td><strong>{{ f.name }}</strong><span class="summary">{{ f.summary }}</span></td>
+              <td class="where">{% if f.core %}Every package{% elif f.add_on %}Ordered separately{% else %}A package{% endif %}</td>
+            </tr>
+{% endfor %}          </tbody>
+        </table>
+      </div>
+{% endfor %}
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="cta-band">
+        <h2>See SkulGen running your school</h2>
+        <p>Tell us about your school and we will show you SkulGen with your own classes, and give you a price for your number of students.</p>
+        <a class="button primary" href="/#contact">Request a demo</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap row">
+    <img src="/assets/logo-horizontal.png" alt="SkulGen">
+    <span class="muted"><a href="https://privacy.skulgen.com/">Privacy policy</a> · <a href="/download/">Download for Android</a> · <a href="/delete-account/">Delete your account</a> · © 2026 SkulGen. All rights reserved.</span>
+  </div>
+</footer>
+
+<script>
+  // Without this the page still lists every feature. With it, SkulGen's server adds the packages, which features
+  // each includes, and the prices once they are final (a price not final yet shows as "Ask us").
+  (function () {
+    var OFFER = "https://api.skulgen.com/api/v1/public/packages/";
+    if (!window.fetch) return;
+    fetch(OFFER, { credentials: "omit" })
+      .then(function (response) { if (!response.ok) throw new Error(); return response.json(); })
+      .then(show)
+      .catch(function () { /* the fallback line stays */ });
+
+    function naira(kobo) { return "\u20a6" + Math.round(kobo / 100).toLocaleString("en-NG"); }
+    function el(tag, className, text) {
+      var node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function show(offer) {
+      var packages = (offer.packages || []).slice().sort(function (a, b) { return a.position - b.position; });
+      if (!packages.length) return;
+      var discount = offer.yearDiscountPercent || 0;
+      var list = document.getElementById("package-list");
+      var totals = [];
+      packages.forEach(function (p) {
+        var card = el("div", "package");
+        card.appendChild(el("h3", "", p.name));
+        if (p.summary) card.appendChild(el("p", "", p.summary));
+        var price = el("div", "price");
+        if (p.perStudentMinor) {
+          price.textContent = naira(p.perStudentMinor) + " ";
+          price.appendChild(el("small", "", "per student a term"));
+        } else {
+          price.textContent = "Ask us";
+        }
+        card.appendChild(price);
+        if (p.perStudentMinor && p.minStudents) card.appendChild(el("p", "", "Charged for at least " + p.minStudents + " students."));
+        if (p.perStudentMinor) {
+          var total = el("div", "total");
+          card.appendChild(total);
+          totals.push({ node: total, pkg: p });
+        } else {
+          card.appendChild(el("p", "", "The price is not final yet. Ask us for your school's price."));
+        }
+        card.appendChild(el("div", "count", p.features.length + " features on top of the ones in every package"));
+        list.appendChild(card);
+      });
+      document.getElementById("package-fallback").hidden = true;
+
+      var terms = document.getElementById("terms");
+      terms.textContent = "Your first " + (offer.freeDays || 30) + " days include every feature, free. "
+        + "Fingerprint gate terminals and SkulGen Print are ordered separately.";
+      terms.hidden = false;
+
+      if (totals.length) {
+        var calc = document.getElementById("calc");
+        var input = document.getElementById("students");
+        var work = function () {
+          var n = Math.max(1, Math.min(100000, parseInt(input.value, 10) || 0));
+          totals.forEach(function (t) {
+            var charged = Math.max(n, t.pkg.minStudents || 0);
+            var term = t.pkg.perStudentMinor * charged;
+            var year = Math.round(term * 3 * (100 - discount) / 100);
+            t.node.textContent = "For " + n + " students: " + naira(term) + " a term, or " + naira(year) + " a year";
+          });
+        };
+        input.addEventListener("input", work);
+        work();
+        calc.className = "calc shown";
+      }
+
+      var byCode = {};
+      (offer.features || []).forEach(function (f) { byCode[f.code] = f; });
+      Array.prototype.forEach.call(document.querySelectorAll("table.features"), function (table) {
+        var head = table.querySelector("thead tr");
+        head.removeChild(head.querySelector(".where"));
+        packages.forEach(function (p) {
+          var th = el("th", "pk", p.name);
+          th.scope = "col";
+          head.appendChild(th);
+        });
+        Array.prototype.forEach.call(table.querySelectorAll("tbody tr"), function (row) {
+          var kind = row.getAttribute("data-kind");
+          var feature = byCode[row.getAttribute("data-code")];
+          row.removeChild(row.querySelector(".where"));
+          if (kind === "addon") {
+            var cell = el("td", "pk every", "Ordered separately");
+            cell.colSpan = packages.length;
+            row.appendChild(cell);
+            return;
+          }
+          packages.forEach(function (p) {
+            var yes = kind === "core" || (feature && feature.inPackages.indexOf(p.code) !== -1);
+            var cell = el("td", "pk");
+            cell.appendChild(el("span", yes ? "yes" : "no", yes ? "\u2713" : "\u2013")).setAttribute("aria-hidden", "true");
+            cell.appendChild(el("span", "sr", yes ? "In " + p.name : "Not in " + p.name));
+            row.appendChild(cell);
+          });
+        });
+      });
+    }
+  })();
+</script>
+</body>
+</html>

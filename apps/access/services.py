@@ -75,17 +75,22 @@ def pending_blocks(membership: Membership, now: datetime | None = None) -> list[
 
 
 def effective_activities(membership: Membership, now: datetime | None = None) -> set[str]:
-    """Everything this person may see right now."""
+    """Everything this person may see right now: their access, less what the school's SkulGen package does not
+    include (apps.billing.packages; only once SkulGen has switched that on). A landing screen is never taken away."""
+    from apps.billing.packages import hidden_activities
+
     now = now or timezone.now()
     if membership.role == PROPRIETOR:
-        return catalog.default_keys(PROPRIETOR)  # the owner is not configurable
-    keys = role_defaults(membership.school, membership.role)
-    for override in active_overrides(membership, now):
-        if override.effect == MembershipActivity.Effect.GRANT:
-            keys.add(override.activity)
-        elif not override.is_pending(now):
-            keys.discard(override.activity)
-    return keys | catalog.essential_keys(membership.role)
+        keys = catalog.default_keys(PROPRIETOR)  # the owner is not configurable
+    else:
+        keys = role_defaults(membership.school, membership.role)
+        for override in active_overrides(membership, now):
+            if override.effect == MembershipActivity.Effect.GRANT:
+                keys.add(override.activity)
+            elif not override.is_pending(now):
+                keys.discard(override.activity)
+    essential = catalog.essential_keys(membership.role)
+    return (keys - hidden_activities(membership.school)) | essential
 
 
 def has_activity(membership: Membership, key: str) -> bool:

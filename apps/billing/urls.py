@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .plan_views import SchoolPlanCheckView, SchoolPlanPayView, SchoolPlanView
+from .public_views import PublicPackagesView
 from .views import (
     InvoiceCheckoutView,
     OrganizationInvoiceListView,
@@ -37,4 +38,5 @@ urlpatterns = [
     path("schools/<uuid:school_id>/plan/", SchoolPlanView.as_view()),
     path("schools/<uuid:school_id>/plan/pay/", SchoolPlanPayView.as_view()),
     path("schools/<uuid:school_id>/plan/check/", SchoolPlanCheckView.as_view()),
+    path("public/packages/", PublicPackagesView.as_view()),
 ]

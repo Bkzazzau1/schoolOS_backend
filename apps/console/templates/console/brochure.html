@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SkulGen: features and packages</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm 18mm;
+    @bottom-left { content: "SkulGen · hello@skulgen.com · skulgen.com"; font: 8pt "SkulGen Noto Sans", sans-serif; color: #5E6C84; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt "SkulGen Noto Sans", sans-serif; color: #5E6C84; } }
+  body { font-family: "SkulGen Noto Sans", sans-serif; color: #172B4D; font-size: 9.5pt; line-height: 1.4; margin: 0; }
+  header { display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #00C896; padding-bottom: 6mm; }
+  header img { height: 17mm; }
+  header .when { color: #5E6C84; font-size: 8.5pt; text-align: right; }
+  h1 { color: #082D5B; font-size: 20pt; margin: 7mm 0 1mm; letter-spacing: -.01em; }
+  .lead { color: #42526E; font-size: 10.5pt; margin: 0 0 6mm; }
+  h2 { color: #082D5B; font-size: 12.5pt; margin: 7mm 0 3mm; }
+  .packages { display: flex; gap: 4mm; }
+  .package { flex: 1; border: 1px solid #DFE1E6; border-top: 4px solid #00C896; border-radius: 3mm; padding: 4mm; }
+  .package:nth-child(2) { border-top-color: #00A87C; }
+  .package:nth-child(3) { border-top-color: #082D5B; }
+  .package h3 { margin: 0 0 1mm; color: #082D5B; font-size: 12pt; }
+  .package .summary { color: #42526E; min-height: 9mm; margin: 0 0 2mm; }
+  .package .price { font-size: 15pt; font-weight: 700; color: #082D5B; }
+  .package .unit { color: #5E6C84; font-size: 8.5pt; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: center; color: #082D5B; font-size: 9pt; padding: 2mm 1mm; border-bottom: 2px solid #082D5B; }
+  th.feature { text-align: left; }
+  td { padding: 1.8mm 1.5mm; border-bottom: 1px solid #EBECF0; vertical-align: top; }
+  td.tick { text-align: center; width: 20mm; font-weight: 700; color: #00A87C; font-size: 11pt; }
+  td.no { text-align: center; color: #A5ADBA; }
+  tr.group td { background: #F4F5F7; font-weight: 700; color: #082D5B; padding-top: 2.5mm; border-bottom: none; }
+  tr { page-break-inside: avoid; }
+  .name { font-weight: 700; }
+  .what { color: #5E6C84; font-size: 8.5pt; }
+  .note { color: #42526E; margin-top: 5mm; font-size: 9pt; }
+  .addons li { margin-bottom: 1.5mm; }
+  .contact { margin-top: 8mm; padding: 4mm; background: #082D5B; color: #fff; border-radius: 3mm; }
+  .contact strong { color: #00C896; }
+</style>
+</head>
+<body>
+<header>
+  {% if logo %}<img src="{{ logo }}" alt="SkulGen">{% else %}<strong style="font-size:18pt;color:#082D5B">SkulGen</strong>{% endif %}
+  <div class="when">Features and packages<br>{{ today|date:"j F Y" }}</div>
+</header>
+
+<h1>Everything SkulGen gives your school</h1>
+<p class="lead">One app for the owner, the principal, the office, teachers, the bursar, drivers and parents, on Android
+  phones and on the web. It keeps working without internet and catches up when the signal comes back.</p>
+
+{% if rows %}
+<h2>Packages</h2>
+<div class="packages">
+  {% for row in rows %}
+  <div class="package">
+    <h3>{{ row.package.name }}</h3>
+    <p class="summary">{{ row.package.summary }}</p>
+    {% if row.price %}
+      <div class="price">{{ row.price_text }}</div>
+      <div class="unit">per student, per term · at least {{ row.price.min_students }} students · a year is 3 terms less 10%</div>
+    {% else %}
+      <div class="price">Ask us</div>
+      <div class="unit">per student, per term</div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<h2>What is in each package</h2>
+<table>
+  <thead><tr><th class="feature">Feature</th>{% for row in rows %}<th>{{ row.package.name }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for group in groups %}
+    <tr class="group"><td colspan="{{ rows|length|add:1 }}">{{ group.name }}</td></tr>
+    {% for item in group.features %}
+    <tr>
+      <td><div class="name">{{ item.feature.name }}</div><div class="what">{{ item.feature.summary }}</div></td>
+      {% for on in item.cells %}{% if on %}<td class="tick">✓</td>{% else %}<td class="no">–</td>{% endif %}{% endfor %}
+    </tr>
+    {% endfor %}
+  {% endfor %}
+  </tbody>
+</table>
+<p class="note">Every school starts with 30 days free, with every feature open. A school never loses what it has entered:
+  its records stay readable whatever it pays.</p>
+
+{% if add_ons %}
+<h2>Ordered separately</h2>
+<ul class="addons">
+  {% for feature in add_ons %}<li><span class="name">{{ feature.name }}</span>: {{ feature.summary }}</li>{% endfor %}
+</ul>
+{% endif %}
+
+<div class="contact">To start, or to see SkulGen at your school: <strong>hello@skulgen.com</strong> · <strong>skulgen.com</strong></div>
+</body>
+</html>

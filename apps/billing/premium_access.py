@@ -164,8 +164,16 @@ def require_premium_entitlement(school, *, code: str, current_value: int | None 
         raise PermissionDenied(
             "You have reached the limit for this feature."
         )
-    if not school_premium_access(school) and not in_free_start(school):
-        raise PermissionDenied(NOT_PAID_MESSAGE)
+    # What the school may use now: everything in its free start, its paid package, or only the basics when nothing
+    # is paid (apps.billing.packages).
+    from . import features, packages
+
+    force = packages.in_force(school)
+    feature = features.feature_for_lock(code)
+    usable = force.features
+    if usable is None or feature is None or feature.code in usable:
+        return
+    raise PermissionDenied(NOT_PAID_MESSAGE if force.mode == "basics" else packages.not_included_message(feature))
 
 
 def enforce_premium(school, *, code: str) -> None:

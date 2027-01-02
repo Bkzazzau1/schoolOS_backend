@@ -22,23 +22,15 @@ from apps.billing.models import (
     CensusStatus,
     DiscountKind,
     DuplicateCollectionReview,
-    EnterpriseAgreement,
     OrganizationSubscription,
     PaymentAttempt,
     Plan,
-    PricingAuditEvent,
-    PricingBracket,
     SchoolEnrollmentCensus,
     SubscriptionStatus,
 )
 from apps.billing.pricing import (
-    ANNUAL_DISCOUNT_DENOMINATOR,
-    ANNUAL_DISCOUNT_NUMERATOR,
-    OverlappingBracketError,
     active_school_discount_for,
-    close_pricing_bracket,
     create_enterprise_agreement,
-    create_pricing_bracket,
     create_school_discount,
     end_school_discount,
 )
@@ -48,7 +40,6 @@ from apps.billing.reporting import (
     weekly_cancellations,
     weekly_confirmed_revenue,
 )
-from apps.billing.school_plan import YEAR_TERMS
 from apps.billing.services import access_mode, admin_set_plan, admin_set_status, ensure_organization_subscription
 from apps.organizations.closure import ClosureError, close_organization, reopen_organization
 from apps.organizations.models import Organization, OrganizationAuditEvent, OrganizationMembership, OrganizationRole
@@ -252,66 +243,6 @@ def organization_detail(request, organization_id):
             "usage_snapshots": organization.usage_snapshots.all()[:20],
             "plans": Plan.objects.filter(is_active=True).order_by("sort_order"),
             "status_choices": SubscriptionStatus.choices,
-        },
-    )
-
-
-@staff_member_required
-def pricing_overview(request):
-    if request.method == "POST":
-        action = request.POST.get("action")
-        if action == "create_bracket":
-            try:
-                create_pricing_bracket(
-                    min_students=int(request.POST.get("min_students", "")),
-                    max_students=int(request.POST["max_students"]) if request.POST.get("max_students") else None,
-                    fixed_fee_minor=_minor_from_naira_input(request.POST.get("fixed_fee_naira", "")),
-                    effective_from=timezone.now(),
-                    actor=request.user,
-                )
-                messages.success(request, "Bracket created.")
-            except (ValueError, OverlappingBracketError) as problem:
-                messages.error(request, str(problem))
-        elif action == "close_bracket":
-            bracket = get_object_or_404(PricingBracket, id=request.POST.get("bracket_id"))
-            try:
-                close_pricing_bracket(bracket, actor=request.user)
-                messages.success(request, "Bracket closed; a replacement for the same range can now be created.")
-            except ValueError as problem:
-                messages.error(request, str(problem))
-        return redirect(reverse("console:pricing"))
-
-    # Prices in effect (or starting later) on top; closed ones are history, kept because bills made under them
-    # still point at them, and listed apart so the table never reads as two prices for the same schools.
-    now = timezone.now()
-    all_brackets = list(PricingBracket.objects.order_by("min_students", "-effective_from"))
-    brackets = [b for b in all_brackets if b.effective_until is None or b.effective_until > now]
-    past_brackets = sorted(
-        (b for b in all_brackets if b.effective_until is not None and b.effective_until <= now),
-        key=lambda b: b.effective_until,
-        reverse=True,
-    )
-    for bracket in brackets:
-        bracket.year_fee_minor = bracket.fixed_fee_minor * YEAR_TERMS * ANNUAL_DISCOUNT_NUMERATOR // ANNUAL_DISCOUNT_DENOMINATOR
-    in_effect = [b for b in brackets if b.effective_from <= now]
-    quote_above = None
-    if in_effect and all(b.max_students is not None for b in in_effect):
-        quote_above = max(b.max_students for b in in_effect)
-    agreements = (
-        EnterpriseAgreement.objects.select_related("school", "school__organization")
-        .order_by("-effective_from")[:30]
-    )
-    audit_events = PricingAuditEvent.objects.all()[:30]
-    return render(
-        request,
-        "console/pricing.html",
-        {
-            "brackets": brackets,
-            "past_brackets": past_brackets,
-            "quote_above": quote_above,
-            "now": now,
-            "agreements": agreements,
-            "audit_events": audit_events,
         },
     )
 

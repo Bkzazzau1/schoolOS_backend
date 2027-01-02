@@ -2,8 +2,8 @@ from django.urls import path
 from django.views.generic import RedirectView
 
 from . import (
-    growth_views, lead_views, marketing_views, print_package_views, print_views, promo_views, release_views,
-    school_views, terminal_views, union_views, views,
+    growth_views, lead_views, marketing_views, package_views, print_package_views, print_views, promo_views,
+    release_views, school_views, terminal_views, union_views, views,
 )
 
 app_name = "console"
@@ -14,7 +14,8 @@ urlpatterns = [
     path("organizations/<uuid:organization_id>/", views.organization_detail, name="organization_detail"),
     path("schools/", school_views.school_list, name="schools"),
     path("schools/<uuid:school_id>/", school_views.school_detail, name="school_detail"),
-    path("pricing/", views.pricing_overview, name="pricing"),
+    path("pricing/", package_views.packages_page, name="pricing"),
+    path("pricing/brochure/", package_views.brochure, name="brochure"),
     path("schools/<uuid:school_id>/enterprise/", views.school_enterprise_agreement, name="school_enterprise_agreement"),
     path("schools/<uuid:school_id>/discount/", views.school_discount, name="school_discount"),
     path("census/", views.census_exceptions, name="census_exceptions"),

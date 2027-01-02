@@ -1,35 +1,34 @@
-"""Schools choosing and paying for their own plan (approved 2026-12-22): the approved prices, the
-30-day free start, paying per term or per year, what locks once the free start is over, and the
-reminder emails."""
+"""Schools choosing and paying for their own plan: packages priced per student (decided 2027-01-02), the 30-day
+free start, paying per term or per year, what locks once the free start is over, and the reminder emails.
+What packages hide and refuse is in test_packages.py."""
 
 from datetime import timedelta
-from io import StringIO
 from unittest.mock import patch
 
 from django.apps import apps as django_apps
 from django.core import mail
-from django.core.management import call_command
 from django.test import override_settings
 from django.utils import timezone
 
-from apps.billing import plan_emails, school_plan
+from apps.billing import packages, plan_emails, school_plan
 from apps.billing.models import (
     BillingInvoice,
+    FeaturePackage,
     InvoiceStatus,
     PaymentAttempt,
     PlanEntitlement,
-    PricingBracket,
     SchoolFreeStart,
 )
 from apps.billing.premium_access import (
     NOT_PAID_MESSAGE,
     PARENT_STORE_ORDERING,
     PREMIUM_CODES,
+    REPORT_CARD_GENERATION,
     STAFF_PHONE_CLOCK_IN,
     STUDENT_ID_CARDS,
     require_premium_entitlement,
 )
-from apps.billing.pricing import create_school_discount
+from apps.billing.pricing import create_enterprise_agreement, create_school_discount
 from apps.promotions.rewards import give
 from apps.schools.models import Membership, Role
 from apps.sync.models import SyncRecord
@@ -52,86 +51,119 @@ def paystack_checkout():
     )
 
 
+#: Per student per term, in naira, as the tests make them final.
+PRICES = {"basic": 300, "standard": 500, "premium": 800}
+
+
+def final_prices():
+    for package in FeaturePackage.objects.all():
+        packages.set_price(package, per_student_minor=PRICES[package.code] * N, approved=True)
+
+
 class PlanTestCase(BillingTestCase):
     def setUp(self):
         super().setUp()
-        call_command("set_plan_prices", "--apply", stdout=StringIO())
+        final_prices()
         for code in PREMIUM_CODES:
             self.give_entitlement(code)
+
+    def package(self, code="basic"):
+        return FeaturePackage.objects.get(code=code)
+
+    def fee(self, cadence, students, code="basic"):
+        return school_plan.fee_for(self.school, cadence, students=students, package=self.package(code))
 
     def plan(self, who=None):
         return self.get(f"schools/{self.school.id}/plan/", who=who)
 
-    def pay(self, cadence, who=None):
-        return self.post(f"schools/{self.school.id}/plan/pay/", {"cadence": cadence}, who=who)
+    def pay(self, cadence, who=None, package="basic"):
+        return self.post(f"schools/{self.school.id}/plan/pay/", {"cadence": cadence, "package": package}, who=who)
 
     def free_start(self, days):
         SchoolFreeStart.objects.update_or_create(school=self.school, defaults={"ends_at": timezone.now() + timedelta(days=days)})
 
 
 class PricesTests(PlanTestCase):
-    def test_the_approved_prices_are_in_effect_and_setting_them_again_changes_nothing(self):
-        steps = [(r["minStudents"], r["maxStudents"], r["termMinor"]) for r in school_plan.price_table()]
-        self.assertEqual(steps, [
-            (1, 50, 20_000 * N), (51, 100, 40_000 * N), (101, 200, 60_000 * N), (201, 300, 75_000 * N),
-            (301, 600, 120_000 * N), (601, 1_000, 180_000 * N), (1_001, 2_000, 250_000 * N),
-        ])
-        before = PricingBracket.objects.count()
-        out = StringIO()
-        call_command("set_plan_prices", "--apply", stdout=out)
-        self.assertIn("already in effect", out.getvalue())
-        self.assertEqual(PricingBracket.objects.count(), before)
+    def test_the_starting_packages_are_placeholders_nobody_can_pay(self):
+        for package in FeaturePackage.objects.all():
+            packages.set_price(package, per_student_minor=PRICES[package.code] * N, approved=False)
+        body = self.plan().json()
+        self.assertEqual([p["code"] for p in body["packages"]], ["basic", "standard", "premium"])
+        self.assertFalse(any(p["approved"] for p in body["packages"]))
+        with PAYSTACK, paystack_checkout():
+            response = self.pay("term")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not final yet", response.json()["message"])
+        self.assertFalse(BillingInvoice.objects.exists())
 
-    def test_without_apply_nothing_changes(self):
-        PricingBracket.objects.filter(min_students=1, max_students=50).update(fixed_fee_minor=1)
-        out = StringIO()
-        call_command("set_plan_prices", stdout=out)
-        self.assertIn("Nothing changed", out.getvalue())
-        self.assertTrue(PricingBracket.objects.filter(min_students=1, max_students=50, fixed_fee_minor=1).exists())
-
-    def test_a_school_with_no_students_pays_the_smallest_price(self):
-        self.assertEqual(school_plan.fee_for(self.school, "term", students=0).fixed_fee_minor, 20_000 * N)
+    def test_the_price_is_per_student_for_at_least_fifty(self):
+        for students, naira in ((0, 15_000), (10, 15_000), (50, 15_000), (64, 19_200), (1_000, 300_000),
+                                (2_500, 750_000)):
+            self.assertEqual(self.fee("term", students).fixed_fee_minor, naira * N, students)
+        self.assertEqual(self.fee("term", 64, "premium").fixed_fee_minor, 51_200 * N)
 
     def test_a_year_is_three_terms_with_ten_percent_off(self):
-        year = school_plan.fee_for(self.school, "year", students=64)
-        self.assertEqual((year.gross_fee_minor, year.fixed_fee_minor, year.discount_minor), (120_000 * N, 108_000 * N, 12_000 * N))
-
-    def test_the_price_follows_the_number_of_students(self):
-        for students, naira in ((50, 20_000), (51, 40_000), (150, 60_000), (201, 75_000), (2_000, 250_000)):
-            self.assertEqual(school_plan.fee_for(self.school, "term", students=students).fixed_fee_minor, naira * N, students)
+        year = self.fee("year", 64, "standard")
+        self.assertEqual((year.gross_fee_minor, year.fixed_fee_minor, year.discount_minor),
+                         (96_000 * N, 86_400 * N, 9_600 * N))
 
     def test_a_discount_from_skulgen_staff_comes_off(self):
         create_school_discount(school=self.school, kind="percent", percent_off=50, reason="Union member", effective_from=timezone.now() - timedelta(minutes=1))
-        self.assertEqual(school_plan.fee_for(self.school, "term", students=10).fixed_fee_minor, 10_000 * N)
+        self.assertEqual(self.fee("term", 10).fixed_fee_minor, 7_500 * N)
 
-    def test_the_owner_sees_their_price_options_and_the_whole_table(self):
+    def test_an_enterprise_agreement_is_its_price_whatever_the_package(self):
+        create_enterprise_agreement(school=self.school, fixed_fee_minor=90_000 * N, contract_reference="EA-TEST-1",
+                                    effective_from=timezone.now() - timedelta(minutes=1))
+        self.assertEqual(self.fee("term", 3_000, "basic").fixed_fee_minor, 90_000 * N)
+        self.assertTrue(self.plan().json()["enterprise"])
+
+    def test_a_new_price_starts_now_and_the_old_one_is_kept(self):
+        basic = self.package()
+        before = packages.current_price(basic)
+        packages.set_price(basic, per_student_minor=350 * N, min_students=40, approved=True)
+        before.refresh_from_db()
+        self.assertIsNotNone(before.effective_until)
+        self.assertEqual(self.fee("term", 0).fixed_fee_minor, 14_000 * N)
+
+    def test_the_owner_sees_every_package_and_every_feature(self):
         self.add_billable_students(self.school, 64)
         body = self.plan().json()
         self.assertEqual(body["students"], 64)
-        self.assertEqual(body["bracket"], {"minStudents": 51, "maxStudents": 100})
-        term, year = body["options"]
-        self.assertEqual((term["cadence"], term["dueMinor"], term["months"]), ("term", 40_000 * N, 4))
-        self.assertEqual((year["cadence"], year["dueMinor"], year["savedMinor"], year["months"]), ("year", 108_000 * N, 12_000 * N, 12))
-        self.assertEqual(len(body["prices"]), 7)
+        basic, standard, premium = body["packages"]
+        self.assertEqual((basic["perStudentMinor"], basic["minStudents"], basic["chargedStudents"]), (300 * N, 50, 64))
+        term, year = basic["options"]
+        self.assertEqual((term["cadence"], term["dueMinor"], term["months"]), ("term", 19_200 * N, 4))
+        self.assertEqual((year["cadence"], year["dueMinor"], year["savedMinor"], year["months"]),
+                         ("year", 51_840 * N, 5_760 * N, 12))
+        self.assertIn("cbt", standard["features"])
+        self.assertNotIn("cbt", basic["features"])
+        self.assertIn("payroll", premium["features"])
+        # Every feature SkulGen has, with whether this school has it now: the basics only, as nothing is paid.
+        names = {row["code"]: row for row in body["catalog"]}
+        self.assertTrue(names["class_register"]["core"] and names["class_register"]["included"])
+        self.assertFalse(names["cbt"]["included"])
+        self.assertEqual(names["cbt"]["inPackages"], ["standard", "premium"])
+        self.assertTrue(names["skulgen_print"]["addOn"])
+        self.assertEqual(body["inForce"]["mode"], "basics")
+        self.assertEqual(body["options"], basic["options"])  # for an app from before packages
         self.assertFalse(body["quote"])
         self.assertIn("terminals", body["terminalNote"])
 
-    def test_above_the_largest_step_the_school_is_quoted(self):
-        with patch("apps.billing.school_plan.student_count", return_value=2_500):
-            body = self.plan().json()
-            self.assertTrue(body["quote"])
-            self.assertEqual(body["options"], [])
-            with PAYSTACK:
-                response = self.pay("term")
+    def test_a_retired_package_or_one_without_a_price_is_not_offered(self):
+        FeaturePackage.objects.filter(code="premium").update(is_active=False)
+        FeaturePackage.objects.create(code="gold", name="Gold", position=9, features=["cbt"])
+        self.assertEqual([p["code"] for p in self.plan().json()["packages"]], ["basic", "standard"])
+        with PAYSTACK:
+            response = self.pay("term", package="premium")
         self.assertEqual(response.status_code, 400)
-        self.assertIn("quote", response.json()["message"])
+        self.assertIn("Choose one of the packages", response.json()["message"])
 
     def test_free_months_from_an_invite_show_on_the_price(self):
         give(self.school, percent_off=100, months=1, source="granted", note="test")
-        term = self.plan().json()["options"][0]
-        # No students yet, so the smallest price, N20,000 a term: one free month is one of its four.
-        self.assertEqual(term["rewardsMinor"], 5_000 * N)
-        self.assertEqual(term["dueMinor"], 15_000 * N)
+        term = self.plan().json()["packages"][0]["options"][0]
+        # No students yet, so 50 at N300, N15,000 a term: one free month is one of its four.
+        self.assertEqual(term["rewardsMinor"], 3_750 * N)
+        self.assertEqual(term["dueMinor"], 11_250 * N)
 
 
 class FreeStartTests(PlanTestCase):
@@ -197,7 +229,10 @@ class PayingTests(PlanTestCase):
         self.assertFalse(body["paid"])
         self.assertEqual(body["payment"]["checkoutUrl"], "https://checkout.paystack.com/x1")
         bill = BillingInvoice.objects.get(id=body["invoice"]["id"])
-        self.assertEqual((bill.amount_due_minor, bill.status, bill.metadata["cadence"]), (20_000 * N, InvoiceStatus.OPEN, "term"))
+        self.assertEqual((bill.amount_due_minor, bill.status, bill.metadata["cadence"]), (15_000 * N, InvoiceStatus.OPEN, "term"))
+        self.assertEqual((bill.metadata["packageCode"], bill.metadata["perStudentMinor"], bill.metadata["chargedStudents"]),
+                         ("basic", 300 * N, 50))
+        self.assertEqual(body["invoice"]["packageName"], "Basic")
         self.assertEqual((bill.period_end - bill.period_start).days // 30, 4)
         self.assertEqual(self.plan().json()["pending"]["checkoutUrl"], "https://checkout.paystack.com/x1")
 
@@ -237,7 +272,9 @@ class PayingTests(PlanTestCase):
         self.assertTrue(response.json()["paid"])
         self.assertIsNone(response.json()["payment"])
         self.free_start(-1)
-        require_premium_entitlement(self.school, code=STAFF_PHONE_CLOCK_IN)  # paid: open
+        require_premium_entitlement(self.school, code=REPORT_CARD_GENERATION)  # paid for Basic, which has them
+        with self.assertRaisesMessage(Exception, "is not in your school's SkulGen package"):
+            require_premium_entitlement(self.school, code=STAFF_PHONE_CLOCK_IN)  # a Standard feature
         self.assertEqual(self.plan().json()["state"], "paid")
 
     def test_paying_again_while_paid_starts_where_the_paid_time_ends(self):
@@ -257,13 +294,21 @@ class PayingTests(PlanTestCase):
             response = self.post(f"schools/{self.school.id}/plan/check/", {"reference": reference})
         self.assertEqual(response.status_code, 200, response.json())
         self.assertTrue(response.json()["paid"])
-        require_premium_entitlement(self.school, code=STAFF_PHONE_CLOCK_IN)
+        require_premium_entitlement(self.school, code=REPORT_CARD_GENERATION)
         self.assertEqual(self.plan().json()["bills"][0]["status"], "paid")
 
     def test_choose_term_or_year(self):
         response = self.pay("month")
         self.assertEqual(response.status_code, 400)
         self.assertIn("per term or per year", response.json()["message"])
+
+    def test_an_app_from_before_packages_pays_for_the_package_the_school_has(self):
+        give(self.school, percent_off=100, months=4, source="granted", note="test")
+        self.pay("term", package="standard")
+        with paystack_checkout():
+            response = self.post(f"schools/{self.school.id}/plan/pay/", {"cadence": "term"})
+        self.assertEqual(response.status_code, 201, response.json())
+        self.assertEqual(BillingInvoice.objects.get(id=response.json()["invoice"]["id"]).metadata["packageCode"], "standard")
 
 
 class WhoCanPayTests(PlanTestCase):
@@ -343,8 +388,8 @@ class ReminderTests(PlanTestCase):
         self.assertEqual(plan_emails.send_due_reminders(), {"week": 1, "day": 0})
         self.assertEqual(plan_emails.send_due_reminders(), {"week": 0, "day": 0})
         self.assertIn("7 days left", mail.outbox[0].subject)
-        self.assertIn("Wi-Fi clock-in for staff", mail.outbox[0].body)
-        self.assertIn("per term", mail.outbox[0].body)
+        self.assertIn("Class attendance register", mail.outbox[0].body)
+        self.assertIn("Basic: ₦15,000 per term", mail.outbox[0].body)
         self.assertEqual(mail.outbox[0].to, ["owner@example.ng"])
         SchoolFreeStart.objects.filter(school=self.school).update(ends_at=timezone.now() + timedelta(hours=20))
         self.assertEqual(plan_emails.send_due_reminders(), {"week": 0, "day": 1})

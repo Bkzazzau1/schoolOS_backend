@@ -19,6 +19,7 @@ from apps.bankconnect.permissions import acting_membership as _acting_membership
 from apps.bankconnect.permissions import permissions_of
 from apps.bankconnect.serializers import serialize_connection
 from apps.academics.models import AcademicSession, AcademicTerm
+from apps.billing.packages import require_feature
 from apps.receivables import periods
 from apps.receivables.errors import Refused
 from apps.receivables.models import LIVE_STATUSES, AccountPurpose, Family, FamilyCollectionAccount
@@ -213,6 +214,7 @@ class SwitchesView(CollectView):
 
     def post(self, request, school_id):
         membership = acting_membership(request, school_id)
+        require_feature(membership.school, "smart_collection")
         data = body(request)
         created = switching.schedule(membership, to_connection_id=data.get("toConnectionId"), scheduled_for=data.get("scheduledFor"), note=data.get("note"))
         return Response({"switch": serialize_switch(created)}, status=http.HTTP_201_CREATED)
@@ -271,6 +273,7 @@ class BatchesView(CollectView):
 
     def post(self, request, school_id):
         membership = acting_membership(request, school_id)
+        require_feature(membership.school, "smart_collection")
         data = body(request)
         session = _session(membership, data.get("sessionId"))
         term = _term(membership, data.get("termId"), session)
@@ -366,6 +369,9 @@ class BatchActionView(CollectView):
         data = body(request)
         version = data.get("expectedVersion")
         a = self.action
+        if a in ("submit", "approve", "start", "retry"):
+            # Sending a batch on needs the package; looking at it, rejecting it or cancelling it never does.
+            require_feature(membership.school, "smart_collection")
         extra = {}
         if a == "preview":
             batches.refresh_preview(membership, batch_id, expected_version=version)

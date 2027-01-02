@@ -12,8 +12,8 @@ from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.utils import timezone
 
+from . import features, packages
 from .models import SchoolFreeStart
-from .premium_access import NEVER_LOCKED, PREMIUM_CODES, PREMIUM_LABELS
 from .school_plan import COMPLIMENTARY_FROM_YEAR, fee_for, paid_until, payments_available, student_count
 
 logger = logging.getLogger(__name__)
@@ -29,17 +29,18 @@ def _naira(kobo: int) -> str:
 
 def _price_lines(school) -> list[str]:
     students = student_count(school)
-    try:
-        term = fee_for(school, "term", students=students)
-        year = fee_for(school, "year", students=students)
-    except Exception:  # noqa: BLE001 - above every price step: SkulGen quotes, so no figure is promised here
-        return ["Your school is larger than our standard prices cover: write to hello@skulgen.com for a quote."]
     who = f"{students} students" if students else "a school with no students added yet"
-    return [
-        f"Your price, for {who}:",
-        f"  {_naira(term.fixed_fee_minor)} per term, or",
-        f"  {_naira(year.fixed_fee_minor)} per year (3 terms, 10% off).",
-    ]
+    lines = [f"The packages, at your price for {who} (a year is 3 terms, 10% off):"]
+    for package, price in packages.choosable():
+        if not price.approved:
+            continue  # a placeholder is never quoted to a school
+        try:
+            term = fee_for(school, "term", students=students, package=package)
+            year = fee_for(school, "year", students=students, package=package)
+        except Exception:  # noqa: BLE001 - no figure is promised that the page would not show
+            continue
+        lines.append(f"  {package.name}: {_naira(term.fixed_fee_minor)} per term, or {_naira(year.fixed_fee_minor)} per year")
+    return lines if len(lines) > 1 else []
 
 
 def _lines(school, ends_at, *, tomorrow: bool) -> list[str]:
@@ -54,11 +55,8 @@ def _lines(school, ends_at, *, tomorrow: bool) -> list[str]:
         "",
         opening,
         "",
-        "After that, these need a paid plan:",
-        *[f"  - {PREMIUM_LABELS[code]}" for code in PREMIUM_CODES],
-        "",
-        "Everything else stays open, paid or not:",
-        *[f"  - {item}" for item in NEVER_LOCKED],
+        "After that, your school keeps the features of the package it pays for. Paid or not, it always keeps:",
+        *[f"  - {feature.name}" for feature in features.FEATURES if feature.core],
         "",
         *_price_lines(school),
         "",

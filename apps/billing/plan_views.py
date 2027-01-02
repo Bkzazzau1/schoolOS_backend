@@ -1,7 +1,9 @@
 """The school's own plan, from its Subscription page.
 
-  GET  schools/<id>/plan/          the price for its number of students, the free start, what locks, its bills
-  POST schools/<id>/plan/pay/      {cadence: "term" | "year"}: make the bill and open a Paystack checkout
+  GET  schools/<id>/plan/          the packages and their prices for its number of students, every feature with
+                                   its own ticked, the free start, its bills
+  POST schools/<id>/plan/pay/      {package, cadence: "term" | "year" | "upgrade"}: make the bill and open a
+                                   Paystack checkout (without a package: the one it has now, or the first)
   POST schools/<id>/plan/check/    {reference}: after coming back from Paystack, whether it was paid
 
 Seeing the plan: whoever manages billing for the school's account, or the school's proprietor.
@@ -56,7 +58,9 @@ class SchoolPlanPayView(APIView):
     def post(self, request, school_id):
         school = _payer(request, school_id)
         try:
-            result = start_payment(school, _text(request, "cadence"), actor=request.user)
+            package = request.data.get("package") if hasattr(request.data, "get") else ""
+            result = start_payment(school, _text(request, "cadence"), actor=request.user,
+                                   package_code=package if isinstance(package, str) else "")
         except PlanProblem as problem:
             raise ValidationError({"message": problem.message}) from problem
         return Response(result, status=status.HTTP_201_CREATED)
