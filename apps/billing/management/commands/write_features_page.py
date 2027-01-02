@@ -26,7 +26,8 @@ def render() -> str:
         listed = [f for f in catalog.FEATURES if f.group == name]
         if listed:
             groups.append({"name": name, "features": listed})
-    return render_to_string("billing/features_page.html", {"groups": groups})
+    # The same page whichever line endings a checkout gave the template.
+    return render_to_string("billing/features_page.html", {"groups": groups}).replace("\r\n", "\n")
 
 
 class Command(BaseCommand):
